@@ -40,7 +40,7 @@ export const PlaygroundPage: React.FC = () => {
   const handleRun = async () => {
     setRunning(true);
     const t0 = performance.now();
-    const res = await runPythonCode(code, { stdin: stdinText });
+    const res = await runPythonCode(code, { stdin: stdinText, echoPrompt: true });
     setExecMs(Math.round(performance.now() - t0));
     setResult(res);
     setRunning(false);
@@ -74,8 +74,8 @@ export const PlaygroundPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Lưới chọn 8 mẫu bài gọn đẹp, KHÔNG dính scrollbar ngang thô */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      {/* Lưới chọn mẫu bài gọn đẹp, KHÔNG dính scrollbar ngang thô */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2.5">
         {PLAYGROUND_SAMPLES.map((sample) => {
           const active = selectedSampleId === sample.id;
           return (
@@ -167,9 +167,17 @@ export const PlaygroundPage: React.FC = () => {
             )}
             {result && !result.ok && (
               <div className="space-y-3">
+                {result.stdout && (
+                  <pre className="font-mono text-sm text-emerald-300 whitespace-pre-wrap break-words leading-6 max-h-64 overflow-y-auto">
+                    {result.stdout}
+                  </pre>
+                )}
                 {result.translatedError && (
                   <div className="rounded-xl bg-rose-950/70 border border-rose-700 p-3 text-xs space-y-1">
-                    <div className="font-black text-rose-300">{result.translatedError.titleVi}</div>
+                    <div className="font-black text-rose-300">
+                      {result.translatedError.titleVi}
+                      {result.translatedError.lineNumber !== null && ` • Dòng ${result.translatedError.lineNumber}`}
+                    </div>
                     <div className="text-rose-100">{result.translatedError.explanationVi}</div>
                     <div className="text-amber-300 font-bold">
                       Gợi ý sửa: {result.translatedError.suggestionVi}

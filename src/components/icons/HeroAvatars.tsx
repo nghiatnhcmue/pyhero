@@ -1,14 +1,10 @@
 import React, { useId, useState } from 'react';
-import { MASCOTS, resolveMascot } from '../../data/mascots.ts';
-
-export const AVATAR_CATALOG = MASCOTS;
 
 export const StudentAvatarMedallion: React.FC<{
   avatar?: string;
   size?: number;
   className?: string;
-}> = ({ avatar = 'bibi', size = 40, className = '' }) => {
-  const mascot = resolveMascot(avatar);
+}> = ({ avatar: _avatar, size = 40, className = '' }) => {
   const [imgError, setImgError] = useState(false);
 
   return (
@@ -16,22 +12,22 @@ export const StudentAvatarMedallion: React.FC<{
       style={{
         width: size,
         height: size,
-        borderColor: mascot.accentColor,
-        backgroundColor: mascot.bgTint,
-        boxShadow: `0 2px 0 ${mascot.accentColor}`,
+        borderColor: '#46A302',
+        backgroundColor: '#EAF8D8',
+        boxShadow: '0 2px 0 #46A302',
       }}
       className={`shrink-0 rounded-full border-2 overflow-hidden flex items-center justify-center p-0.5 dark:brightness-95 ${className}`}
-      title={`${mascot.name} — ${mascot.speciesVi}`}
+      title="Hiệp sĩ Rắn Bibi"
     >
       {!imgError ? (
         <img
-          src={mascot.imageSrc}
-          alt={mascot.name}
+          src="/brand/bibi-head.png"
+          alt="Hiệp sĩ Rắn Bibi"
           onError={() => setImgError(true)}
           className="h-full w-full object-contain select-none"
         />
       ) : (
-        <span className="text-[10px] font-black text-slate-800">{mascot.name}</span>
+        <span className="text-[10px] font-black text-slate-800">Bibi</span>
       )}
     </div>
   );

@@ -9,6 +9,8 @@
 
   code, pre, textarea.code-font, .font-mono {
     font-family: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    /* Giữ nguyên !=, >=, == như khi gõ; JetBrains Mono mặc định gộp thành ≠, ≥, ═ */
+    font-variant-ligatures: none;
   }
 }
 

@@ -109,4 +109,33 @@ print(chia_an_toan(10, 3))
 print(chia_an_toan(10, 0))
 print(chia_an_toan("abc", 2))`,
   },
+  {
+    id: 'sample-u9',
+    unitLabel: 'Unit 9',
+    title: 'Trò chơi đoán xúc xắc',
+    stdin: '4',
+    code: `import random
+
+doan = int(input("Bạn đoán mấy (1-6)? "))
+xuc_xac = random.randint(1, 6)
+print("Xúc xắc ra:", xuc_xac)
+if doan == xuc_xac:
+    print("Đoán đúng rồi!")
+else:
+    print("Lệch", abs(doan - xuc_xac), "đơn vị. Chạy lại để thử tiếp nhé!")`,
+  },
+  {
+    id: 'sample-u10',
+    unitLabel: 'Unit 10',
+    title: 'Dò lỗi bằng print()',
+    stdin: '',
+    code: `# Cần tính trung bình của 6, 8, 10 (đúng là 8.0)
+# nhưng kết quả in ra lại sai. Bạn tìm được lỗi không?
+diem = [6, 8, 10]
+tong = 0
+for d in diem:
+    tong = d
+    print("d =", d, "tong =", tong)  # dòng dò lỗi
+print("Trung bình:", round(tong / len(diem), 2))`,
+  },
 ];

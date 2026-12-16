@@ -7,6 +7,8 @@ import { unit5 } from './unit5.ts';
 import { unit6 } from './unit6.ts';
 import { unit7 } from './unit7.ts';
 import { unit8 } from './unit8.ts';
+import { unit9 } from './unit9.ts';
+import { unit10 } from './unit10.ts';
 
 export const CURRICULUM_UNITS: CurriculumUnit[] = [
   unit1,
@@ -17,6 +19,8 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
   unit6,
   unit7,
   unit8,
+  unit9,
+  unit10,
 ];
 
 export const TOTAL_NODES_COUNT = CURRICULUM_UNITS.reduce((acc, u) => acc + u.nodes.length, 0);
@@ -72,18 +76,4 @@ export function isNodeUnlocked(
   if (nodeIndex === 0) return true;
   const prevNode = unit.nodes[nodeIndex - 1];
   return Boolean(prevNode && completedNodes[prevNode.id]);
-}
-
-/** Lấy 3–4 câu tiêu biểu để làm bài kiểm tra vượt cấp nhanh (Jump Ahead) mở khóa Unit */
-export function getUnitJumpQuiz(unitId: string): Exercise[] {
-  const unitIndex = CURRICULUM_UNITS.findIndex((u) => u.id === unitId);
-  if (unitIndex <= 0) return [];
-  const prevUnit = CURRICULUM_UNITS[unitIndex - 1];
-  const picked: Exercise[] = [];
-  for (let i = 0; i < 4; i++) {
-    const node = prevUnit.nodes[i];
-    const ex = node?.exercises.find((e) => e.type !== 'code_boss');
-    if (ex) picked.push(ex);
-  }
-  return picked;
 }

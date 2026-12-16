@@ -26,6 +26,9 @@ export interface D1DatabaseLike {
 export interface Env {
   DB?: D1DatabaseLike;
   TEACHER_INVITE_CODE?: string;
+  GOOGLE_CLIENT_ID?: string;
+  ADMIN_EMAILS?: string;
+  DISABLE_DEMO_ACCOUNTS?: string;
   ASSETS?: {
     fetch(request: Request): Promise<Response>;
   };

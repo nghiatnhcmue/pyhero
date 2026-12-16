@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getExerciseById } from '../src/data/curriculum/index.ts';
-import { MASCOTS, MASCOT_GUILDS, resolveMascot } from '../src/data/mascots.ts';
 import {
   HEART_REGEN_MS,
   MAX_HEARTS,
@@ -107,22 +106,22 @@ describe('PyHero Grader & Engine', () => {
     expect(translateTracebackVi('TimeoutError: Chương trình chạy quá 3.5 giây').exceptionType).toBe('TimeoutError');
   });
 
-  it('defines all 50 named mascots across 5 guilds with valid assets on disk', () => {
-    expect(MASCOTS).toHaveLength(50);
-    expect(new Set(MASCOTS.map((m) => m.id)).size).toBe(50);
-    expect(new Set(MASCOTS.map((m) => m.name)).size).toBe(50);
-    expect(MASCOT_GUILDS).toHaveLength(5);
-    for (const guild of MASCOT_GUILDS) {
-      expect(MASCOTS.filter((m) => m.guild === guild.id)).toHaveLength(10);
+  it('has all 5 Bibi the Snake mood sprites and 4 brand icons on disk', () => {
+    const requiredAssets = [
+      'public/mascot/bibi-happy.png',
+      'public/mascot/bibi-thinking.png',
+      'public/mascot/bibi-cheering.png',
+      'public/mascot/bibi-encouraging.png',
+      'public/mascot/bibi-boss.png',
+      'public/brand/bibi-head.png',
+      'public/brand/icon-64.png',
+      'public/brand/icon-192.png',
+      'public/brand/icon-512.png',
+    ];
+    for (const rel of requiredAssets) {
+      const diskPath = path.resolve(process.cwd(), rel);
+      expect(fs.existsSync(diskPath), `Missing mascot/brand asset: ${diskPath}`).toBe(true);
+      expect(fs.statSync(diskPath).size).toBeGreaterThan(0);
     }
-    for (const mascot of MASCOTS) {
-      const diskPath = path.resolve(process.cwd(), 'public', mascot.imageSrc.replace(/^\//, ''));
-      expect(fs.existsSync(diskPath), `Missing mascot asset: ${diskPath}`).toBe(true);
-    }
-    expect(resolveMascot('capu').name).toBe('Capu');
-    expect(resolveMascot('suu').id).toBe('thietnguu');
-    expect(resolveMascot('mao').id).toBe('mochi');
-    expect(resolveMascot('🐉').id).toBe('longvu');
-    expect(resolveMascot('unknown').id).toBe('bibi');
   });
 });

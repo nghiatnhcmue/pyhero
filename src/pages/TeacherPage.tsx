@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   BookOpenCheck,
@@ -8,14 +9,17 @@ import {
   KeyRound,
   LogOut,
   Plus,
+  ShieldCheck,
   Trash2,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import { CURRICULUM_UNITS, TOTAL_NODES_COUNT, getExerciseById } from '../data/curriculum/index.ts';
+import { conceptLabel } from '../data/curriculum/conceptLabels.ts';
+import { CURRICULUM_UNITS, TOTAL_NODES_COUNT, getExerciseById, getNodeById } from '../data/curriculum/index.ts';
 import { ApiHttpError, apiClient, type AssignmentInfo, type ClassroomInfo } from '../lib/apiClient.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
+import { GoogleSignInButton } from '../components/auth/GoogleSignInButton.tsx';
 import { StudentAvatarMedallion } from '../components/icons/HeroAvatars.tsx';
 import {
   BoltGem3DIcon,
@@ -89,6 +93,7 @@ const ToggleSwitch: React.FC<{
 );
 
 export const TeacherPage: React.FC = () => {
+  const navigate = useNavigate();
   const { state, setTeacherSession } = useAppStore();
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
@@ -184,6 +189,48 @@ export const TeacherPage: React.FC = () => {
       setTeacherSession({ token: res.token, teacher: res.teacher });
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Xác thực thất bại.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDemoTeacher = async () => {
+    setAuthError(null);
+    setBusy(true);
+    try {
+      const res = await apiClient.teacherLogin({ username: 'gv', password: 'gv123456' });
+      setTeacherSession({ token: res.token, teacher: res.teacher });
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Không đăng nhập được GV mẫu.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDemoAdmin = async () => {
+    setAuthError(null);
+    setBusy(true);
+    try {
+      const res = await apiClient.adminLogin({ username: 'admin', password: 'admin12345' });
+      setTeacherSession({ token: res.token, teacher: res.teacher });
+      navigate('/admin');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Không đăng nhập được Admin mẫu.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGoogleTeacher = async (credential: string) => {
+    setAuthError(null);
+    setBusy(true);
+    try {
+      const res = await apiClient.googleAuth({ idToken: credential, role: 'teacher' });
+      if (res.teacher) {
+        setTeacherSession({ token: res.token, teacher: res.teacher });
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
     } finally {
       setBusy(false);
     }
@@ -322,7 +369,7 @@ export const TeacherPage: React.FC = () => {
       String(st.xp),
       String(st.streak),
       `${st.completedCount}/${TOTAL_NODES_COUNT}`,
-      `${st.bossPassedCount}/8`,
+      `${st.bossPassedCount}/${CURRICULUM_UNITS.length}`,
       st.updatedAt.slice(0, 10),
     ]);
     const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
@@ -375,6 +422,19 @@ export const TeacherPage: React.FC = () => {
               {authError}
             </div>
           )}
+
+          <GoogleSignInButton
+            label="Đăng nhập GV bằng Google"
+            disabled={busy}
+            onCredential={handleGoogleTeacher}
+            onError={setAuthError}
+          />
+
+          <div className="relative flex items-center gap-3 text-[11px] font-black uppercase text-slate-400">
+            <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+            <span>hoặc tài khoản GV</span>
+            <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+          </div>
 
           <form onSubmit={handleTeacherAuth} className="space-y-3">
             <div>
@@ -433,6 +493,31 @@ export const TeacherPage: React.FC = () => {
               {busy ? 'Đang xử lý...' : authTab === 'login' ? 'ĐĂNG NHẬP CỔNG GIÁO VIÊN' : 'TẠO TÀI KHOẢN GIÁO VIÊN'}
             </DuoButton>
           </form>
+
+          {/* Tài khoản Mẫu Test 1 chạm */}
+          <div className="rounded-2xl border-2 border-purple-200 dark:border-purple-800/80 bg-purple-50/70 dark:bg-purple-950/30 p-3.5 space-y-2.5">
+            <div className="text-[11px] font-black uppercase tracking-wider text-purple-700 dark:text-purple-300">
+              Tài khoản Mẫu (Test 1 chạm)
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+              <span>
+                GV: <code className="font-mono font-black text-purple-700 dark:text-purple-300">gv</code> /{' '}
+                <code className="font-mono font-black text-purple-700 dark:text-purple-300">gv123456</code>
+              </span>
+              <DuoButton type="button" size="sm" variant="purple" disabled={busy} onClick={handleDemoTeacher}>
+                Vào GV mẫu
+              </DuoButton>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 pt-1.5 border-t border-purple-200/70 dark:border-purple-800/60">
+              <span>
+                Admin: <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin</code> /{' '}
+                <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin12345</code>
+              </span>
+              <DuoButton type="button" size="sm" variant="amber" disabled={busy} onClick={handleDemoAdmin}>
+                Vào Admin
+              </DuoButton>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -464,6 +549,11 @@ export const TeacherPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
+            {state.teacherSession.teacher.isAdmin && (
+              <DuoButton variant="amber" size="sm" onClick={() => navigate('/admin')}>
+                <ShieldCheck className="h-4 w-4" /> Cổng Admin
+              </DuoButton>
+            )}
             <DuoButton variant="green" size="sm" onClick={() => setShowCreateModal(true)}>
               <Plus className="h-4 w-4" /> Tạo lớp mới
             </DuoButton>
@@ -553,7 +643,7 @@ export const TeacherPage: React.FC = () => {
               <div>
                 <div className="text-[11px] font-black uppercase text-slate-400">Unit mở sớm</div>
                 <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                  {dashboard.classroom.unlockedUnits.length}/8
+                  {dashboard.classroom.unlockedUnits.length}/{CURRICULUM_UNITS.length}
                 </div>
               </div>
             </div>
@@ -660,7 +750,7 @@ export const TeacherPage: React.FC = () => {
                             </td>
                             <td className="py-3 px-3">
                               <span className="rounded-lg bg-purple-100 dark:bg-purple-950/70 px-2.5 py-1 text-xs font-black text-purple-700 dark:text-purple-300">
-                                {st.bossPassedCount}/8
+                                {st.bossPassedCount}/{CURRICULUM_UNITS.length}
                               </span>
                             </td>
                             <td className="py-3 pl-3 text-right space-x-2 whitespace-nowrap">
@@ -853,7 +943,9 @@ export const TeacherPage: React.FC = () => {
                             <span className="rounded-lg bg-amber-100 dark:bg-amber-950 px-2.5 py-0.5 text-amber-800 dark:text-amber-300">
                               {info ? `Unit ${info.unit.number}` : 'Bài tập'}
                             </span>
-                            <span className="font-mono text-slate-500">{info?.exercise.conceptTag || m.exerciseId}</span>
+                            <span className="text-slate-500">
+                              {info ? conceptLabel(info.exercise.conceptTag) : m.exerciseId}
+                            </span>
                           </div>
                           <div className="text-sm font-bold">{info?.exercise.prompt || m.exerciseId}</div>
                         </div>
@@ -1065,7 +1157,7 @@ export const TeacherPage: React.FC = () => {
                 inspectStudent.bossSubmissions.map((sub) => (
                   <div key={sub.id} className="space-y-2">
                     <div className="flex items-center justify-between text-xs font-black">
-                      <span>{sub.nodeId}</span>
+                      <span>{getNodeById(sub.nodeId)?.node.title ?? sub.nodeId}</span>
                       <span className={sub.passed ? 'text-emerald-600' : 'text-rose-600'}>
                         {sub.passed ? 'Đạt' : 'Chưa đạt'} ({sub.passedTests}/{sub.totalTests} test)
                       </span>

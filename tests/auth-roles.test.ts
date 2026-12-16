@@ -1,0 +1,238 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { handleApi } from '../server/api.ts';
+import type { D1DatabaseLike, Env } from '../server/d1Types.ts';
+import { setGoogleJwksFetcherForTests, type GoogleJwk } from '../server/googleAuth.ts';
+import { createSqliteD1 } from '../server/sqliteAdapter.ts';
+
+async function apiCall(
+  db: D1DatabaseLike,
+  path: string,
+  opts: { method?: string; token?: string; body?: unknown; env?: Partial<Env> } = {},
+) {
+  const headers: Record<string, string> = {};
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+  const req = new Request(`http://localhost:5174${path}`, {
+    method: opts.method || 'GET',
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  const res = await handleApi(req, { DB: db, ...opts.env });
+  const data = (await res.json()) as Record<string, unknown>;
+  return { status: res.status, data };
+}
+
+function toBase64Url(buf: ArrayBuffer | Uint8Array): string {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function makeSignedGoogleJwt(payload: Record<string, unknown>, kid = 'test-key-1') {
+  const keyPair = await crypto.subtle.generateKey(
+    {
+      name: 'RSASSA-PKCS1-v1_5',
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: 'SHA-256',
+    },
+    true,
+    ['sign', 'verify'],
+  );
+  const pubJwk = (await crypto.subtle.exportKey('jwk', keyPair.publicKey)) as GoogleJwk;
+  pubJwk.kid = kid;
+  pubJwk.alg = 'RS256';
+  pubJwk.use = 'sig';
+
+  const headerB64 = toBase64Url(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid })));
+  const payloadB64 = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const sig = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
+    keyPair.privateKey,
+    new TextEncoder().encode(`${headerB64}.${payloadB64}`),
+  );
+  return {
+    token: `${headerB64}.${payloadB64}.${toBase64Url(sig)}`,
+    jwk: pubJwk,
+  };
+}
+
+describe('PyHero Roles (Admin, GV, HS) & Google OAuth', () => {
+  afterEach(() => {
+    setGoogleJwksFetcherForTests(null);
+  });
+
+  it('auto-seeds demo Admin, GV, and HS (DEMO10) accounts and enforces RBAC', async () => {
+    const db = createSqliteD1(':memory:');
+
+    // 1. Auto-seeded Student login (DEMO10 / hs / 1234)
+    const hsLogin = await apiCall(db, '/api/student/login', {
+      method: 'POST',
+      body: { classCode: 'DEMO10', username: 'hs', pin: '1234' },
+    });
+    expect(hsLogin.status).toBe(200);
+    expect((hsLogin.data.progress as { xp: number }).xp).toBe(245);
+    expect((hsLogin.data.leaderboard as unknown[]).length).toBe(3);
+
+    // 2. Auto-seeded Teacher login (gv / gv123456) + blocked from Admin
+    const gvLogin = await apiCall(db, '/api/auth/teacher/login', {
+      method: 'POST',
+      body: { username: 'gv', password: 'gv123456' },
+    });
+    expect(gvLogin.status).toBe(200);
+    expect((gvLogin.data.teacher as { isAdmin: boolean }).isAdmin).toBe(false);
+    const gvToken = gvLogin.data.token as string;
+
+    const gvAsAdminLogin = await apiCall(db, '/api/auth/admin/login', {
+      method: 'POST',
+      body: { username: 'gv', password: 'gv123456' },
+    });
+    expect(gvAsAdminLogin.status).toBe(403);
+
+    const gvAdminApi = await apiCall(db, '/api/admin/overview', { token: gvToken });
+    expect(gvAdminApi.status).toBe(403);
+
+    // 3. Auto-seeded Admin login (admin / admin12345) & CRUD
+    const adminLogin = await apiCall(db, '/api/auth/admin/login', {
+      method: 'POST',
+      body: { username: 'admin', password: 'admin12345' },
+    });
+    expect(adminLogin.status).toBe(200);
+    const adminToken = adminLogin.data.token as string;
+    const adminId = (adminLogin.data.teacher as { id: string }).id;
+
+    const overview = await apiCall(db, '/api/admin/overview', { token: adminToken });
+    expect(overview.status).toBe(200);
+    expect((overview.data.stats as { teacherCount: number; classCount: number; studentCount: number }).teacherCount).toBe(2);
+    expect((overview.data.stats as { classCount: number }).classCount).toBe(1);
+    expect((overview.data.stats as { studentCount: number }).studentCount).toBe(3);
+
+    // Cannot self-demote or self-delete
+    expect(
+      (await apiCall(db, `/api/admin/teachers/${adminId}`, { method: 'PATCH', token: adminToken, body: { isAdmin: false } })).status,
+    ).toBe(400);
+    expect((await apiCall(db, `/api/admin/teachers/${adminId}`, { method: 'DELETE', token: adminToken })).status).toBe(400);
+
+    // Create, promote, reset password, and delete a teacher
+    const createdT = await apiCall(db, '/api/admin/teachers', {
+      method: 'POST',
+      token: adminToken,
+      body: { username: 'co_hoa', displayName: 'Cô Hoa', password: 'password123', email: 'hoa@school.vn' },
+    });
+    expect(createdT.status).toBe(201);
+    const hoaId = (createdT.data.teacher as { id: string }).id;
+
+    const promoted = await apiCall(db, `/api/admin/teachers/${hoaId}`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { isAdmin: true, password: 'newpassword123' },
+    });
+    expect(promoted.status).toBe(200);
+    expect((promoted.data.teacher as { isAdmin: boolean }).isAdmin).toBe(true);
+
+    const hoaAdminLogin = await apiCall(db, '/api/auth/admin/login', {
+      method: 'POST',
+      body: { username: 'co_hoa', password: 'newpassword123' },
+    });
+    expect(hoaAdminLogin.status).toBe(200);
+
+    expect((await apiCall(db, `/api/admin/teachers/${hoaId}`, { method: 'DELETE', token: adminToken })).status).toBe(200);
+
+    // Reset demo data restores cleanly
+    expect((await apiCall(db, '/api/admin/reset-demo', { method: 'POST', token: adminToken })).status).toBe(200);
+  });
+
+  it('verifies RS256 Google ID tokens via Web Crypto for Teacher, Admin email promotion, and Student enrollment', async () => {
+    const db = createSqliteD1(':memory:');
+    const clientId = 'test-google-client-id.apps.googleusercontent.com';
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    const adminSigned = await makeSignedGoogleJwt({
+      iss: 'https://accounts.google.com',
+      aud: clientId,
+      sub: 'sub-admin-001',
+      email: 'boss@pyhero.edu.vn',
+      email_verified: true,
+      name: 'Cô Boss Google',
+      exp: nowSec + 300,
+    });
+    const studentSigned = await makeSignedGoogleJwt(
+      {
+        iss: 'accounts.google.com',
+        aud: clientId,
+        sub: 'sub-student-001',
+        email: 'em.an@gmail.com',
+        email_verified: true,
+        name: 'Em An Google',
+        exp: nowSec + 300,
+      },
+      'test-key-2',
+    );
+    setGoogleJwksFetcherForTests(async () => [adminSigned.jwk, studentSigned.jwk]);
+
+    const env: Partial<Env> = {
+      GOOGLE_CLIENT_ID: clientId,
+      ADMIN_EMAILS: 'boss@pyhero.edu.vn',
+    };
+
+    // 1. Google Admin auto-promoted via ADMIN_EMAILS
+    const adminGoogle = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: adminSigned.token, role: 'admin' },
+      env,
+    });
+    expect(adminGoogle.status).toBe(200);
+    expect(adminGoogle.data.role).toBe('admin');
+    expect((adminGoogle.data.teacher as { isAdmin: boolean }).isAdmin).toBe(true);
+
+    // 2. Wrong audience or tampered token fails with 401
+    const wrongAud = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: studentSigned.token, role: 'student' },
+      env: { GOOGLE_CLIENT_ID: 'different-client.apps.googleusercontent.com' },
+    });
+    expect(wrongAud.status).toBe(401);
+
+    const tamperedToken = `${studentSigned.token.slice(0, -4)}AAAA`;
+    const tampered = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: tamperedToken, role: 'student' },
+      env,
+    });
+    expect(tampered.status).toBe(401);
+
+    // 3. First-time Google student without classCode returns 428 needsClassCode
+    const firstTry = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: studentSigned.token, role: 'student' },
+      env,
+    });
+    expect(firstTry.status).toBe(428);
+    expect(firstTry.data.needsClassCode).toBe(true);
+
+    // 4. First-time Google student with classCode='DEMO10' enrolls cleanly
+    const enrolled = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: {
+        idToken: studentSigned.token,
+        role: 'student',
+        classCode: 'DEMO10',
+        initialProgress: { xp: 40, streak: 2, hearts: 5 },
+      },
+      env,
+    });
+    expect(enrolled.status).toBe(200);
+    expect((enrolled.data.student as { displayName: string; email: string }).email).toBe('em.an@gmail.com');
+    expect((enrolled.data.progress as { xp: number }).xp).toBe(40);
+
+    // 5. Returning Google student logs in without needing classCode again
+    const returning = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: studentSigned.token, role: 'student' },
+      env,
+    });
+    expect(returning.status).toBe(200);
+    expect((returning.data.classroom as { code: string }).code).toBe('DEMO10');
+  });
+});

@@ -1,0 +1,14 @@
+# Sao chép file này thành .dev.vars khi chạy Cloudflare Workers / Vite dev cục bộ
+# (Không commit file .dev.vars thật lên GitHub)
+
+# Google Identity Services OAuth 2.0 Client ID (Web application)
+# GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+
+# Danh sách email Google được tự động cấp quyền Admin khi đăng nhập Google (cách nhau dấu phẩy)
+# ADMIN_EMAILS=admin@example.com
+
+# Mã mời bắt buộc khi Giáo viên tự đăng ký tài khoản mới (để trống nếu cho đăng ký mở)
+# TEACHER_INVITE_CODE=
+
+# Đặt =1 nếu muốn tắt tự động tạo tài khoản mẫu (admin, gv, hs) trên môi trường thật
+# DISABLE_DEMO_ACCOUNTS=0

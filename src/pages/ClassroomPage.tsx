@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ClipboardList, LogOut, RefreshCw, Users } from 'lucide-react';
 import { CURRICULUM_UNITS } from '../data/curriculum/index.ts';
-import { apiClient } from '../lib/apiClient.ts';
+import { ApiHttpError, apiClient } from '../lib/apiClient.ts';
 import { useAppStore, type CompletedNodeRecord } from '../store/useAppStore.tsx';
-import { AVATAR_CATALOG, StudentAvatarMedallion } from '../components/icons/HeroAvatars.tsx';
+import { GoogleSignInButton } from '../components/auth/GoogleSignInButton.tsx';
+import { StudentAvatarMedallion } from '../components/icons/HeroAvatars.tsx';
 import {
   BoltGem3DIcon,
   Flame3DIcon,
@@ -17,15 +18,16 @@ import { DuoButton } from '../components/ui/DuoButton.tsx';
 
 export const ClassroomPage: React.FC = () => {
   const navigate = useNavigate();
-  const { state, setStudentSession, syncClassroomNow, setSelectedMascot } = useAppStore();
+  const { state, streakToday, setStudentSession, signOutStudent, syncClassroomNow } =
+    useAppStore();
   const [tab, setTab] = useState<'join' | 'login'>('join');
   const [classCode, setClassCode] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
-  const [avatar, setAvatar] = useState<string>(state.selectedMascot);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const classCodeInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (state.studentSession) {
@@ -56,10 +58,10 @@ export const ClassroomPage: React.FC = () => {
         displayName: displayName.trim(),
         username: username.trim().toLowerCase(),
         pin: pin.trim(),
-        avatar,
+        avatar: 'bibi',
         initialProgress: {
           xp: state.xp,
-          streak: state.streak,
+          streak: streakToday,
           hearts: state.hearts,
           completedNodes: state.completedNodes,
           mistakeStats,
@@ -113,11 +115,92 @@ export const ClassroomPage: React.FC = () => {
     }
   };
 
-  const handleLogout = async () => {
-    if (state.studentSession) {
-      await apiClient.logout(state.studentSession.token).catch(() => {});
+  const handleDemoStudent = async (demoUser: 'hs' | 'hs2' | 'hs3') => {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await apiClient.studentLogin({
+        classCode: 'DEMO10',
+        username: demoUser,
+        pin: '1234',
+      });
+      setStudentSession(
+        {
+          token: res.token,
+          student: res.student,
+          classroom: res.classroom,
+          assignments: res.assignments,
+          leaderboard: res.leaderboard,
+        },
+        res.progress
+          ? {
+              xp: res.progress.xp,
+              streak: res.progress.streak,
+              hearts: res.progress.hearts,
+              completedNodes: res.progress.completedNodes as Record<string, CompletedNodeRecord>,
+            }
+          : null,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không đăng nhập được tài khoản mẫu.');
+    } finally {
+      setBusy(false);
     }
-    setStudentSession(null);
+  };
+
+  const handleGoogleStudent = async (credential: string) => {
+    setError(null);
+    setBusy(true);
+    try {
+      const mistakeStats: Record<string, number> = {};
+      for (const m of Object.values(state.mistakes)) mistakeStats[m.exerciseId] = m.wrongCount;
+      const res = await apiClient.googleAuth({
+        idToken: credential,
+        role: 'student',
+        classCode: classCode.trim().toUpperCase() || undefined,
+        initialProgress: {
+          xp: state.xp,
+          streak: streakToday,
+          hearts: state.hearts,
+          completedNodes: state.completedNodes,
+          mistakeStats,
+        },
+      });
+      if (res.student && res.classroom) {
+        setStudentSession(
+          {
+            token: res.token,
+            student: res.student,
+            classroom: res.classroom,
+            assignments: res.assignments || [],
+            leaderboard: res.leaderboard || [],
+          },
+          res.progress
+            ? {
+                xp: res.progress.xp,
+                streak: res.progress.streak,
+                hearts: res.progress.hearts,
+                completedNodes: res.progress.completedNodes as Record<string, CompletedNodeRecord>,
+              }
+            : null,
+        );
+      }
+    } catch (err) {
+      if (err instanceof ApiHttpError && err.status === 428) {
+        setError(err.message);
+        classCodeInputRef.current?.focus();
+      } else {
+        setError(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setBusy(true);
+    await signOutStudent();
+    setBusy(false);
   };
 
   if (state.studentSession) {
@@ -155,7 +238,7 @@ export const ClassroomPage: React.FC = () => {
               >
                 <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /> Đồng bộ ngay
               </DuoButton>
-              <DuoButton variant="red" size="sm" onClick={handleLogout}>
+              <DuoButton variant="red" size="sm" disabled={busy} onClick={handleLogout}>
                 <LogOut className="h-4 w-4" /> Rời phiên lớp
               </DuoButton>
             </div>
@@ -317,6 +400,19 @@ export const ClassroomPage: React.FC = () => {
           bubbleText="Tiến độ bạn đã học trên máy sẽ được giữ nguyên và đồng bộ tự động vào lớp học!"
         />
 
+        <GoogleSignInButton
+          label="Vào lớp bằng Google"
+          disabled={busy}
+          onCredential={handleGoogleStudent}
+          onError={setError}
+        />
+
+        <div className="relative flex items-center gap-3 text-[11px] font-black uppercase text-slate-400">
+          <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+          <span>hoặc tài khoản lớp</span>
+          <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+        </div>
+
         <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-100 dark:bg-[#0B1220]">
           <button
             type="button"
@@ -359,6 +455,7 @@ export const ClassroomPage: React.FC = () => {
             <div>
               <label className="block text-xs font-black uppercase text-slate-500 mb-1">Mã lớp (6 ký tự)</label>
               <input
+                ref={classCodeInputRef}
                 required
                 value={classCode}
                 onChange={(e) => setClassCode(e.target.value.toUpperCase())}
@@ -406,38 +503,6 @@ export const ClassroomPage: React.FC = () => {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-black uppercase text-slate-500 mb-2">
-                Chọn Linh vật đại diện (50 Linh Vật PyHero)
-              </label>
-              <div className="max-h-72 overflow-y-auto pr-1 grid grid-cols-3 sm:grid-cols-5 gap-2">
-                {AVATAR_CATALOG.map((item) => {
-                  const picked = avatar === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setAvatar(item.id);
-                        setSelectedMascot(item.id);
-                      }}
-                      title={`${item.name} — ${item.speciesVi}`}
-                      className={`flex flex-col items-center gap-1 rounded-2xl border-2 p-2 transition cursor-pointer ${
-                        picked
-                          ? 'border-[#58CC02] bg-emerald-50 shadow-[0_3px_0_#46A302] dark:bg-emerald-950/60'
-                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <StudentAvatarMedallion avatar={item.id} size={40} />
-                      <span className="text-[11px] font-black text-slate-700 dark:text-slate-200 truncate w-full text-center">
-                        {item.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             <DuoButton type="submit" variant="green" size="lg" fullWidth disabled={busy}>
               {busy ? 'Đang kết nối...' : 'VÀO LỚP HỌC NGAY'}
             </DuoButton>
@@ -447,6 +512,7 @@ export const ClassroomPage: React.FC = () => {
             <div>
               <label className="block text-xs font-black uppercase text-slate-500 mb-1">Mã lớp</label>
               <input
+                ref={classCodeInputRef}
                 required
                 value={classCode}
                 onChange={(e) => setClassCode(e.target.value.toUpperCase())}
@@ -480,6 +546,41 @@ export const ClassroomPage: React.FC = () => {
             </DuoButton>
           </form>
         )}
+
+        {/* Tài khoản Học sinh mẫu (Test nhanh) */}
+        <div className="rounded-2xl border-2 border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5 space-y-2.5">
+          <div className="text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+            Tài khoản Học sinh Mẫu (Test nhanh)
+          </div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+            <div>
+              Mã lớp: <code className="font-mono font-black text-emerald-700 dark:text-emerald-300">DEMO10</code> • User:{' '}
+              <code className="font-mono font-black text-emerald-700 dark:text-emerald-300">hs</code> • PIN:{' '}
+              <code className="font-mono font-black text-emerald-700 dark:text-emerald-300">1234</code>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <DuoButton type="button" size="sm" variant="green" disabled={busy} onClick={() => handleDemoStudent('hs')}>
+                Vào HS mẫu
+              </DuoButton>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleDemoStudent('hs2')}
+                className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/60 cursor-pointer"
+              >
+                hs2
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleDemoStudent('hs3')}
+                className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/60 cursor-pointer"
+              >
+                hs3
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

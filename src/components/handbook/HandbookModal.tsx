@@ -74,7 +74,7 @@ export const HandbookModal: React.FC<HandbookModalProps> = ({ unit, onClose }) =
           <BibiMascot
             mood="happy"
             size={76}
-            bubbleText={`Xem nhanh 4 khái niệm cốt lõi của Unit ${unit.number} trước khi làm bài để ghi điểm 100% chính xác nhé! Bấm "Chạy thử ví dụ" ngay trên từng thẻ.`}
+            bubbleText={`Xem nhanh ${unit.handbook.length} khái niệm cốt lõi của Unit ${unit.number} trước khi làm bài để ghi điểm 100% chính xác nhé! Bấm "Chạy thử ví dụ" ngay trên từng thẻ.`}
           />
 
           {unit.handbook.map((card) => {

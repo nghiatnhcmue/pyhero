@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import {
+  findPythonProblems,
+  findStructureProblems,
+  hasPython,
+  runPythonBatch,
+} from '../scripts/curriculumChecks.ts';
+import { CONCEPT_LABELS } from '../src/data/curriculum/conceptLabels.ts';
+import { CURRICULUM_UNITS, getExerciseById } from '../src/data/curriculum/index.ts';
+import { BOSS_NODE_IDS, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
+import { gradeBossCode, type PythonExecResult } from '../src/lib/pyodide/pythonRunner.ts';
+import { translateTracebackVi } from '../src/lib/pyodide/translateTracebackVi.ts';
+import type { CodeBossExercise, CurriculumUnit, PredictOutputExercise } from '../src/types/curriculum.ts';
+
+describe('Học liệu', () => {
+  it('danh sách Unit và Boss khớp với danh sách máy chủ dùng', () => {
+    expect(CURRICULUM_UNITS.map((u) => u.id)).toEqual([...UNIT_IDS]);
+    expect(new Set(CURRICULUM_UNITS.map((u) => u.nodes[4].id))).toEqual(new Set(BOSS_NODE_IDS));
+  });
+
+  it('đúng cấu trúc, không trùng mã, đủ nhãn tiếng Việt', () => {
+    expect(findStructureProblems(CURRICULUM_UNITS, CONCEPT_LABELS)).toEqual([]);
+  });
+});
+
+describe.skipIf(!hasPython())('Học liệu chạy bằng Python thật', () => {
+  it('mọi đáp án đúng, mọi phương án nhiễu đều sai', { timeout: 120_000 }, () => {
+    expect(findPythonProblems(CURRICULUM_UNITS).problems).toEqual([]);
+  });
+
+  it('bộ kiểm định phát hiện được đáp án sai và phương án trùng kết quả', () => {
+    const unit = structuredClone(CURRICULUM_UNITS[0]) as CurriculumUnit;
+    const predict = unit.nodes[0].exercises.find((e) => e.id === 'u1-n1-e3') as PredictOutputExercise;
+    predict.correctIndex = 0;
+    const problems = findPythonProblems([unit]).problems;
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('u1-n1-e3');
+  });
+});
+
+describe.skipIf(!hasPython())('Bộ chạy Python', () => {
+  const run = (code: string, extra = {}) => runPythonBatch([{ code, ...extra }])[0];
+
+  it('exit() là kết thúc bình thường', () => {
+    expect(run('print("A")\nexit()\nprint("B")')).toMatchObject({ ok: true, stdout: 'A\n' });
+  });
+
+  it('giữ phần đã in trước khi lỗi và chỉ ra đúng dòng trong code học sinh', () => {
+    const r = run('def f(x):\n    return 10 / x\n\nprint("A")\nprint(f(0))');
+    expect(r).toMatchObject({ ok: false, stdout: 'A\n', errorLine: 2 });
+    expect(r.errorRaw).not.toContain('pyhero');
+  });
+
+  it('dừng chương trình in quá nhiều, kể cả khi bài làm có except', () => {
+    const r = run('for i in range(9000):\n    try:\n        print("x" * 50)\n    except Exception:\n        pass');
+    expect(r.ok).toBe(false);
+    expect(r.errorRaw).toContain('OutputLimitError');
+  });
+
+  it('kiểm tra cấu trúc bắt buộc bằng cây cú pháp, không bị chú thích đánh lừa', () => {
+    expect(run('# while\nx = "while"', { mustUse: ['while'] }).missingConstructs).toEqual(['while']);
+    expect(run('while False:\n    pass', { mustUse: ['while'] }).missingConstructs).toEqual([]);
+  });
+
+  it.each([
+    ['def f():\n    dem += 1\ndem = 0\nf()', 'UnboundLocalError'],
+    ['d = {}\nprint(d["a"])', 'KeyError'],
+    ['import maths', 'ModuleNotFoundError'],
+    ['from math import cong', 'ImportError'],
+    ['def f():\n    return f()\nf()', 'RecursionError'],
+    ['assert 1 == 2', 'AssertionError'],
+    ['if True\n    print(1)', 'SyntaxError'],
+    ['if True:\nprint(1)', 'IndentationError'],
+    ['print([1][3])', 'IndexError'],
+    ['x = input()', 'EOFError'],
+  ])('dịch lỗi thật: %s', (code, type) => {
+    const r = run(code);
+    const vi = translateTracebackVi(r.errorRaw, r.errorLine);
+    expect(vi.exceptionType).toBe(type);
+    expect(vi.titleVi).not.toContain('Chương trình gặp lỗi khi chạy');
+  });
+});
+
+describe('Chấm Ải Boss', () => {
+  const boss = (id: string) => getExerciseById(id)!.exercise as CodeBossExercise;
+  const result = (over: Partial<PythonExecResult>): PythonExecResult => ({
+    ok: true,
+    stdout: '',
+    stderr: '',
+    returnRepr: null,
+    errorRaw: '',
+    errorLine: null,
+    missingConstructs: [],
+    timedOut: false,
+    ...over,
+  });
+
+  it('dừng ngay khi gặp vòng lặp vô hạn, không chạy lại cho từng test', async () => {
+    let calls = 0;
+    const report = await gradeBossCode('while True: pass', boss('u5-n5-boss').testCases, ['while'], async () => {
+      calls++;
+      return result({ ok: false, timedOut: true, errorRaw: 'TimeoutError: quá thời gian' });
+    });
+    expect(calls).toBe(1);
+    expect(report.allPassed).toBe(false);
+  });
+
+  it('kết quả đúng nhưng thiếu cấu trúc bắt buộc thì chưa đạt', async () => {
+    const ex = boss('u5-n5-boss');
+    const answers = new Map(ex.testCases.map((t) => [t.callExpr, t.expectedReturnRepr ?? null]));
+    const grade = (missing: PythonExecResult['missingConstructs']) =>
+      gradeBossCode('...', ex.testCases, ex.mustUse, async (_code, o) =>
+        result({ returnRepr: answers.get(o?.callExpr) ?? null, missingConstructs: missing }),
+      );
+    expect((await grade(['while'])).allPassed).toBe(false);
+    expect((await grade([])).allPassed).toBe(true);
+  });
+});

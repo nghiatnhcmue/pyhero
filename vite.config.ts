@@ -1,10 +1,30 @@
+import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { defineConfig, type Plugin } from 'vite';
+import path from 'node:path';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { handleApi } from './server/api.ts';
+import type { Env } from './server/d1Types.ts';
 import { createSqliteD1 } from './server/sqliteAdapter.ts';
+
+function readDevVars(): Record<string, string> {
+  const vars: Record<string, string> = {};
+  const filePath = path.resolve(process.cwd(), '.dev.vars');
+  if (!fs.existsSync(filePath)) return vars;
+  const raw = fs.readFileSync(filePath, 'utf8');
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const k = trimmed.slice(0, eq).trim();
+    const v = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
+    vars[k] = v;
+  }
+  return vars;
+}
 
 function readIncomingBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -15,14 +35,14 @@ function readIncomingBody(req: IncomingMessage): Promise<Buffer> {
   });
 }
 
-function pyheroLocalApiPlugin(): Plugin {
+function pyheroLocalApiPlugin(envOverrides: Omit<Env, 'DB' | 'ASSETS'>): Plugin {
   let devDb: ReturnType<typeof createSqliteD1> | null = null;
 
   return {
     name: 'pyhero-local-api',
     configureServer(server) {
       if (!devDb) {
-        devDb = createSqliteD1('.wrangler/local-pyhero.sqlite');
+        devDb = createSqliteD1(process.env.PYHERO_DB_PATH || '.wrangler/local-pyhero.sqlite');
       }
       server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
         if (!req.url || !req.url.startsWith('/api/')) {
@@ -46,7 +66,7 @@ function pyheroLocalApiPlugin(): Plugin {
             headers,
             body: bodyBuf && bodyBuf.length > 0 ? new Uint8Array(bodyBuf) : undefined,
           });
-          const webRes = await handleApi(webReq, { DB: devDb! });
+          const webRes = await handleApi(webReq, { ...envOverrides, DB: devDb! });
           res.statusCode = webRes.status;
           webRes.headers.forEach((v, k) => res.setHeader(k, v));
           const buf = Buffer.from(await webRes.arrayBuffer());
@@ -62,14 +82,22 @@ function pyheroLocalApiPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [
-    pyheroLocalApiPlugin(),
+export default defineConfig(({ mode }) => {
+  const fileEnv = { ...loadEnv(mode, process.cwd(), ''), ...readDevVars() };
+  const apiEnv: Omit<Env, 'DB' | 'ASSETS'> = {
+    GOOGLE_CLIENT_ID: fileEnv.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || fileEnv.VITE_GOOGLE_CLIENT_ID,
+    ADMIN_EMAILS: fileEnv.ADMIN_EMAILS || process.env.ADMIN_EMAILS,
+    TEACHER_INVITE_CODE: fileEnv.TEACHER_INVITE_CODE || process.env.TEACHER_INVITE_CODE,
+    DISABLE_DEMO_ACCOUNTS: fileEnv.DISABLE_DEMO_ACCOUNTS || process.env.DISABLE_DEMO_ACCOUNTS,
+  };
+  return {
+    plugins: [
+      pyheroLocalApiPlugin(apiEnv),
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'pyodide-worker.js', 'mascot/*.png', 'mascots/*.png', 'mascots/*.svg'],
+      includeAssets: ['favicon.svg', 'pyodide-worker.js', 'pyhero-runtime.py', 'brand/*.png', 'mascot/*.png'],
       manifest: {
         name: 'PyHero — Học Python từ Tân binh thành Anh hùng',
         short_name: 'PyHero',
@@ -79,7 +107,10 @@ export default defineConfig({
         display: 'standalone',
         background_color: '#F8FAFC',
         theme_color: '#58CC02',
-        icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+        icons: [
+          { src: 'brand/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'brand/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        ],
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -87,7 +118,7 @@ export default defineConfig({
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         navigateFallback: null,
-        globPatterns: ['**/*.{js,css,svg,woff2,png}'],
+        globPatterns: ['**/*.{js,css,svg,woff2,png,py}'],
         runtimeCaching: [
           {
             urlPattern: ({ request }) => request.mode === 'navigate',
@@ -108,7 +139,8 @@ export default defineConfig({
       },
     }),
   ],
-  test: {
-    environment: 'node',
-  },
+    test: {
+      environment: 'node',
+    },
+  };
 });

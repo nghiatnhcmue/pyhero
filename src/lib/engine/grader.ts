@@ -46,13 +46,10 @@ export function gradeExercise(exercise: Exercise, answer: LessonAnswer): GradeRe
     case 'parsons_order': {
       const ex = exercise as ParsonsOrderExercise;
       const lines = answer.type === 'parsons_order' ? answer.lines : [];
-      const correct =
-        lines.length === ex.solution.length &&
-        ex.solution.every((target, i) => {
-          const item = lines[i];
-          if (!item || item.id !== target.id) return false;
-          return ex.enableIndent ? item.indent === target.indent : true;
-        });
+      const matches = (target: ParsonsSolutionLine[]) =>
+        lines.length === target.length &&
+        target.every((t, i) => lines[i].id === t.id && (!ex.enableIndent || lines[i].indent === t.indent));
+      const correct = [ex.solution, ...(ex.acceptedOrders ?? [])].some(matches);
       const textMap = new Map(ex.linesPool.map((l) => [l.id, l.text]));
       const formatted = ex.solution
         .map((s) => `${'    '.repeat(ex.enableIndent ? s.indent : 0)}${textMap.get(s.id) ?? ''}`)
@@ -75,9 +72,9 @@ export function gradeExercise(exercise: Exercise, answer: LessonAnswer): GradeRe
     case 'token_build': {
       const ex = exercise as TokenBuildExercise;
       const tokens = answer.type === 'token_build' ? answer.tokens : [];
-      const correct =
-        tokens.length === ex.answerTokens.length &&
-        ex.answerTokens.every((t, i) => tokens[i] === t);
+      const matches = (target: string[]) =>
+        tokens.length === target.length && target.every((t, i) => tokens[i] === t);
+      const correct = [ex.answerTokens, ...(ex.acceptedAnswers ?? [])].some(matches);
       return {
         correct,
         correctDisplay: ex.answerTokens.join(' '),

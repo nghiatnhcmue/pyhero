@@ -1,18 +1,18 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, ClipboardList, Download, FastForward, Sparkles, Upload } from 'lucide-react';
+import { Check, ClipboardList, Download, FastForward, Upload } from 'lucide-react';
 import {
   CURRICULUM_UNITS,
   TOTAL_NODES_COUNT,
   isNodeUnlocked,
   isUnitUnlocked,
 } from '../data/curriculum/index.ts';
-import { resolveMascot } from '../data/mascots.ts';
 import { getHeroRank } from '../lib/engine/grader.ts';
+import { toDateStr } from '../lib/engine/progress.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import type { CurriculumUnit, LessonNode } from '../types/curriculum.ts';
 import { HandbookModal } from '../components/handbook/HandbookModal.tsx';
-import { RankCrestIcon, StudentAvatarMedallion } from '../components/icons/HeroAvatars.tsx';
+import { RankCrestIcon } from '../components/icons/HeroAvatars.tsx';
 import {
   BoltGem3DIcon,
   Book3DIcon,
@@ -27,7 +27,6 @@ import {
 } from '../components/icons/PyHeroIcons.tsx';
 import { BibiMascot, type BibiMood } from '../components/ui/BibiMascot.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
-import { MascotPickerModal } from '../components/ui/MascotPickerModal.tsx';
 
 const TRAIL_STAGE_W = 360;
 const NODE_STEP_Y = 122;
@@ -58,37 +57,41 @@ export const LearnMapPage: React.FC = () => {
   const navigate = useNavigate();
   const { state, allUnlockedUnitIds, exportBackupJson, importBackupJson } = useAppStore();
   const [handbookUnit, setHandbookUnit] = useState<CurriculumUnit | null>(null);
-  const [showMascotModal, setShowMascotModal] = useState(false);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
 
-  const activeMascot = resolveMascot(state.selectedMascot);
   const completedCount = Object.keys(state.completedNodes).length;
   const rank = getHeroRank(state.xp);
-  const dailyPct = Math.min(100, Math.round((state.todayXp / state.dailyGoalXp) * 100));
+  // App có thể mở qua nửa đêm: số liệu của ngày cũ không được tính cho hôm nay
+  const activeToday = state.lastActiveDate === toDateStr(new Date());
+  const todayXp = activeToday ? state.todayXp : 0;
+  const todayPerfectNodes = activeToday ? state.todayPerfectNodes : 0;
+  const todayNodesDone = activeToday ? state.todayNodesDone : 0;
+  const todayBossPassed = activeToday ? state.todayBossPassed : 0;
+  const dailyPct = Math.min(100, Math.round((todayXp / state.dailyGoalXp) * 100));
 
   const dailyQuests = [
     {
       id: 'q1',
       label: `Kiếm ${state.dailyGoalXp} XP hôm nay`,
-      current: Math.min(state.todayXp, state.dailyGoalXp),
+      current: Math.min(todayXp, state.dailyGoalXp),
       target: state.dailyGoalXp,
-      done: state.todayXp >= state.dailyGoalXp,
+      done: todayXp >= state.dailyGoalXp,
       Icon: BoltGem3DIcon,
     },
     {
       id: 'q2',
       label: 'Hoàn thành 1 chặng chính xác ≥ 90%',
-      current: Math.min(state.todayPerfectNodes, 1),
+      current: Math.min(todayPerfectNodes, 1),
       target: 1,
-      done: state.todayPerfectNodes >= 1,
+      done: todayPerfectNodes >= 1,
       Icon: QuestTarget3DIcon,
     },
     {
       id: 'q3',
       label: 'Chinh phục 2 chặng hoặc 1 Ải Boss',
-      current: state.todayBossPassed >= 1 ? 2 : Math.min(state.todayNodesDone, 2),
+      current: todayBossPassed >= 1 ? 2 : Math.min(todayNodesDone, 2),
       target: 2,
-      done: state.todayNodesDone >= 2 || state.todayBossPassed >= 1,
+      done: todayNodesDone >= 2 || todayBossPassed >= 1,
       Icon: Chest3DIcon,
     },
   ];
@@ -181,25 +184,16 @@ export const LearnMapPage: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="rounded-3xl border-2 border-emerald-200/90 dark:border-emerald-900/70 bg-white dark:bg-[#131F2E] p-4 sm:p-5 shadow-[0_4px_0_#DCFCE7] dark:shadow-[0_4px_0_#064E3B] space-y-3">
+          <div className="rounded-3xl border-2 border-emerald-200/90 dark:border-emerald-900/70 bg-white dark:bg-[#131F2E] p-4 sm:p-5 shadow-[0_4px_0_#DCFCE7] dark:shadow-[0_4px_0_#064E3B]">
             <BibiMascot
               mood="happy"
-              size={82}
-              onClickCharacter={() => setShowMascotModal(true)}
-              bubbleText={`Chào mừng đến với PyHero! ${activeMascot.name} (${activeMascot.speciesVi}) sẽ đồng hành cùng bạn chinh phục 8 chuyên đề Python. Tiến độ hiện tại: ${completedCount}/${TOTAL_NODES_COUNT} chặng.`}
+              size={84}
+              bubbleText={`Chào mừng đến với PyHero! Hiệp sĩ Rắn Bibi sẽ đồng hành cùng bạn chinh phục ${CURRICULUM_UNITS.length} chuyên đề Python. Tiến độ hiện tại: ${completedCount}/${TOTAL_NODES_COUNT} chặng.`}
             />
-            <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
-              <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
-                Linh vật đồng hành: <strong className="text-emerald-600 dark:text-emerald-400">{activeMascot.name} — {activeMascot.titleVi}</strong>
-              </span>
-              <DuoButton variant="outline" size="sm" onClick={() => setShowMascotModal(true)}>
-                <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Đổi linh vật (50 mẫu)
-              </DuoButton>
-            </div>
           </div>
         )}
 
-        {/* Danh sách 8 Units theo phong cách bản đồ mở không đóng khung */}
+        {/* Danh sách Unit theo phong cách bản đồ mở không đóng khung */}
         {CURRICULUM_UNITS.map((unit, uIdx) => {
           const unitUnlocked = isUnitUnlocked(uIdx, state.completedNodes, allUnlockedUnitIds);
           const completedInUnit = unit.nodes.filter((n) => Boolean(state.completedNodes[n.id])).length;
@@ -262,7 +256,7 @@ export const LearnMapPage: React.FC = () => {
                         size="sm"
                         variant="amber"
                         onClick={() => navigate(`/jump/${unit.id}`)}
-                        title="Làm bài kiểm tra nhanh 4 câu để mở khóa ngay Unit này"
+                        title="Làm bài kiểm tra ngắn để mở khóa ngay Unit này"
                       >
                         <FastForward className="h-4 w-4" /> Học vượt
                       </DuoButton>
@@ -274,14 +268,15 @@ export const LearnMapPage: React.FC = () => {
               {/* Đường lượn sóng mở với SVG Path & 3D Cylindrical Stepping Stones */}
               <div className="map-canvas-bg rounded-3xl py-4 px-2 flex justify-center">
                 <div
-                  className="relative"
-                  style={{ width: TRAIL_STAGE_W, height: stageHeight }}
+                  className="relative w-full"
+                  style={{ maxWidth: TRAIL_STAGE_W, height: stageHeight }}
                 >
                   {/* Đường cong nối tâm 5 chặng */}
                   <svg
-                    width={TRAIL_STAGE_W}
+                    width="100%"
                     height={stageHeight}
                     viewBox={`0 0 ${TRAIL_STAGE_W} ${stageHeight}`}
+                    preserveAspectRatio="none"
                     className="absolute inset-0 pointer-events-none"
                     aria-hidden="true"
                   >
@@ -298,6 +293,7 @@ export const LearnMapPage: React.FC = () => {
                           stroke={segCompleted ? '#58CC02' : '#CBD5E1'}
                           strokeWidth={segCompleted ? 8 : 6}
                           strokeLinecap="round"
+                          vectorEffect="non-scaling-stroke"
                           strokeDasharray={segCompleted ? undefined : '10 12'}
                           className={segCompleted ? 'opacity-90' : 'opacity-65 dark:opacity-25'}
                         />
@@ -337,7 +333,7 @@ export const LearnMapPage: React.FC = () => {
                       <div
                         key={node.id}
                         style={{
-                          left: pt.cx,
+                          left: `${(pt.cx / TRAIL_STAGE_W) * 100}%`,
                           top: pt.cy,
                           transform: 'translate(-50%, -50%)',
                         }}
@@ -420,24 +416,11 @@ export const LearnMapPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-slate-800 p-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <StudentAvatarMedallion avatar={state.selectedMascot} size={38} />
-              <div className="min-w-0">
-                <div className="text-[10px] font-black uppercase text-slate-400">{activeMascot.name}</div>
-                <div className="text-xs font-black truncate">{activeMascot.speciesVi}</div>
-              </div>
-            </div>
-            <DuoButton variant="outline" size="sm" onClick={() => setShowMascotModal(true)}>
-              50 Linh Vật
-            </DuoButton>
-          </div>
-
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
             <div className="space-y-1">
               <div className="text-xs font-black text-slate-700 dark:text-slate-200">Mục tiêu hôm nay</div>
               <div className="text-sm font-black text-sky-600 dark:text-sky-400">
-                {state.todayXp} / {state.dailyGoalXp} XP
+                {todayXp} / {state.dailyGoalXp} XP
               </div>
             </div>
             <div className="relative h-16 w-16 shrink-0 flex items-center justify-center">
@@ -523,7 +506,6 @@ export const LearnMapPage: React.FC = () => {
       </aside>
 
       {handbookUnit && <HandbookModal unit={handbookUnit} onClose={() => setHandbookUnit(null)} />}
-      {showMascotModal && <MascotPickerModal onClose={() => setShowMascotModal(false)} />}
     </div>
   );
 };

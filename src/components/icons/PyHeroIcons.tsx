@@ -5,105 +5,26 @@ interface IconProps {
   className?: string;
 }
 
-export const PyHeroCrestIcon: React.FC<IconProps> = ({ size = 40, className = '' }) => {
-  const uid = useId().replace(/:/g, '');
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id={`${uid}-tile`} x1="10" y1="4" x2="54" y2="56" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#38BDF8" />
-          <stop offset="52%" stopColor="#2563EB" />
-          <stop offset="100%" stopColor="#1D4ED8" />
-        </linearGradient>
-        <linearGradient id={`${uid}-cape`} x1="14" y1="37" x2="50" y2="50" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FB7185" />
-          <stop offset="100%" stopColor="#E11D48" />
-        </linearGradient>
-        <linearGradient id={`${uid}-coil`} x1="16.5" y1="36.5" x2="47.5" y2="49.5" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#65E014" />
-          <stop offset="100%" stopColor="#16A34A" />
-        </linearGradient>
-        <linearGradient id={`${uid}-belly`} x1="23.5" y1="37" x2="40.5" y2="49" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FEF9C3" />
-          <stop offset="100%" stopColor="#FACC15" />
-        </linearGradient>
-        <linearGradient id={`${uid}-head`} x1="18" y1="19" x2="46" y2="41.5" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#A3E635" />
-          <stop offset="50%" stopColor="#58CC02" />
-          <stop offset="100%" stopColor="#16A34A" />
-        </linearGradient>
-        <linearGradient id={`${uid}-crown`} x1="20" y1="8.6" x2="44" y2="21.2" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FEF08A" />
-          <stop offset="55%" stopColor="#FACC15" />
-          <stop offset="100%" stopColor="#EA580C" />
-        </linearGradient>
-      </defs>
-      {/* 3D Sapphire Squircle Tile */}
-      <rect x="4" y="7.5" width="56" height="52.5" rx="16" fill="#1E3A8A" />
-      <rect x="4" y="3.5" width="56" height="52.5" rx="16" fill={`url(#${uid}-tile)`} />
-      <path
-        d="M20 5.5H44C51.4 5.5 57.3 11 57.9 18.2C47.5 13.8 16.5 13.8 6.1 18.2C6.7 11 12.6 5.5 20 5.5Z"
-        fill="#FFFFFF"
-        opacity="0.22"
-      />
-      <rect x="5" y="4.5" width="54" height="50.5" rx="15" stroke="#FFFFFF" strokeOpacity="0.28" strokeWidth="1.4" />
-
-      {/* Ambient shadow + crimson mini-cape */}
-      <ellipse cx="32" cy="50" rx="18" ry="3.8" fill="#0B1536" opacity="0.34" />
-      <path d="M18 37C13.5 40 12 45.5 14 48.5C18.5 50 45.5 50 50 48.5C52 45.5 50.5 40 46 37H18Z" fill={`url(#${uid}-cape)`} />
-
-      {/* Coiled Emerald-Lime Python Body & Golden Belly */}
-      <rect x="16.5" y="36.5" width="31" height="13" rx="6.5" fill={`url(#${uid}-coil)`} />
-      <rect x="23.5" y="37" width="17" height="12" rx="5.5" fill={`url(#${uid}-belly)`} />
-      <path d="M26.5 41.2H37.5M27.5 45H36.5" stroke="#D97706" strokeOpacity="0.4" strokeWidth="1.4" strokeLinecap="round" />
-
-      {/* Glossy 3D Chibi Python Head */}
-      <ellipse cx="32" cy="40.5" rx="14" ry="3.2" fill="#14532D" opacity="0.32" />
-      <rect x="14.5" y="19" width="35" height="22.5" rx="11.25" fill={`url(#${uid}-head)`} />
-      <ellipse cx="23.5" cy="23.2" rx="5.5" ry="2" transform="rotate(-10 23.5 23.2)" fill="#FFFFFF" opacity="0.48" />
-
-      {/* Expressive glossy eyes, rosy cheeks & cheerful smile */}
-      <ellipse cx="19" cy="34.2" rx="2.7" ry="1.6" fill="#FB7185" opacity="0.72" />
-      <ellipse cx="45" cy="34.2" rx="2.7" ry="1.6" fill="#FB7185" opacity="0.72" />
-      <circle cx="24.5" cy="30" r="4.6" fill="#0F172A" />
-      <circle cx="39.5" cy="30" r="4.6" fill="#0F172A" />
-      <circle cx="23.1" cy="28.5" r="1.85" fill="#FFFFFF" />
-      <circle cx="38.1" cy="28.5" r="1.85" fill="#FFFFFF" />
-      <circle cx="25.9" cy="31.4" r="0.85" fill="#FFFFFF" opacity="0.9" />
-      <circle cx="40.9" cy="31.4" r="0.85" fill="#FFFFFF" opacity="0.9" />
-      <path d="M28.6 33.8Q32 37.2 35.4 33.8" stroke="#064E3B" strokeWidth="2.2" strokeLinecap="round" fill="none" />
-
-      {/* Gleaming 3D Golden Hero Crown + Sparkle */}
-      <path
-        d="M21.5 20L19.8 11.8L26.8 15.6L32 8.6L37.2 15.6L44.2 11.8L42.5 20H21.5Z"
-        fill={`url(#${uid}-crown)`}
-        stroke="#B45309"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-      <rect x="21" y="18.2" width="22" height="3" rx="1.5" fill="#F59E0B" />
-      <circle cx="32" cy="15.4" r="1.7" fill="#38BDF8" />
-      <circle cx="32" cy="8.3" r="1.4" fill="#FEF9C3" />
-      <circle cx="19.8" cy="11.5" r="1.2" fill="#FEF9C3" />
-      <circle cx="44.2" cy="11.5" r="1.2" fill="#FEF9C3" />
-      <path d="M51.5 9.2L52.4 11.8L55 12.7L52.4 13.6L51.5 16.2L50.6 13.6L48 12.7L50.6 11.8L51.5 9.2Z" fill="#FEF08A" />
-    </svg>
-  );
-};
+export const PyHeroCrestIcon: React.FC<IconProps> = ({ size = 40, className = '' }) => (
+  <img
+    src="/brand/icon-192.png"
+    alt="PyHero"
+    width={size}
+    height={size}
+    style={{ width: size, height: size }}
+    className={`object-contain select-none ${className}`}
+  />
+);
 
 export const PyHeroWordmark: React.FC<{ size?: 'sm' | 'lg'; className?: string }> = ({
   size = 'lg',
   className = '',
 }) => {
-  const sizeClass = size === 'sm' ? 'text-lg sm:text-xl' : 'text-[26px]';
+  const sizeClass = size === 'sm' ? 'text-lg sm:text-xl' : 'text-[25px]';
   return (
     <span className={`inline-flex items-baseline font-black tracking-tight leading-none select-none ${sizeClass} ${className}`}>
-      <span className="bg-gradient-to-b from-[#38BDF8] via-[#2563EB] to-[#1D4ED8] dark:from-[#7DD3FC] dark:via-[#38BDF8] dark:to-[#2563EB] bg-clip-text text-transparent">
-        Py
-      </span>
-      <span className="bg-gradient-to-b from-[#6EE71B] via-[#58CC02] to-[#3F9E00] dark:from-[#86EFAC] dark:via-[#65E014] dark:to-[#46A302] bg-clip-text text-transparent">
-        Hero
-      </span>
+      <span className="text-slate-900 dark:text-white">Py</span>
+      <span className="text-[#58CC02]">Hero</span>
     </span>
   );
 };
@@ -418,3 +339,21 @@ export const Chest3DIcon: React.FC<IconProps> = ({ size = 28, className = '' }) 
     <circle cx="16" cy="15.5" r="1.1" fill="#78350F" />
   </svg>
 );
+
+export const NavAdmin3DIcon: React.FC<IconProps> = ({ size = 28, className = '' }) => {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${uid}-ad`} x1="6" y1="4" x2="30" y2="32" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FDE047" />
+          <stop offset="55%" stopColor="#F59E0B" />
+          <stop offset="100%" stopColor="#B45309" />
+        </linearGradient>
+      </defs>
+      <path d="M18 4L30 9V18C30 25.5 24.5 30.8 18 33C11.5 30.8 6 25.5 6 18V9L18 4Z" fill="#78350F" transform="translate(0, 1.5)" />
+      <path d="M18 3L30 8V17C30 24.5 24.5 29.8 18 32C11.5 29.8 6 24.5 6 17V8L18 3Z" fill={`url(#${uid}-ad)`} stroke="#92400E" strokeWidth="1.5" />
+      <path d="M11.5 21.5L12.5 14L15.8 17L18 12.5L20.2 17L23.5 14L24.5 21.5H11.5Z" fill="#FFFBEB" stroke="#78350F" strokeWidth="1.2" strokeLinejoin="round" />
+    </svg>
+  );
+};

@@ -1,4 +1,4 @@
-import type { BossTestCase } from '../../types/curriculum.ts';
+import type { BossTestCase, RequiredConstruct } from '../../types/curriculum.ts';
 import { translateTracebackVi, type TranslatedTraceback } from './translateTracebackVi.ts';
 
 export type PyodideRuntimeStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -9,20 +9,41 @@ export interface PythonExecResult {
   stderr: string;
   returnRepr: string | null;
   errorRaw: string;
+  errorLine: number | null;
+  missingConstructs: RequiredConstruct[];
   timedOut?: boolean;
   translatedError?: TranslatedTraceback;
+}
+
+export interface PythonRunOptions {
+  stdin?: string;
+  callExpr?: string;
+  /** Hiện lời nhắc của input() và giá trị đã nhập, giống cửa sổ dòng lệnh thật */
+  echoPrompt?: boolean;
+  mustUse?: RequiredConstruct[];
 }
 
 export interface BossTestResult {
   testCase: BossTestCase;
   passed: boolean;
+  /** Không chạy vì một test trước đó đã bị treo */
+  skipped?: boolean;
   actualStdout: string;
   actualReturnRepr: string | null;
   errorRaw?: string;
   translatedError?: TranslatedTraceback;
 }
 
+export interface BossGradeReport {
+  allPassed: boolean;
+  passedCount: number;
+  results: BossTestResult[];
+  missingConstructs: RequiredConstruct[];
+}
+
 const TIMEOUT_MS = 3500;
+/** Lần đầu phải tải khoảng 10 MB, nên chờ lâu hơn nhiều so với thời gian chạy code */
+const LOAD_TIMEOUT_MS = 90_000;
 
 let workerInstance: Worker | null = null;
 let currentStatus: PyodideRuntimeStatus = 'idle';
@@ -41,10 +62,32 @@ export function subscribePyodideStatus(fn: (s: PyodideRuntimeStatus) => void): (
 
 interface PendingJob {
   resolve: (res: PythonExecResult) => void;
-  timerId: number | null;
+  timerId: number;
 }
 
 const pendingJobs = new Map<string, PendingJob>();
+
+function failedResult(errorRaw: string, timedOut = false): PythonExecResult {
+  return {
+    ok: false,
+    stdout: '',
+    stderr: '',
+    returnRepr: null,
+    errorRaw,
+    errorLine: null,
+    missingConstructs: [],
+    timedOut,
+    translatedError: translateTracebackVi(errorRaw),
+  };
+}
+
+function settleJob(requestId: string, result: PythonExecResult) {
+  const job = pendingJobs.get(requestId);
+  if (!job) return;
+  window.clearTimeout(job.timerId);
+  pendingJobs.delete(requestId);
+  job.resolve(result);
+}
 
 function getWorker(): Worker {
   if (workerInstance) return workerInstance;
@@ -57,132 +100,116 @@ function getWorker(): Worker {
     }
     if (msg.type === 'exec_started') {
       const job = pendingJobs.get(msg.requestId);
-      if (job && job.timerId === null) {
-        job.timerId = window.setTimeout(() => {
-          // Ngắt ngay Worker nếu vòng lặp vô hạn quá 3.5 giây
-          pendingJobs.delete(msg.requestId);
-          terminateAndResetWorker();
-          const raw = 'TimeoutError: Chương trình chạy quá 3.5 giây';
-          job.resolve({
-            ok: false,
-            stdout: '',
-            stderr: '',
-            returnRepr: null,
-            errorRaw: raw,
-            timedOut: true,
-            translatedError: translateTracebackVi(raw),
-          });
-        }, TIMEOUT_MS);
-      }
+      if (!job) return;
+      window.clearTimeout(job.timerId);
+      job.timerId = window.setTimeout(() => {
+        // Ngắt ngay Worker nếu vòng lặp vô hạn quá 3.5 giây
+        settleJob(msg.requestId, failedResult('TimeoutError: Chương trình chạy quá 3.5 giây', true));
+        terminateAndResetWorker('idle');
+      }, TIMEOUT_MS);
       return;
     }
     if (msg.type === 'exec_result') {
-      const job = pendingJobs.get(msg.requestId);
-      if (!job) return;
-      if (job.timerId !== null) window.clearTimeout(job.timerId);
-      pendingJobs.delete(msg.requestId);
       const res = msg.result as PythonExecResult;
       if (!res.ok && res.errorRaw) {
-        res.translatedError = translateTracebackVi(res.errorRaw);
+        res.translatedError = translateTracebackVi(res.errorRaw, res.errorLine);
       }
-      job.resolve(res);
+      settleJob(msg.requestId, res);
     }
   };
-  w.onerror = () => {
-    setStatus('error');
-    terminateAndResetWorker();
-  };
+  w.onerror = () => terminateAndResetWorker('error');
   workerInstance = w;
   return w;
 }
 
-function terminateAndResetWorker() {
+function terminateAndResetWorker(nextStatus: PyodideRuntimeStatus) {
   if (workerInstance) {
     workerInstance.terminate();
     workerInstance = null;
   }
-  for (const [, job] of pendingJobs.entries()) {
-    if (job.timerId !== null) window.clearTimeout(job.timerId);
-    job.resolve({
-      ok: false,
-      stdout: '',
-      stderr: '',
-      returnRepr: null,
-      errorRaw: 'Runtime đã khởi động lại sau lỗi hoặc quá thời gian.',
-      translatedError: translateTracebackVi('TimeoutError'),
-    });
+  for (const requestId of [...pendingJobs.keys()]) {
+    settleJob(requestId, failedResult('EngineLoadError: Bộ chạy Python vừa khởi động lại, hãy bấm chạy lần nữa.'));
   }
-  pendingJobs.clear();
-  setStatus('idle');
+  setStatus(nextStatus);
 }
 
 export function warmupPyodide(): void {
   if (typeof window === 'undefined' || typeof Worker === 'undefined') return;
-  const w = getWorker();
-  if (currentStatus === 'idle') {
+  if (currentStatus === 'idle' || currentStatus === 'error') {
     setStatus('loading');
-    w.postMessage({ type: 'warmup' });
+    getWorker().postMessage({ type: 'warmup' });
   }
 }
 
-export function runPythonCode(
-  code: string,
-  options: { stdin?: string; callExpr?: string } = {},
-): Promise<PythonExecResult> {
+export function runPythonCode(code: string, options: PythonRunOptions = {}): Promise<PythonExecResult> {
   if (typeof Worker === 'undefined') {
-    return Promise.resolve({
-      ok: false,
-      stdout: '',
-      stderr: '',
-      returnRepr: null,
-      errorRaw: 'Trình duyệt không hỗ trợ Web Worker.',
-    });
+    return Promise.resolve(failedResult('EngineLoadError: Trình duyệt không hỗ trợ Web Worker.'));
   }
   const w = getWorker();
   const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   return new Promise<PythonExecResult>((resolve) => {
-    pendingJobs.set(requestId, { resolve, timerId: null });
+    const timerId = window.setTimeout(() => {
+      settleJob(requestId, failedResult('EngineLoadError: Tải bộ chạy Python quá lâu.'));
+      terminateAndResetWorker('error');
+    }, LOAD_TIMEOUT_MS);
+    pendingJobs.set(requestId, { resolve, timerId });
     w.postMessage({
       type: 'exec',
       requestId,
       code,
       stdin: options.stdin || '',
       callExpr: options.callExpr || null,
+      echoPrompt: Boolean(options.echoPrompt),
+      mustUse: options.mustUse || [],
     });
   });
+}
+
+export function isTestCasePassed(
+  tc: BossTestCase,
+  res: Pick<PythonExecResult, 'ok' | 'stdout' | 'returnRepr'>,
+): boolean {
+  if (!res.ok) return false;
+  const stdoutOk = tc.expectedStdout === undefined || res.stdout.trimEnd() === tc.expectedStdout.trimEnd();
+  const returnOk = tc.expectedReturnRepr === undefined || res.returnRepr === tc.expectedReturnRepr;
+  return stdoutOk && returnOk;
 }
 
 export async function gradeBossCode(
   code: string,
   testCases: BossTestCase[],
-): Promise<{ allPassed: boolean; passedCount: number; results: BossTestResult[] }> {
+  mustUse: RequiredConstruct[] = [],
+  run: typeof runPythonCode = runPythonCode,
+): Promise<BossGradeReport> {
   const results: BossTestResult[] = [];
+  let missingConstructs: RequiredConstruct[] = [];
+  let halted = false;
+
   for (const tc of testCases) {
-    const res = await runPythonCode(code, { stdin: tc.stdin, callExpr: tc.callExpr });
-    let passed = false;
-    if (res.ok) {
-      const stdoutOk =
-        tc.expectedStdout === undefined ||
-        res.stdout.trimEnd() === tc.expectedStdout.trimEnd();
-      const returnOk =
-        tc.expectedReturnRepr === undefined ||
-        res.returnRepr === tc.expectedReturnRepr;
-      passed = stdoutOk && returnOk;
+    if (halted) {
+      results.push({ testCase: tc, passed: false, skipped: true, actualStdout: '', actualReturnRepr: null });
+      continue;
     }
+    const res = await run(code, { stdin: tc.stdin, callExpr: tc.callExpr, mustUse });
+    missingConstructs = res.missingConstructs;
     results.push({
       testCase: tc,
-      passed,
+      passed: isTestCasePassed(tc, res),
       actualStdout: res.stdout.trimEnd(),
       actualReturnRepr: res.returnRepr,
       errorRaw: res.errorRaw || undefined,
       translatedError: res.translatedError,
     });
+    // Code bị treo thì các test sau gần như chắc chắn cũng treo: không bắt học sinh chờ thêm
+    if (res.timedOut) halted = true;
   }
+
   const passedCount = results.filter((r) => r.passed).length;
   return {
-    allPassed: passedCount === testCases.length && testCases.length > 0,
+    allPassed: testCases.length > 0 && passedCount === testCases.length && missingConstructs.length === 0,
     passedCount,
     results,
+    missingConstructs,
   };
 }

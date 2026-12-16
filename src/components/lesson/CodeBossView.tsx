@@ -1,18 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, EyeOff, HelpCircle, Lightbulb, Play, RotateCcw, Swords, XCircle } from 'lucide-react';
-import type { CodeBossExercise } from '../../types/curriculum.ts';
+import type { CodeBossExercise, RequiredConstruct } from '../../types/curriculum.ts';
 import {
   gradeBossCode,
   runPythonCode,
   subscribePyodideStatus,
   warmupPyodide,
-  type BossTestResult,
+  type BossGradeReport,
   type PyodideRuntimeStatus,
   type PythonExecResult,
 } from '../../lib/pyodide/pythonRunner.ts';
 import { NodeCrownSword3DIcon } from '../icons/PyHeroIcons.tsx';
 import { CodeEditorBox } from '../ui/CodeEditorBox.tsx';
 import { DuoButton } from '../ui/DuoButton.tsx';
+
+const CONSTRUCT_LABEL: Record<RequiredConstruct, string> = {
+  for: 'vòng lặp for',
+  while: 'vòng lặp while',
+  if: 'câu lệnh if',
+  try: 'khối try ... except',
+  return: 'lệnh return',
+  import: 'lệnh import',
+};
 
 interface CodeBossViewProps {
   exercise: CodeBossExercise;
@@ -32,11 +41,7 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
   const [running, setRunning] = useState(false);
   const [revealedHints, setRevealedHints] = useState(0);
   const [quickRunResult, setQuickRunResult] = useState<PythonExecResult | null>(null);
-  const [gradeReport, setGradeReport] = useState<{
-    allPassed: boolean;
-    passedCount: number;
-    results: BossTestResult[];
-  } | null>(null);
+  const [gradeReport, setGradeReport] = useState<BossGradeReport | null>(null);
 
   useEffect(() => {
     setCode(exercise.starterCode);
@@ -63,7 +68,7 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
   const handleSubmitBoss = async () => {
     setRunning(true);
     setQuickRunResult(null);
-    const report = await gradeBossCode(code, exercise.testCases);
+    const report = await gradeBossCode(code, exercise.testCases, exercise.mustUse);
     setGradeReport(report);
     setRunning(false);
     if (report.allPassed) {
@@ -181,7 +186,11 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
             <div className="space-y-2">
               {quickRunResult.translatedError && (
                 <div className="rounded-xl bg-rose-950/70 border border-rose-700 p-3 text-xs sm:text-sm">
-                  <div className="font-black text-rose-300">{quickRunResult.translatedError.titleVi}</div>
+                  <div className="font-black text-rose-300">
+                    {quickRunResult.translatedError.titleVi}
+                    {quickRunResult.translatedError.lineNumber !== null &&
+                      ` • Dòng ${quickRunResult.translatedError.lineNumber}`}
+                  </div>
                   <div className="text-rose-100 mt-1">{quickRunResult.translatedError.explanationVi}</div>
                   <div className="text-amber-300 font-bold mt-1">
                     Cách sửa: {quickRunResult.translatedError.suggestionVi}
@@ -203,8 +212,14 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
               Kết quả chấm tự động: {gradeReport.passedCount}/{gradeReport.results.length} test đạt
             </span>
           </div>
+          {gradeReport.missingConstructs.length > 0 && (
+            <div className="rounded-xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
+              Bài này yêu cầu dùng {gradeReport.missingConstructs.map((c) => CONSTRUCT_LABEL[c]).join(', ')}. Code của
+              bạn chưa có phần đó.
+            </div>
+          )}
           <div className="space-y-2">
-            {gradeReport.results.map((r) => (
+            {gradeReport.results.map((r, idx) => (
               <div
                 key={r.testCase.id}
                 className={`rounded-xl border-2 p-3 text-xs sm:text-sm ${
@@ -220,7 +235,7 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
                     ) : (
                       <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
                     )}
-                    {r.testCase.label}
+                    {r.testCase.isHidden ? `Trường hợp ẩn #${idx + 1}` : r.testCase.label}
                   </span>
                   {r.testCase.isHidden && (
                     <span className="inline-flex items-center gap-1 text-[10px] uppercase opacity-75">
@@ -230,16 +245,26 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
                 </div>
                 {!r.passed && (
                   <div className="mt-2 pl-6 space-y-1 font-mono text-xs">
-                    {r.translatedError ? (
+                    {r.skipped ? (
+                      <div className="font-sans font-bold">Chưa chạy vì chương trình đã bị treo ở trường hợp trước.</div>
+                    ) : r.translatedError ? (
                       <div className="font-sans font-bold text-rose-700 dark:text-rose-300">
-                        {r.translatedError.titleVi} — {r.translatedError.suggestionVi}
+                        {r.translatedError.titleVi}
+                        {r.translatedError.lineNumber !== null && ` • Dòng ${r.translatedError.lineNumber}`}.{' '}
+                        {r.translatedError.suggestionVi}
+                      </div>
+                    ) : r.testCase.isHidden ? (
+                      <div className="font-sans font-bold">
+                        Kết quả chưa đúng. {r.testCase.hintVi ?? 'Hãy tự thử thêm các giá trị đặc biệt.'}
                       </div>
                     ) : (
                       <>
                         {r.testCase.expectedStdout !== undefined && (
                           <div>
-                            Mong đợi: <span className="font-bold">{r.testCase.expectedStdout}</span> | Thực tế:{' '}
-                            <span className="font-bold">{r.actualStdout || '(trống)'}</span>
+                            Mong đợi:
+                            <pre className="font-bold whitespace-pre-wrap">{r.testCase.expectedStdout}</pre>
+                            Thực tế:
+                            <pre className="font-bold whitespace-pre-wrap">{r.actualStdout || '(trống)'}</pre>
                           </div>
                         )}
                         {r.testCase.expectedReturnRepr !== undefined && (

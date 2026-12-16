@@ -123,6 +123,9 @@ export const SCHEMA_SQL = [
     id TEXT PRIMARY KEY,
     username TEXT UNIQUE NOT NULL,
     display_name TEXT NOT NULL,
+    email TEXT,
+    google_sub TEXT,
+    is_admin INTEGER NOT NULL DEFAULT 0,
     pass_hash TEXT NOT NULL,
     salt TEXT NOT NULL,
     created_at TEXT NOT NULL
@@ -150,6 +153,8 @@ export const SCHEMA_SQL = [
     classroom_id TEXT NOT NULL,
     username TEXT NOT NULL,
     display_name TEXT NOT NULL,
+    email TEXT,
+    google_sub TEXT,
     avatar TEXT NOT NULL,
     pin_hash TEXT NOT NULL,
     salt TEXT NOT NULL,
@@ -196,17 +201,33 @@ export const SCHEMA_SQL = [
   )`,
 ];
 
+const MIGRATION_ALTERS = [
+  'ALTER TABLE teachers ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE teachers ADD COLUMN email TEXT',
+  'ALTER TABLE teachers ADD COLUMN google_sub TEXT',
+  'ALTER TABLE students ADD COLUMN email TEXT',
+  'ALTER TABLE students ADD COLUMN google_sub TEXT',
+];
+
+const POST_MIGRATION_INDEXES = [
+  'CREATE INDEX IF NOT EXISTS idx_teachers_google ON teachers(google_sub)',
+  'CREATE INDEX IF NOT EXISTS idx_students_google ON students(google_sub)',
+];
+
 const schemaReady = new WeakMap<D1DatabaseLike, Promise<void>>();
 
 export function ensureSchema(db: D1DatabaseLike): Promise<void> {
   if (!schemaReady.has(db)) {
-    const p = db
-      .batch(SCHEMA_SQL.map((sql) => db.prepare(sql)))
-      .then(() => undefined)
-      .catch((err) => {
-        schemaReady.delete(db);
-        throw err;
-      });
+    const p = (async () => {
+      await db.batch(SCHEMA_SQL.map((sql) => db.prepare(sql)));
+      for (const sql of MIGRATION_ALTERS) {
+        await db.prepare(sql).run().catch(() => undefined);
+      }
+      await db.batch(POST_MIGRATION_INDEXES.map((sql) => db.prepare(sql)));
+    })().catch((err) => {
+      schemaReady.delete(db);
+      throw err;
+    });
     schemaReady.set(db, p);
   }
   return schemaReady.get(db)!;
@@ -268,6 +289,29 @@ export async function requireRole(db: D1DatabaseLike, request: Request, role: 't
   if (!session) throw new HttpError(401, 'Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập.');
   if (session.role !== role) throw new HttpError(403, 'Bạn không có quyền truy cập chức năng này.');
   return session;
+}
+
+export interface AdminRecord {
+  id: string;
+  username: string;
+  display_name: string;
+  email: string | null;
+  is_admin: number;
+}
+
+export async function requireAdmin(
+  db: D1DatabaseLike,
+  request: Request,
+): Promise<{ session: SessionInfo; admin: AdminRecord }> {
+  const session = await requireRole(db, request, 'teacher');
+  const row = await db
+    .prepare('SELECT id, username, display_name, email, is_admin FROM teachers WHERE id = ?')
+    .bind(session.subjectId)
+    .first<AdminRecord>();
+  if (!row || Number(row.is_admin) !== 1) {
+    throw new HttpError(403, 'Tài khoản này không có quyền Quản trị viên (Admin).');
+  }
+  return { session, admin: row };
 }
 
 export function clientIp(request: Request): string {

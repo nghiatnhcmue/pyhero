@@ -8,6 +8,7 @@ import { PracticePage } from './pages/PracticePage.tsx';
 import { PlaygroundPage } from './pages/PlaygroundPage.tsx';
 import { ClassroomPage } from './pages/ClassroomPage.tsx';
 import { TeacherPage } from './pages/TeacherPage.tsx';
+import { AdminPage } from './pages/AdminPage.tsx';
 
 export const App: React.FC = () => {
   return (
@@ -58,6 +59,14 @@ export const App: React.FC = () => {
             element={
               <AppShell>
                 <TeacherPage />
+              </AppShell>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <AppShell>
+                <AdminPage />
               </AppShell>
             }
           />

@@ -7,9 +7,11 @@ export interface ApiResult<T = Record<string, unknown>> {
 
 export class ApiHttpError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  extra: Record<string, unknown>;
+  constructor(status: number, message: string, extra: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
+    this.extra = extra;
   }
 }
 
@@ -29,11 +31,48 @@ async function apiFetch<T = Record<string, unknown>>(
   const data = (await res.json().catch(() => ({ success: false, error: 'Lỗi đọc phản hồi máy chủ.' }))) as T & {
     success: boolean;
     error?: string;
+    [key: string]: unknown;
   };
   if (!res.ok || !data.success) {
-    throw new ApiHttpError(res.status, data.error || `Lỗi máy chủ (${res.status})`);
+    throw new ApiHttpError(res.status, data.error || `Lỗi máy chủ (${res.status})`, data);
   }
   return data;
+}
+
+export interface TeacherPublic {
+  id: string;
+  username: string;
+  displayName: string;
+  email?: string | null;
+  isAdmin?: boolean;
+}
+
+export interface AdminOverviewData {
+  stats: {
+    teacherCount: number;
+    classCount: number;
+    studentCount: number;
+    totalXp: number;
+    bossSubmissionCount: number;
+    activeSessionCount: number;
+  };
+  teachers: Array<
+    TeacherPublic & {
+      classCount: number;
+      studentCount: number;
+      createdAt: string;
+    }
+  >;
+  classrooms: Array<
+    ClassroomInfo & {
+      teacherId: string;
+      teacherName: string;
+      teacherUsername: string;
+      studentCount: number;
+      assignmentCount: number;
+      totalXp: number;
+    }
+  >;
 }
 
 export interface ClassroomInfo {
@@ -82,7 +121,31 @@ export interface StudentSessionPayload {
 
 export const apiClient = {
   health: () => apiFetch<{ hasD1: boolean }>('/api/health'),
+  authConfig: () => apiFetch<{ googleClientId: string | null; demoAccountsEnabled: boolean }>('/api/auth/config'),
   logout: (token: string) => apiFetch('/api/auth/logout', { method: 'POST' }, token),
+
+  googleAuth: (payload: {
+    idToken: string;
+    role: 'student' | 'teacher' | 'admin';
+    classCode?: string;
+    initialProgress?: unknown;
+  }) =>
+    apiFetch<{
+      role: 'student' | 'teacher' | 'admin';
+      token: string;
+      teacher?: TeacherPublic;
+      student?: StudentSessionPayload['student'];
+      classroom?: ClassroomInfo;
+      assignments?: AssignmentInfo[];
+      leaderboard?: LeaderboardEntry[];
+      progress?: {
+        xp: number;
+        streak: number;
+        hearts: number;
+        completedNodes: Record<string, unknown>;
+        mistakeStats: Record<string, number>;
+      } | null;
+    }>('/api/auth/google', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Student
   studentJoin: (payload: {
@@ -150,18 +213,55 @@ export const apiClient = {
     payload: { nodeId: string; code: string; passedTests: number; totalTests: number; passed: boolean },
   ) => apiFetch('/api/student/boss-submit', { method: 'POST', body: JSON.stringify(payload) }, token),
 
-  // Teacher
+  // Teacher & Admin
   teacherRegister: (payload: { username: string; displayName: string; password: string; inviteCode?: string }) =>
-    apiFetch<{ token: string; teacher: { id: string; username: string; displayName: string } }>(
+    apiFetch<{ token: string; teacher: TeacherPublic }>(
       '/api/auth/teacher/register',
       { method: 'POST', body: JSON.stringify(payload) },
     ),
 
   teacherLogin: (payload: { username: string; password: string }) =>
-    apiFetch<{ token: string; teacher: { id: string; username: string; displayName: string } }>(
+    apiFetch<{ token: string; teacher: TeacherPublic }>(
       '/api/auth/teacher/login',
       { method: 'POST', body: JSON.stringify(payload) },
     ),
+
+  adminLogin: (payload: { username: string; password: string }) =>
+    apiFetch<{ token: string; teacher: TeacherPublic }>(
+      '/api/auth/admin/login',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+
+  adminOverview: (token: string) => apiFetch<AdminOverviewData>('/api/admin/overview', { method: 'GET' }, token),
+
+  adminCreateTeacher: (
+    token: string,
+    payload: { username: string; displayName: string; password: string; email?: string; isAdmin?: boolean },
+  ) =>
+    apiFetch<{ teacher: TeacherPublic }>(
+      '/api/admin/teachers',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token,
+    ),
+
+  adminUpdateTeacher: (
+    token: string,
+    teacherId: string,
+    payload: { isAdmin?: boolean; password?: string; displayName?: string },
+  ) =>
+    apiFetch<{ teacher: TeacherPublic }>(
+      `/api/admin/teachers/${encodeURIComponent(teacherId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token,
+    ),
+
+  adminDeleteTeacher: (token: string, teacherId: string) =>
+    apiFetch(`/api/admin/teachers/${encodeURIComponent(teacherId)}`, { method: 'DELETE' }, token),
+
+  adminDeleteClass: (token: string, classId: string) =>
+    apiFetch(`/api/admin/classes/${encodeURIComponent(classId)}`, { method: 'DELETE' }, token),
+
+  adminResetDemo: (token: string) => apiFetch('/api/admin/reset-demo', { method: 'POST' }, token),
 
   teacherClasses: (token: string) =>
     apiFetch<{ classes: Array<ClassroomInfo & { studentCount: number; assignmentCount: number }> }>(

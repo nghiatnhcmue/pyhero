@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { handleApi } from '../server/api.ts';
 import { createSqliteD1 } from '../server/sqliteAdapter.ts';
 import type { D1DatabaseLike } from '../server/d1Types.ts';
+import { BOSS_NODE_IDS } from '../src/data/curriculum/unitIds.ts';
 
 async function apiCall(
   db: D1DatabaseLike,
@@ -78,7 +79,7 @@ describe('PyHero Classroom API (D1/SQLite)', () => {
     const stToken = joinRes.data.token as string;
     expect((joinRes.data.classroom as { unlockedUnits: string[] }).unlockedUnits).toEqual(['unit-4']);
 
-    // 6. Student syncs progress, mistakes & 50-mascot avatar switch
+    // 6. Student syncs progress, mistakes & single Snake mascot avatar
     const syncRes = await apiCall(db, '/api/student/sync', {
       method: 'POST',
       token: stToken,
@@ -86,7 +87,7 @@ describe('PyHero Classroom API (D1/SQLite)', () => {
         xp: 120,
         streak: 3,
         hearts: 5,
-        avatar: 'capu',
+        avatar: 'bibi',
         completedNodes: {
           'unit-4-node-1': { bestAccuracy: 100, xpEarned: 30, completedAt: '2026-12-16T08:00:00Z', attempts: 1 },
           'unit-4-node-5': { bestAccuracy: 100, xpEarned: 70, completedAt: '2026-12-16T08:15:00Z', attempts: 1 },
@@ -96,7 +97,7 @@ describe('PyHero Classroom API (D1/SQLite)', () => {
     });
     expect(syncRes.status).toBe(200);
     expect((syncRes.data.leaderboard as Array<{ xp: number; avatar: string }>)[0].xp).toBe(120);
-    expect((syncRes.data.leaderboard as Array<{ xp: number; avatar: string }>)[0].avatar).toBe('capu');
+    expect((syncRes.data.leaderboard as Array<{ xp: number; avatar: string }>)[0].avatar).toBe('bibi');
 
     // 7. Student submits Boss code
     const bossRes = await apiCall(db, '/api/student/boss-submit', {
@@ -139,6 +140,44 @@ describe('PyHero Classroom API (D1/SQLite)', () => {
     const tokenB = regB.data.token as string;
     const forbiddenDash = await apiCall(db, `/api/teacher/classes/${classroom.id}/dashboard`, { token: tokenB });
     expect(forbiddenDash.status).toBe(404);
+  });
+
+  it('lets the streak drop and accepts Boss submissions for every Unit', async () => {
+    const db = createSqliteD1(':memory:');
+    const reg = await apiCall(db, '/api/auth/teacher/register', {
+      method: 'POST',
+      body: { username: 'gv2', displayName: 'GV 2', password: 'password123' },
+    });
+    await apiCall(db, '/api/teacher/classes', {
+      method: 'POST',
+      token: reg.data.token as string,
+      body: { name: '10A3', customCode: 'STREAK' },
+    });
+    const join = await apiCall(db, '/api/student/join', {
+      method: 'POST',
+      body: { classCode: 'STREAK', displayName: 'Chi', username: 'chi10a3', pin: '2026' },
+    });
+    const token = join.data.token as string;
+    const sync = async (body: unknown) => {
+      const res = await apiCall(db, '/api/student/sync', { method: 'POST', token, body });
+      expect(res.status).toBe(200);
+      return res.data.progress as { xp: number; streak: number };
+    };
+
+    expect(await sync({ xp: 100, streak: 7 })).toMatchObject({ xp: 100, streak: 7 });
+    // Bỏ học nhiều ngày rồi học lại: streak về 1, XP không giảm
+    expect(await sync({ xp: 90, streak: 1 })).toMatchObject({ xp: 100, streak: 1 });
+    expect(await sync({ xp: 120 })).toMatchObject({ xp: 120, streak: 1 });
+
+    const submit = (nodeId: string) =>
+      apiCall(db, '/api/student/boss-submit', {
+        method: 'POST',
+        token,
+        body: { nodeId, code: 'pass', passedTests: 1, totalTests: 4, passed: false },
+      });
+    for (const nodeId of BOSS_NODE_IDS) expect((await submit(nodeId)).status, nodeId).toBe(201);
+    expect((await submit('unit-11-node-5')).status).toBe(400);
+    expect((await submit('unit-9-node-1')).status).toBe(400);
   });
 
   it('enforces rate-limit on repeated wrong student PINs', async () => {

@@ -1,4 +1,6 @@
+import { BOSS_NODE_IDS, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
 import type { D1DatabaseLike, Env } from './d1Types.ts';
+import { verifyGoogleIdToken } from './googleAuth.ts';
 import {
   HttpError,
   checkOrigin,
@@ -16,30 +18,25 @@ import {
   randomHex,
   readJson,
   recordFailure,
+  requireAdmin,
   requireDb,
   requireRole,
   safeEqual,
   str,
   verifySecret,
 } from './lib.ts';
+import { ensureDemoAccounts } from './seed.ts';
 
-const VALID_UNIT_IDS = new Set(['unit-1', 'unit-2', 'unit-3', 'unit-4', 'unit-5', 'unit-6', 'unit-7', 'unit-8']);
-const SAFE_AVATARS = new Set([
-  // 50 PyHero Mascots
-  'bibi', 'mochi', 'bop', 'capu', 'tiga', 'bambo', 'aki', 'milo', 'loc', 'koko',
-  'longvu', 'kitsu', 'lumi', 'hoalong', 'kuro', 'wukong', 'thietnguu', 'gryph', 'pudding', 'chop',
-  'axo', 'pingu', 'camapbo', 'tako', 'sua', 'bong', 'ruangoc', 'naru', 'baccuc', 'com',
-  'owl', 'phuongvu', 'kimke', 'phongvu', 'may', 'vitvang', 'matong', 'rio', 'phivan', 'tuyetson',
-  'byte', 'nova', 'daudau', 'hatde', 'tia', 'pixel', 'rocky', 'leo', 'mummim', 'zorbi',
-  // Legacy Zodiac IDs & emojis (backward compatibility)
-  'ty', 'suu', 'dan', 'mao', 'thin', 'ti', 'ngo', 'mui', 'than', 'dau', 'tuat', 'hoi',
-  '🐍', '🛡️', '⚔️', '🦊', '🐱', '🐼', '🦉', '🚀', '🌟', '⚡', '🐉', '🎓',
-]);
+const VALID_UNIT_IDS: ReadonlySet<string> = new Set(UNIT_IDS);
+const SAFE_AVATARS = new Set(['bibi']);
 
 interface TeacherRow {
   id: string;
   username: string;
   display_name: string;
+  email?: string | null;
+  google_sub?: string | null;
+  is_admin?: number;
   pass_hash: string;
   salt: string;
   created_at: string;
@@ -60,6 +57,8 @@ interface StudentRow {
   classroom_id: string;
   username: string;
   display_name: string;
+  email?: string | null;
+  google_sub?: string | null;
   avatar: string;
   pin_hash: string;
   salt: string;
@@ -153,8 +152,82 @@ function serializeStudentPublic(s: StudentRow) {
     classroomId: s.classroom_id,
     username: s.username,
     displayName: s.display_name,
-    avatar: s.avatar || '🐍',
+    email: s.email || null,
+    avatar: s.avatar || 'bibi',
   };
+}
+
+function serializeTeacherPublic(t: {
+  id: string;
+  username: string;
+  display_name: string;
+  email?: string | null;
+  is_admin?: number;
+}) {
+  return {
+    id: t.id,
+    username: t.username,
+    displayName: t.display_name,
+    email: t.email || null,
+    isAdmin: Number(t.is_admin) === 1,
+  };
+}
+
+function isConfiguredAdminEmail(email: string, adminEmails?: string): boolean {
+  if (!adminEmails) return false;
+  const list = adminEmails
+    .split(/[,;\s]+/)
+    .map((x) => x.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(email.toLowerCase());
+}
+
+function slugFromEmail(email: string, fallback = 'user'): string {
+  const local = email.split('@')[0]?.toLowerCase() || fallback;
+  const cleaned = local.replace(/[^a-z0-9._-]/g, '').slice(0, 28);
+  return cleaned.length >= 2 ? cleaned : fallback;
+}
+
+async function allocateUniqueTeacherUsername(db: D1DatabaseLike, base: string): Promise<string> {
+  const clean = slugFromEmail(base, 'gv');
+  if (!(await db.prepare('SELECT id FROM teachers WHERE username = ?').bind(clean).first())) {
+    return clean;
+  }
+  for (let i = 2; i < 20; i++) {
+    const cand = `${clean.slice(0, 32)}_${i}`;
+    if (!(await db.prepare('SELECT id FROM teachers WHERE username = ?').bind(cand).first())) {
+      return cand;
+    }
+  }
+  return `${clean.slice(0, 24)}_${randomHex(3)}`;
+}
+
+async function allocateUniqueStudentUsername(
+  db: D1DatabaseLike,
+  classroomId: string,
+  base: string,
+): Promise<string> {
+  const clean = slugFromEmail(base, 'hs');
+  if (
+    !(await db
+      .prepare('SELECT id FROM students WHERE classroom_id = ? AND username = ?')
+      .bind(classroomId, clean)
+      .first())
+  ) {
+    return clean;
+  }
+  for (let i = 2; i < 20; i++) {
+    const cand = `${clean.slice(0, 32)}_${i}`;
+    if (
+      !(await db
+        .prepare('SELECT id FROM students WHERE classroom_id = ? AND username = ?')
+        .bind(classroomId, cand)
+        .first())
+    ) {
+      return cand;
+    }
+  }
+  return `${clean.slice(0, 24)}_${randomHex(3)}`;
 }
 
 async function requireTeacherClassroom(db: D1DatabaseLike, teacherId: string, classroomId: string): Promise<ClassroomRow> {
@@ -239,21 +312,33 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     checkOrigin(request);
     const db = requireDb(env);
     await ensureSchema(db);
+    if (env.DISABLE_DEMO_ACCOUNTS !== '1') {
+      await ensureDemoAccounts(db);
+    }
 
     // ---------------- AUTH CHUNG ----------------
+    if (path === '/api/auth/config' && method === 'GET') {
+      return json({
+        success: true,
+        googleClientId: env.GOOGLE_CLIENT_ID ? str(env.GOOGLE_CLIENT_ID, 200) : null,
+        demoAccountsEnabled: env.DISABLE_DEMO_ACCOUNTS !== '1',
+      });
+    }
+
     if (path === '/api/auth/me' && method === 'GET') {
       const s = await getSession(db, request);
       if (!s) return json({ success: true, role: null });
       if (s.role === 'teacher') {
         const t = await db
-          .prepare('SELECT id, username, display_name FROM teachers WHERE id = ?')
+          .prepare('SELECT id, username, display_name, email, is_admin FROM teachers WHERE id = ?')
           .bind(s.subjectId)
-          .first<{ id: string; username: string; display_name: string }>();
+          .first<{ id: string; username: string; display_name: string; email: string | null; is_admin: number }>();
         if (!t) return json({ success: true, role: null });
+        const serialized = serializeTeacherPublic(t);
         return json({
           success: true,
-          role: 'teacher',
-          teacher: { id: t.id, username: t.username, displayName: t.display_name },
+          role: serialized.isAdmin ? 'admin' : 'teacher',
+          teacher: serialized,
         });
       }
       const st = await db.prepare('SELECT * FROM students WHERE id = ?').bind(s.subjectId).first<StudentRow>();
@@ -283,6 +368,433 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       return json({ success: true });
     }
 
+    // ---------------- GOOGLE OAUTH ----------------
+    if (path === '/api/auth/google' && method === 'POST') {
+      if (!env.GOOGLE_CLIENT_ID) {
+        throw new HttpError(
+          503,
+          'Máy chủ chưa cấu hình GOOGLE_CLIENT_ID. Hãy thêm GOOGLE_CLIENT_ID vào .dev.vars hoặc Cloudflare Workers Environment Variables.',
+        );
+      }
+      const body = await readJson<{
+        idToken?: string;
+        role?: string;
+        classCode?: string;
+        initialProgress?: {
+          xp?: number;
+          streak?: number;
+          hearts?: number;
+          completedNodes?: Record<string, unknown>;
+          mistakeStats?: Record<string, number>;
+        };
+      }>(request);
+
+      const profile = await verifyGoogleIdToken(String(body.idToken || ''), str(env.GOOGLE_CLIENT_ID, 200));
+      const requestedRole = body.role === 'admin' ? 'admin' : body.role === 'student' ? 'student' : 'teacher';
+
+      if (requestedRole === 'teacher' || requestedRole === 'admin') {
+        let teacher = await db
+          .prepare('SELECT * FROM teachers WHERE google_sub = ? OR LOWER(email) = ? LIMIT 1')
+          .bind(profile.sub, profile.email)
+          .first<TeacherRow>();
+
+        const shouldBeAdmin = isConfiguredAdminEmail(profile.email, env.ADMIN_EMAILS);
+
+        if (!teacher) {
+          if (requestedRole === 'admin' && !shouldBeAdmin) {
+            throw new HttpError(403, `Email ${profile.email} chưa được cấp quyền Quản trị viên (Admin).`);
+          }
+          const username = await allocateUniqueTeacherUsername(db, profile.email);
+          const { hash, salt } = await hashSecret(randomHex(24));
+          const id = `t_${randomHex(8)}`;
+          const now = new Date().toISOString();
+          await db
+            .prepare(
+              'INSERT INTO teachers (id, username, display_name, email, google_sub, is_admin, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            )
+            .bind(id, username, profile.name, profile.email, profile.sub, shouldBeAdmin ? 1 : 0, hash, salt, now)
+            .run();
+          teacher = (await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(id).first<TeacherRow>())!;
+        } else {
+          const nextIsAdmin = shouldBeAdmin ? 1 : Number(teacher.is_admin || 0);
+          if (
+            teacher.google_sub !== profile.sub ||
+            teacher.email !== profile.email ||
+            Number(teacher.is_admin || 0) !== nextIsAdmin
+          ) {
+            await db
+              .prepare('UPDATE teachers SET google_sub = ?, email = ?, is_admin = ? WHERE id = ?')
+              .bind(profile.sub, profile.email, nextIsAdmin, teacher.id)
+              .run();
+            teacher.google_sub = profile.sub;
+            teacher.email = profile.email;
+            teacher.is_admin = nextIsAdmin;
+          }
+          if (requestedRole === 'admin' && Number(teacher.is_admin) !== 1) {
+            throw new HttpError(403, `Tài khoản Google (${profile.email}) không có quyền Admin.`);
+          }
+        }
+
+        const token = await createSession(db, 'teacher', teacher.id);
+        const serialized = serializeTeacherPublic(teacher);
+        return json({
+          success: true,
+          role: serialized.isAdmin ? 'admin' : 'teacher',
+          token,
+          teacher: serialized,
+        });
+      }
+
+      // Google Student Flow
+      const classCode = str(body.classCode, 12).toUpperCase();
+      if (classCode) {
+        const cls = await db.prepare('SELECT * FROM classrooms WHERE code = ?').bind(classCode).first<ClassroomRow>();
+        if (!cls) throw new HttpError(404, 'Không tìm thấy lớp học với mã này. Hãy hỏi lại thầy/cô nhé.');
+        let student = await db
+          .prepare('SELECT * FROM students WHERE classroom_id = ? AND (google_sub = ? OR LOWER(email) = ?) LIMIT 1')
+          .bind(cls.id, profile.sub, profile.email)
+          .first<StudentRow>();
+
+        if (!student) {
+          if (Number(cls.allow_self_join) !== 1) {
+            throw new HttpError(403, 'Lớp học này đang khóa tự đăng ký.');
+          }
+          const username = await allocateUniqueStudentUsername(db, cls.id, profile.email);
+          const { hash, salt } = await hashSecret(randomHex(24));
+          const studentId = `st_${randomHex(8)}`;
+          const now = new Date().toISOString();
+          const initXp = Math.max(0, Math.min(1_000_000, Number(body.initialProgress?.xp || 0) || 0));
+          const initStreak = Math.max(0, Math.min(3650, Number(body.initialProgress?.streak || 0) || 0));
+          const initHearts = Math.max(0, Math.min(5, Number(body.initialProgress?.hearts ?? 5)));
+          const initNodes = JSON.stringify(body.initialProgress?.completedNodes || {});
+          const initMistakes = JSON.stringify(body.initialProgress?.mistakeStats || {});
+          await db.batch([
+            db
+              .prepare(
+                'INSERT INTO students (id, classroom_id, username, display_name, email, google_sub, avatar, pin_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              )
+              .bind(studentId, cls.id, username, profile.name, profile.email, profile.sub, 'bibi', hash, salt, now),
+            db
+              .prepare(
+                'INSERT INTO student_progress (student_id, xp, streak, hearts, completed_nodes_json, mistake_stats_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+              )
+              .bind(studentId, initXp, initStreak, initHearts, initNodes, initMistakes, now),
+          ]);
+          student = (await db.prepare('SELECT * FROM students WHERE id = ?').bind(studentId).first<StudentRow>())!;
+        } else if (student.google_sub !== profile.sub || student.email !== profile.email) {
+          await db
+            .prepare('UPDATE students SET google_sub = ?, email = ? WHERE id = ?')
+            .bind(profile.sub, profile.email, student.id)
+            .run();
+          student.google_sub = profile.sub;
+          student.email = profile.email;
+        }
+
+        const token = await createSession(db, 'student', student.id);
+        const prog = await db.prepare('SELECT * FROM student_progress WHERE student_id = ?').bind(student.id).first<ProgressRow>();
+        const payload = await buildStudentClassroomPayload(db, student, cls);
+        return json({
+          success: true,
+          role: 'student',
+          token,
+          student: serializeStudentPublic(student),
+          progress: prog
+            ? {
+                xp: Number(prog.xp || 0),
+                streak: Number(prog.streak || 0),
+                hearts: Number(prog.hearts ?? 5),
+                completedNodes: parseJsonSafe<Record<string, unknown>>(prog.completed_nodes_json, {}),
+                mistakeStats: parseJsonSafe<Record<string, number>>(prog.mistake_stats_json, {}),
+              }
+            : null,
+          ...payload,
+        });
+      }
+
+      const existingStudent = await db
+        .prepare('SELECT * FROM students WHERE google_sub = ? OR LOWER(email) = ? ORDER BY created_at DESC LIMIT 1')
+        .bind(profile.sub, profile.email)
+        .first<StudentRow>();
+      if (!existingStudent) {
+        return fail(428, 'Hãy nhập Mã lớp (6 ký tự, VD: DEMO10) rồi bấm Vào lớp bằng Google lần đầu.', {
+          needsClassCode: true,
+        });
+      }
+      if (existingStudent.google_sub !== profile.sub || existingStudent.email !== profile.email) {
+        await db
+          .prepare('UPDATE students SET google_sub = ?, email = ? WHERE id = ?')
+          .bind(profile.sub, profile.email, existingStudent.id)
+          .run();
+        existingStudent.google_sub = profile.sub;
+        existingStudent.email = profile.email;
+      }
+      const cls = await db.prepare('SELECT * FROM classrooms WHERE id = ?').bind(existingStudent.classroom_id).first<ClassroomRow>();
+      if (!cls) {
+        throw new HttpError(404, 'Lớp học liên kết với tài khoản Google này không còn tồn tại.');
+      }
+      const token = await createSession(db, 'student', existingStudent.id);
+      const prog = await db.prepare('SELECT * FROM student_progress WHERE student_id = ?').bind(existingStudent.id).first<ProgressRow>();
+      const payload = await buildStudentClassroomPayload(db, existingStudent, cls);
+      return json({
+        success: true,
+        role: 'student',
+        token,
+        student: serializeStudentPublic(existingStudent),
+        progress: prog
+          ? {
+              xp: Number(prog.xp || 0),
+              streak: Number(prog.streak || 0),
+              hearts: Number(prog.hearts ?? 5),
+              completedNodes: parseJsonSafe<Record<string, unknown>>(prog.completed_nodes_json, {}),
+              mistakeStats: parseJsonSafe<Record<string, number>>(prog.mistake_stats_json, {}),
+            }
+          : null,
+        ...payload,
+      });
+    }
+
+    // ---------------- ADMIN AUTH & MANAGEMENT ----------------
+    if (path === '/api/auth/admin/login' && method === 'POST') {
+      const body = await readJson<{ username?: string; password?: string }>(request);
+      const username = str(body.username, 40).toLowerCase();
+      const rateKey = `a:${username}:${clientIp(request)}`;
+      await checkRateLimit(db, rateKey);
+
+      const row = await db.prepare('SELECT * FROM teachers WHERE username = ?').bind(username).first<TeacherRow>();
+      const ok = row ? await verifySecret(String(body.password || ''), row.pass_hash, row.salt) : false;
+      if (!ok || !row) {
+        await recordFailure(db, rateKey);
+        throw new HttpError(401, 'Tên đăng nhập hoặc mật khẩu Admin chưa đúng.');
+      }
+      if (Number(row.is_admin) !== 1) {
+        throw new HttpError(403, 'Tài khoản này không có quyền Quản trị viên (Admin).');
+      }
+      await clearFailures(db, rateKey);
+      const token = await createSession(db, 'teacher', row.id);
+      return json({
+        success: true,
+        token,
+        teacher: serializeTeacherPublic(row),
+      });
+    }
+
+    if (path === '/api/admin/overview' && method === 'GET') {
+      await requireAdmin(db, request);
+      const [teachersRes, classesRes, statsRow] = await Promise.all([
+        db
+          .prepare(
+            `SELECT t.id, t.username, t.display_name, t.email, t.is_admin, t.created_at,
+                    (SELECT COUNT(*) FROM classrooms c WHERE c.teacher_id = t.id) AS class_count,
+                    (SELECT COUNT(*) FROM students st JOIN classrooms c2 ON st.classroom_id = c2.id WHERE c2.teacher_id = t.id) AS student_count
+             FROM teachers t
+             ORDER BY t.is_admin DESC, t.created_at DESC`,
+          )
+          .all<{
+            id: string;
+            username: string;
+            display_name: string;
+            email: string | null;
+            is_admin: number;
+            created_at: string;
+            class_count: number;
+            student_count: number;
+          }>(),
+        db
+          .prepare(
+            `SELECT c.*, t.display_name AS teacher_name, t.username AS teacher_username,
+                    (SELECT COUNT(*) FROM students st WHERE st.classroom_id = c.id) AS student_count,
+                    (SELECT COUNT(*) FROM assignments a WHERE a.classroom_id = c.id) AS assignment_count,
+                    (SELECT COALESCE(SUM(p.xp), 0) FROM student_progress p JOIN students st2 ON st2.id = p.student_id WHERE st2.classroom_id = c.id) AS total_xp
+             FROM classrooms c
+             LEFT JOIN teachers t ON t.id = c.teacher_id
+             ORDER BY c.created_at DESC`,
+          )
+          .all<
+            ClassroomRow & {
+              teacher_name: string | null;
+              teacher_username: string | null;
+              student_count: number;
+              assignment_count: number;
+              total_xp: number;
+            }
+          >(),
+        db
+          .prepare(
+            `SELECT
+               (SELECT COUNT(*) FROM teachers) AS teacher_count,
+               (SELECT COUNT(*) FROM classrooms) AS class_count,
+               (SELECT COUNT(*) FROM students) AS student_count,
+               (SELECT COALESCE(SUM(xp), 0) FROM student_progress) AS total_xp,
+               (SELECT COUNT(*) FROM boss_submissions) AS boss_submission_count,
+               (SELECT COUNT(*) FROM sessions WHERE expires_at > ?) AS active_session_count`,
+          )
+          .bind(Date.now())
+          .first<{
+            teacher_count: number;
+            class_count: number;
+            student_count: number;
+            total_xp: number;
+            boss_submission_count: number;
+            active_session_count: number;
+          }>(),
+      ]);
+
+      return json({
+        success: true,
+        stats: {
+          teacherCount: Number(statsRow?.teacher_count || 0),
+          classCount: Number(statsRow?.class_count || 0),
+          studentCount: Number(statsRow?.student_count || 0),
+          totalXp: Number(statsRow?.total_xp || 0),
+          bossSubmissionCount: Number(statsRow?.boss_submission_count || 0),
+          activeSessionCount: Number(statsRow?.active_session_count || 0),
+        },
+        teachers: teachersRes.results.map((t) => ({
+          ...serializeTeacherPublic(t),
+          classCount: Number(t.class_count || 0),
+          studentCount: Number(t.student_count || 0),
+          createdAt: t.created_at,
+        })),
+        classrooms: classesRes.results.map((c) => ({
+          ...serializeClassroom(c),
+          teacherId: c.teacher_id,
+          teacherName: c.teacher_name || '—',
+          teacherUsername: c.teacher_username || '—',
+          studentCount: Number(c.student_count || 0),
+          assignmentCount: Number(c.assignment_count || 0),
+          totalXp: Number(c.total_xp || 0),
+        })),
+      });
+    }
+
+    if (path === '/api/admin/teachers' && method === 'POST') {
+      await requireAdmin(db, request);
+      const body = await readJson<{
+        username?: string;
+        displayName?: string;
+        password?: string;
+        email?: string;
+        isAdmin?: boolean;
+      }>(request);
+      const username = str(body.username, 40).toLowerCase();
+      if (!/^[a-z0-9._-]{2,40}$/.test(username)) {
+        throw new HttpError(400, 'Tên đăng nhập cần 2–40 ký tự không dấu (a-z, 0-9, ., _, -).');
+      }
+      const password = String(body.password || '');
+      if (password.length < 8) {
+        throw new HttpError(400, 'Mật khẩu cần ít nhất 8 ký tự.');
+      }
+      const dup = await db.prepare('SELECT id FROM teachers WHERE username = ?').bind(username).first();
+      if (dup) throw new HttpError(409, 'Tên đăng nhập này đã tồn tại.');
+
+      const displayName = str(body.displayName, 80) || username;
+      const email = body.email ? str(body.email, 120).toLowerCase() : null;
+      const isAdmin = body.isAdmin ? 1 : 0;
+      const { hash, salt } = await hashSecret(password);
+      const id = `t_${randomHex(8)}`;
+      const now = new Date().toISOString();
+      await db
+        .prepare(
+          'INSERT INTO teachers (id, username, display_name, email, is_admin, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .bind(id, username, displayName, email, isAdmin, hash, salt, now)
+        .run();
+      return json(
+        {
+          success: true,
+          teacher: { id, username, displayName, email, isAdmin: isAdmin === 1 },
+        },
+        201,
+      );
+    }
+
+    const adminTeacherMatch = path.match(/^\/api\/admin\/teachers\/([^/]+)$/);
+    if (adminTeacherMatch && method === 'PATCH') {
+      const { admin } = await requireAdmin(db, request);
+      const targetId = adminTeacherMatch[1];
+      const target = await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(targetId).first<TeacherRow>();
+      if (!target) throw new HttpError(404, 'Không tìm thấy tài khoản giáo viên.');
+
+      const body = await readJson<{ isAdmin?: boolean; password?: string; displayName?: string }>(request);
+      if (body.isAdmin === false && target.id === admin.id) {
+        throw new HttpError(400, 'Không thể tự hạ quyền Admin của chính mình.');
+      }
+
+      const nextIsAdmin = body.isAdmin !== undefined ? (body.isAdmin ? 1 : 0) : Number(target.is_admin || 0);
+      const nextDisplayName = body.displayName !== undefined ? str(body.displayName, 80) || target.display_name : target.display_name;
+      if (body.password !== undefined) {
+        const pwd = String(body.password);
+        if (pwd.length < 8) throw new HttpError(400, 'Mật khẩu mới cần ít nhất 8 ký tự.');
+        const { hash, salt } = await hashSecret(pwd);
+        await db
+          .prepare('UPDATE teachers SET is_admin = ?, display_name = ?, pass_hash = ?, salt = ? WHERE id = ?')
+          .bind(nextIsAdmin, nextDisplayName, hash, salt, target.id)
+          .run();
+      } else {
+        await db
+          .prepare('UPDATE teachers SET is_admin = ?, display_name = ? WHERE id = ?')
+          .bind(nextIsAdmin, nextDisplayName, target.id)
+          .run();
+      }
+
+      const updated = (await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(target.id).first<TeacherRow>())!;
+      return json({ success: true, teacher: serializeTeacherPublic(updated) });
+    }
+
+    if (adminTeacherMatch && method === 'DELETE') {
+      const { admin } = await requireAdmin(db, request);
+      const targetId = adminTeacherMatch[1];
+      if (targetId === admin.id) {
+        throw new HttpError(400, 'Không thể tự xóa tài khoản Admin đang đăng nhập.');
+      }
+      const target = await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(targetId).first<TeacherRow>();
+      if (!target) throw new HttpError(404, 'Không tìm thấy tài khoản giáo viên.');
+
+      const clsRows = await db
+        .prepare('SELECT id FROM classrooms WHERE teacher_id = ?')
+        .bind(targetId)
+        .all<{ id: string }>();
+      const stmts = [
+        db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(targetId),
+        db.prepare('DELETE FROM teachers WHERE id = ?').bind(targetId),
+      ];
+      for (const c of clsRows.results) {
+        stmts.unshift(
+          db.prepare('DELETE FROM boss_submissions WHERE classroom_id = ?').bind(c.id),
+          db.prepare('DELETE FROM student_progress WHERE student_id IN (SELECT id FROM students WHERE classroom_id = ?)').bind(c.id),
+          db.prepare('DELETE FROM sessions WHERE subject_id IN (SELECT id FROM students WHERE classroom_id = ?)').bind(c.id),
+          db.prepare('DELETE FROM students WHERE classroom_id = ?').bind(c.id),
+          db.prepare('DELETE FROM assignments WHERE classroom_id = ?').bind(c.id),
+          db.prepare('DELETE FROM classrooms WHERE id = ?').bind(c.id),
+        );
+      }
+      await db.batch(stmts);
+      return json({ success: true });
+    }
+
+    const adminClassMatch = path.match(/^\/api\/admin\/classes\/([^/]+)$/);
+    if (adminClassMatch && method === 'DELETE') {
+      await requireAdmin(db, request);
+      const classId = adminClassMatch[1];
+      const cls = await db.prepare('SELECT id FROM classrooms WHERE id = ?').bind(classId).first();
+      if (!cls) throw new HttpError(404, 'Không tìm thấy lớp học.');
+      await db.batch([
+        db.prepare('DELETE FROM boss_submissions WHERE classroom_id = ?').bind(classId),
+        db.prepare('DELETE FROM student_progress WHERE student_id IN (SELECT id FROM students WHERE classroom_id = ?)').bind(classId),
+        db.prepare('DELETE FROM sessions WHERE subject_id IN (SELECT id FROM students WHERE classroom_id = ?)').bind(classId),
+        db.prepare('DELETE FROM students WHERE classroom_id = ?').bind(classId),
+        db.prepare('DELETE FROM assignments WHERE classroom_id = ?').bind(classId),
+        db.prepare('DELETE FROM classrooms WHERE id = ?').bind(classId),
+      ]);
+      return json({ success: true });
+    }
+
+    if (path === '/api/admin/reset-demo' && method === 'POST') {
+      await requireAdmin(db, request);
+      await ensureDemoAccounts(db, true);
+      return json({ success: true });
+    }
+
     // ---------------- TEACHER AUTH ----------------
     if (path === '/api/auth/teacher/register' && method === 'POST') {
       const body = await readJson<{ username?: string; displayName?: string; password?: string; inviteCode?: string }>(request);
@@ -290,8 +802,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         throw new HttpError(403, 'Mã mời Giáo viên chưa đúng.');
       }
       const username = str(body.username, 40).toLowerCase();
-      if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
-        throw new HttpError(400, 'Tên đăng nhập giáo viên cần 3–40 ký tự (chữ thường, số, ., _, -).');
+      if (!/^[a-z0-9._-]{2,40}$/.test(username)) {
+        throw new HttpError(400, 'Tên đăng nhập giáo viên cần 2–40 ký tự (chữ thường, số, ., _, -).');
       }
       const password = String(body.password || '');
       if (password.length < 8) {
@@ -304,11 +816,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const { hash, salt } = await hashSecret(password);
       const id = `t_${randomHex(8)}`;
       await db
-        .prepare('INSERT INTO teachers (id, username, display_name, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .prepare('INSERT INTO teachers (id, username, display_name, is_admin, pass_hash, salt, created_at) VALUES (?, ?, ?, 0, ?, ?, ?)')
         .bind(id, username, displayName, hash, salt, new Date().toISOString())
         .run();
       const token = await createSession(db, 'teacher', id);
-      return json({ success: true, token, teacher: { id, username, displayName } }, 201);
+      return json({ success: true, token, teacher: { id, username, displayName, email: null, isAdmin: false } }, 201);
     }
 
     if (path === '/api/auth/teacher/login' && method === 'POST') {
@@ -328,7 +840,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       return json({
         success: true,
         token,
-        teacher: { id: row.id, username: row.username, displayName: row.display_name },
+        teacher: serializeTeacherPublic(row),
       });
     }
 
@@ -622,7 +1134,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           hearts: Number(st.hearts ?? 5),
           completedNodes,
           completedCount: Object.keys(completedNodes).length,
-          bossPassedCount: Object.keys(completedNodes).filter((id) => id.endsWith('-node-5')).length,
+          bossPassedCount: Object.keys(completedNodes).filter((id) => BOSS_NODE_IDS.has(id)).length,
           bossSubmissions: subs,
           updatedAt: st.progress_updated_at || st.created_at,
         };
@@ -835,7 +1347,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }
 
       const nextXp = Math.max(Number(existing?.xp || 0), Math.min(1_000_000, Number(body.xp || 0) || 0));
-      const nextStreak = Math.max(Number(existing?.streak || 0), Math.min(3650, Number(body.streak || 0) || 0));
+      // Streak phải giảm được khi học sinh bỏ ngày học, nên lấy giá trị mới nhất thay vì giá trị lớn nhất
+      const nextStreak =
+        body.streak === undefined
+          ? Number(existing?.streak || 0)
+          : Math.max(0, Math.min(3650, Number(body.streak) || 0));
       const nextHearts = Math.max(0, Math.min(5, Number(body.hearts ?? existing?.hearts ?? 5)));
       const now = new Date().toISOString();
 
@@ -882,7 +1398,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }>(request);
 
       const nodeId = str(body.nodeId, 40);
-      if (!/^unit-[1-8]-node-5$/.test(nodeId)) {
+      if (!BOSS_NODE_IDS.has(nodeId)) {
         throw new HttpError(400, 'Mã ải Boss không hợp lệ.');
       }
       const code = String(body.code ?? '').slice(0, 16_000);

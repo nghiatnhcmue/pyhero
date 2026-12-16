@@ -17,6 +17,19 @@ export interface HandbookCard {
   tip: string;
 }
 
+/**
+ * Cách script kiểm định dựng lại chương trình hoàn chỉnh quanh một đoạn code mẫu.
+ * Không hiển thị cho học sinh.
+ */
+export interface VerifyContext {
+  /** Code chạy trước đoạn mẫu (ví dụ khai báo biến có sẵn) */
+  before?: string;
+  /** Code chạy sau đoạn mẫu (ví dụ in kết quả để so sánh) */
+  after?: string;
+  /** Dữ liệu cấp cho input(), mỗi dòng một giá trị */
+  stdin?: string;
+}
+
 export interface BaseExercise {
   id: string;
   type: ExerciseType;
@@ -33,6 +46,9 @@ export interface FillBlankChoiceExercise extends BaseExercise {
   blanksCount: 1 | 2;
   options: string[];
   correctAnswer: string[];
+  verify?: VerifyContext;
+  /** Không thể phân biệt phương án bằng cách chạy code (ví dụ câu hỏi khái niệm) */
+  skipRunCheck?: boolean;
 }
 
 export interface PredictOutputExercise extends BaseExercise {
@@ -58,8 +74,11 @@ export interface ParsonsOrderExercise extends BaseExercise {
   type: 'parsons_order';
   linesPool: ParsonsLine[];
   solution: ParsonsSolutionLine[];
+  /** Các cách sắp xếp khác cũng đúng (ví dụ đổi chỗ hai lệnh gán độc lập) */
+  acceptedOrders?: ParsonsSolutionLine[][];
   enableIndent: boolean;
   verifyExpectedStdout?: string;
+  verify?: VerifyContext;
 }
 
 export interface FixBugExercise extends BaseExercise {
@@ -72,12 +91,21 @@ export interface FixBugExercise extends BaseExercise {
   buggyLineNumber: number;
   fixOptions: string[];
   correctFixIndex: number;
+  /** Output đúng sau khi sửa: phương án đúng phải cho ra kết quả này, phương án sai thì không */
+  fixedStdout?: string;
+  /**
+   * Dùng khi phương án là lời mô tả thay vì một dòng code thay thế:
+   * chương trình đầy đủ ứng với từng phương án, cùng thứ tự với fixOptions.
+   */
+  fixedPrograms?: string[];
 }
 
 export interface TokenBuildExercise extends BaseExercise {
   type: 'token_build';
   tokenBank: string[];
   answerTokens: string[];
+  /** Các cách ghép khác có cùng ý nghĩa (ví dụ đổi vế của and) */
+  acceptedAnswers?: string[][];
 }
 
 export interface BossTestCase {
@@ -88,7 +116,12 @@ export interface BossTestCase {
   expectedStdout?: string;
   expectedReturnRepr?: string;
   isHidden?: boolean;
+  /** Với test ẩn: gợi ý hướng kiểm tra lại, không tiết lộ dữ liệu test */
+  hintVi?: string;
 }
+
+/** Cấu trúc bắt buộc xuất hiện trong bài làm, kiểm bằng cây cú pháp (ast) của Python */
+export type RequiredConstruct = 'for' | 'while' | 'if' | 'try' | 'return' | 'import';
 
 export interface CodeBossExercise extends BaseExercise {
   type: 'code_boss';
@@ -98,6 +131,7 @@ export interface CodeBossExercise extends BaseExercise {
   solutionCode: string;
   hints: [string, string];
   testCases: BossTestCase[];
+  mustUse?: RequiredConstruct[];
 }
 
 export type Exercise =
@@ -136,6 +170,7 @@ export interface CurriculumUnit {
   tinHoc10Ref: string;
   theme: UnitTheme;
   iconName: string;
-  handbook: [HandbookCard, HandbookCard, HandbookCard, HandbookCard];
+  /** Ít nhất 4 thẻ */
+  handbook: HandbookCard[];
   nodes: [LessonNode, LessonNode, LessonNode, LessonNode, LessonNode];
 }

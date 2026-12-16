@@ -5,25 +5,21 @@ import {
   type ClassroomInfo,
   type LeaderboardEntry,
 } from '../lib/apiClient.ts';
-import { resolveMascot } from '../data/mascots.ts';
 import { applyPassiveHeartRegen, HEART_REGEN_MS, MAX_HEARTS } from '../lib/engine/grader.ts';
+import { isMastered, toDateStr } from '../lib/engine/progress.ts';
+import {
+  applyNodeCompletion,
+  applyXpAward,
+  clearLearningProgress,
+  creditCorrectReview,
+  currentStreak,
+  pickLearningProgress,
+  progressAfterSignIn,
+  type LearningProgress,
+  type ServerProgress,
+} from '../lib/engine/learningState.ts';
 
-export interface CompletedNodeRecord {
-  bestAccuracy: number;
-  xpEarned: number;
-  completedAt: string;
-  attempts: number;
-}
-
-export interface MistakeRecord {
-  exerciseId: string;
-  unitId: string;
-  nodeId: string;
-  conceptTag: string;
-  wrongCount: number;
-  consecutiveCorrect: number;
-  lastWrongAt: string;
-}
+export type { CompletedNodeRecord, MistakeRecord } from '../lib/engine/learningState.ts';
 
 export interface StudentSessionState {
   token: string;
@@ -45,27 +41,18 @@ export interface TeacherSessionState {
     id: string;
     username: string;
     displayName: string;
+    email?: string | null;
+    isAdmin?: boolean;
   };
 }
 
-export interface PyHeroPersistedState {
+export interface PyHeroPersistedState extends LearningProgress {
   version: 1;
   theme: 'light' | 'dark';
   soundEnabled: boolean;
-  selectedMascot: string;
-  xp: number;
-  todayXp: number;
   dailyGoalXp: number;
-  streak: number;
-  lastActiveDate: string | null;
-  hearts: number;
-  nextHeartAt: number | null;
-  todayNodesDone: number;
-  todayPerfectNodes: number;
-  todayBossPassed: number;
-  completedNodes: Record<string, CompletedNodeRecord>;
-  unlockedUnitJumpIds: string[];
-  mistakes: Record<string, MistakeRecord>;
+  /** Tiến độ của các tài khoản đã đăng xuất trên máy này, để không lẫn giữa các bạn dùng chung máy */
+  archivedProgress: Record<string, LearningProgress>;
   studentSession: StudentSessionState | null;
   teacherSession: TeacherSessionState | null;
 }
@@ -73,39 +60,16 @@ export interface PyHeroPersistedState {
 const STORAGE_KEY = 'pyhero_state_v1';
 
 function todayStr(): string {
-  const d = new Date();
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function yesterdayStr(): string {
-  const d = new Date(Date.now() - 86_400_000);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
+  return toDateStr(new Date());
 }
 
 const DEFAULT_STATE: PyHeroPersistedState = {
+  ...clearLearningProgress(),
   version: 1,
   theme: 'light',
   soundEnabled: true,
-  selectedMascot: 'bibi',
-  xp: 0,
-  todayXp: 0,
   dailyGoalXp: 50,
-  streak: 0,
-  lastActiveDate: null,
-  hearts: MAX_HEARTS,
-  nextHeartAt: null,
-  todayNodesDone: 0,
-  todayPerfectNodes: 0,
-  todayBossPassed: 0,
-  completedNodes: {},
-  unlockedUnitJumpIds: [],
-  mistakes: {},
+  archivedProgress: {},
   studentSession: null,
   teacherSession: null,
 };
@@ -115,7 +79,14 @@ function loadInitialState(): PyHeroPersistedState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
-    const parsed = JSON.parse(raw) as Partial<PyHeroPersistedState> & { selectedZodiac?: string };
+    const {
+      selectedMascot: _m,
+      selectedZodiac: _z,
+      ...parsed
+    } = JSON.parse(raw) as Partial<PyHeroPersistedState> & {
+      selectedMascot?: string;
+      selectedZodiac?: string;
+    };
     const today = todayStr();
     const sameDay = parsed.lastActiveDate === today;
     const regen = applyPassiveHeartRegen(
@@ -125,7 +96,6 @@ function loadInitialState(): PyHeroPersistedState {
     return {
       ...DEFAULT_STATE,
       ...parsed,
-      selectedMascot: resolveMascot(parsed.selectedMascot ?? parsed.selectedZodiac).id,
       hearts: regen.hearts,
       nextHeartAt: regen.nextHeartAt,
       todayXp: sameDay ? Number(parsed.todayXp || 0) : 0,
@@ -142,24 +112,21 @@ interface AppContextValue {
   state: PyHeroPersistedState;
   allUnlockedUnitIds: string[];
   unresolvedMistakeCount: number;
+  /** Streak còn hiệu lực tính đến hôm nay (0 nếu đã bỏ học một ngày) */
+  streakToday: number;
   toggleTheme: () => void;
   toggleSound: () => void;
-  setSelectedMascot: (id: string) => void;
-  loseHeart: () => number;
+  loseHeart: () => void;
   gainHeart: (amount?: number) => void;
   recordMistake: (info: { exerciseId: string; unitId: string; nodeId: string; conceptTag: string }) => void;
   markMistakePracticedCorrect: (exerciseId: string) => void;
-  completeLessonNode: (info: { nodeId: string; xpEarned: number; accuracyPct: number; isBoss: boolean }) => void;
+  completeLessonNode: (info: { nodeId: string; runXp: number; accuracyPct: number; isBoss: boolean }) => void;
+  /** Cộng XP cho các phiên luyện tập không gắn với một chặng trên bản đồ */
+  awardXp: (amount: number) => void;
   unlockUnitJump: (unitId: string) => void;
-  setStudentSession: (
-    session: StudentSessionState | null,
-    serverProgress?: {
-      xp?: number;
-      streak?: number;
-      hearts?: number;
-      completedNodes?: Record<string, CompletedNodeRecord>;
-    } | null,
-  ) => void;
+  setStudentSession: (session: StudentSessionState, serverProgress?: ServerProgress | null) => void;
+  /** Lưu tiến độ lên lớp, cất riêng theo tài khoản rồi trả máy về trạng thái trống */
+  signOutStudent: () => Promise<void>;
   setTeacherSession: (session: TeacherSessionState | null) => void;
   syncClassroomNow: () => Promise<void>;
   exportBackupJson: () => string;
@@ -201,9 +168,9 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => window.clearInterval(timer);
   }, []);
 
-  const syncWithSession = useCallback(async (snapshot: PyHeroPersistedState) => {
+  const syncWithSession = useCallback(async (snapshot: PyHeroPersistedState): Promise<boolean> => {
     const sess = snapshot.studentSession;
-    if (!sess) return;
+    if (!sess) return false;
     const mistakeStats: Record<string, number> = {};
     for (const m of Object.values(snapshot.mistakes)) {
       mistakeStats[m.exerciseId] = m.wrongCount;
@@ -211,20 +178,20 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const res = await apiClient.studentSync(sess.token, {
         xp: snapshot.xp,
-        streak: snapshot.streak,
+        streak: currentStreak(snapshot, todayStr()),
         hearts: snapshot.hearts,
-        avatar: snapshot.selectedMascot,
+        avatar: 'bibi',
         completedNodes: snapshot.completedNodes,
         mistakeStats,
       });
       setState((prev) => {
-        if (!prev.studentSession) return prev;
+        // Phản hồi về muộn, sau khi đã đăng xuất hoặc đổi tài khoản: bỏ qua
+        if (prev.studentSession?.student.id !== sess.student.id) return prev;
         return {
           ...prev,
           xp: Math.max(prev.xp, Number(res.progress.xp || 0)),
-          streak: Math.max(prev.streak, Number(res.progress.streak || 0)),
           completedNodes: {
-            ...(res.progress.completedNodes as Record<string, CompletedNodeRecord>),
+            ...(res.progress.completedNodes as LearningProgress['completedNodes']),
             ...prev.completedNodes,
           },
           studentSession: {
@@ -235,8 +202,10 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           },
         };
       });
+      return true;
     } catch {
       // Ngoại tuyến: giữ nguyên dữ liệu cục bộ, đồng bộ lại sau
+      return false;
     }
   }, []);
 
@@ -248,41 +217,11 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
   }, []);
 
-  const setSelectedMascot = useCallback(
-    (id: string) => {
-      const resolved = resolveMascot(id).id;
-      setState((prev) => {
-        const next: PyHeroPersistedState = {
-          ...prev,
-          selectedMascot: resolved,
-          studentSession: prev.studentSession
-            ? {
-                ...prev.studentSession,
-                student: { ...prev.studentSession.student, avatar: resolved },
-              }
-            : null,
-        };
-        if (next.studentSession) {
-          void syncWithSession(next);
-        }
-        return next;
-      });
-    },
-    [syncWithSession],
-  );
-
-  const loseHeart = useCallback((): number => {
-    let remaining = 0;
+  const loseHeart = useCallback(() => {
     setState((prev) => {
       const next = Math.max(0, prev.hearts - 1);
-      remaining = next;
-      return {
-        ...prev,
-        hearts: next,
-        nextHeartAt: next < MAX_HEARTS ? prev.nextHeartAt ?? Date.now() + HEART_REGEN_MS : null,
-      };
+      return { ...prev, hearts: next, nextHeartAt: prev.nextHeartAt ?? Date.now() + HEART_REGEN_MS };
     });
-    return remaining;
   }, []);
 
   const gainHeart = useCallback((amount = 1) => {
@@ -308,6 +247,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               ...info,
               wrongCount: (existing?.wrongCount || 0) + 1,
               consecutiveCorrect: 0,
+              lastCorrectDate: null,
               lastWrongAt: new Date().toISOString(),
             },
           },
@@ -318,62 +258,26 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const markMistakePracticedCorrect = useCallback((exerciseId: string) => {
-    setState((prev) => {
-      const existing = prev.mistakes[exerciseId];
-      if (!existing) return prev;
-      return {
-        ...prev,
-        mistakes: {
-          ...prev.mistakes,
-          [exerciseId]: {
-            ...existing,
-            consecutiveCorrect: existing.consecutiveCorrect + 1,
-          },
-        },
-      };
-    });
+    setState((prev) => creditCorrectReview(prev, exerciseId, todayStr()));
   }, []);
 
   const completeLessonNode = useCallback(
-    (info: { nodeId: string; xpEarned: number; accuracyPct: number; isBoss: boolean }) => {
+    (info: { nodeId: string; runXp: number; accuracyPct: number; isBoss: boolean }) => {
       setState((prev) => {
-        const today = todayStr();
-        const yest = yesterdayStr();
-        const isNewDay = prev.lastActiveDate !== today;
-        let nextStreak = prev.streak;
-        if (!prev.lastActiveDate) {
-          nextStreak = 1;
-        } else if (prev.lastActiveDate === yest) {
-          nextStreak = prev.streak + 1;
-        } else if (prev.lastActiveDate !== today) {
-          nextStreak = 1;
-        }
+        const nextState = applyNodeCompletion(prev, info, new Date());
+        if (nextState.studentSession) void syncWithSession(nextState);
+        return nextState;
+      });
+    },
+    [syncWithSession],
+  );
 
-        const existingNode = prev.completedNodes[info.nodeId];
-        const updatedNodes: Record<string, CompletedNodeRecord> = {
-          ...prev.completedNodes,
-          [info.nodeId]: {
-            bestAccuracy: Math.max(existingNode?.bestAccuracy || 0, info.accuracyPct),
-            xpEarned: Math.max(existingNode?.xpEarned || 0, info.xpEarned),
-            completedAt: new Date().toISOString(),
-            attempts: (existingNode?.attempts || 0) + 1,
-          },
-        };
-
-        const nextState: PyHeroPersistedState = {
-          ...prev,
-          xp: prev.xp + info.xpEarned,
-          todayXp: (isNewDay ? 0 : prev.todayXp) + info.xpEarned,
-          streak: nextStreak,
-          lastActiveDate: today,
-          todayNodesDone: (isNewDay ? 0 : prev.todayNodesDone) + 1,
-          todayPerfectNodes: (isNewDay ? 0 : prev.todayPerfectNodes) + (info.accuracyPct >= 90 ? 1 : 0),
-          todayBossPassed: (isNewDay ? 0 : prev.todayBossPassed) + (info.isBoss ? 1 : 0),
-          completedNodes: updatedNodes,
-        };
-        if (nextState.studentSession) {
-          void syncWithSession(nextState);
-        }
+  const awardXp = useCallback(
+    (amount: number) => {
+      if (amount <= 0) return;
+      setState((prev) => {
+        const nextState = applyXpAward(prev, amount, new Date());
+        if (nextState.studentSession) void syncWithSession(nextState);
         return nextState;
       });
     },
@@ -387,30 +291,34 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }));
   }, []);
 
-  const setStudentSession = useCallback(
-    (
-      session: StudentSessionState | null,
-      serverProgress?: {
-        xp?: number;
-        streak?: number;
-        hearts?: number;
-        completedNodes?: Record<string, CompletedNodeRecord>;
-      } | null,
-    ) => {
-      setState((prev) => ({
+  const setStudentSession = useCallback((session: StudentSessionState, serverProgress?: ServerProgress | null) => {
+    setState((prev) => {
+      // Làm mới thông tin lớp của tài khoản đang dùng: không đụng tới tiến độ
+      if (prev.studentSession?.student.id === session.student.id) {
+        return { ...prev, studentSession: session };
+      }
+      const { [session.student.id]: archived, ...otherArchives } = prev.archivedProgress;
+      return {
         ...prev,
-        selectedMascot: session ? resolveMascot(session.student.avatar || prev.selectedMascot).id : prev.selectedMascot,
-        xp: Math.max(prev.xp, Number(serverProgress?.xp || 0)),
-        streak: Math.max(prev.streak, Number(serverProgress?.streak || 0)),
-        completedNodes: {
-          ...(serverProgress?.completedNodes || {}),
-          ...prev.completedNodes,
-        },
+        ...progressAfterSignIn(pickLearningProgress(prev), archived, serverProgress ?? null),
+        archivedProgress: otherArchives,
         studentSession: session,
-      }));
-    },
-    [],
-  );
+      };
+    });
+  }, []);
+
+  const signOutStudent = useCallback(async () => {
+    const session = state.studentSession;
+    if (!session) return;
+    await syncWithSession(state);
+    await apiClient.logout(session.token).catch(() => {});
+    setState((prev) => ({
+      ...prev,
+      ...clearLearningProgress(),
+      archivedProgress: { ...prev.archivedProgress, [session.student.id]: pickLearningProgress(prev) },
+      studentSession: null,
+    }));
+  }, [state, syncWithSession]);
 
   const setTeacherSession = useCallback((session: TeacherSessionState | null) => {
     setState((prev) => ({ ...prev, teacherSession: session }));
@@ -421,18 +329,16 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [state, syncWithSession]);
 
   const exportBackupJson = useCallback(() => {
-    const clean = { ...state, studentSession: null, teacherSession: null };
+    const clean = { ...state, archivedProgress: {}, studentSession: null, teacherSession: null };
     return JSON.stringify(clean, null, 2);
   }, [state]);
 
   const importBackupJson = useCallback((jsonText: string): boolean => {
     try {
-      const parsed = JSON.parse(jsonText) as Partial<PyHeroPersistedState> & { selectedZodiac?: string };
+      const parsed = JSON.parse(jsonText) as Partial<PyHeroPersistedState>;
       if (parsed.version !== 1 || typeof parsed.xp !== 'number') return false;
-      const importedMascot = parsed.selectedMascot ?? parsed.selectedZodiac;
       setState((prev) => ({
         ...prev,
-        selectedMascot: importedMascot ? resolveMascot(importedMascot).id : prev.selectedMascot,
         xp: Math.max(prev.xp, Number(parsed.xp || 0)),
         streak: Math.max(prev.streak, Number(parsed.streak || 0)),
         completedNodes: { ...(parsed.completedNodes || {}), ...prev.completedNodes },
@@ -449,7 +355,8 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     ...new Set([...state.unlockedUnitJumpIds, ...(state.studentSession?.classroom.unlockedUnits || [])]),
   ];
 
-  const unresolvedMistakeCount = Object.values(state.mistakes).filter((m) => m.consecutiveCorrect < 2).length;
+  const unresolvedMistakeCount = Object.values(state.mistakes).filter((m) => !isMastered(m)).length;
+  const streakToday = currentStreak(state, todayStr());
 
   return (
     <AppContext.Provider
@@ -457,16 +364,18 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         state,
         allUnlockedUnitIds,
         unresolvedMistakeCount,
+        streakToday,
         toggleTheme,
         toggleSound,
-        setSelectedMascot,
         loseHeart,
         gainHeart,
         recordMistake,
         markMistakePracticedCorrect,
         completeLessonNode,
+        awardXp,
         unlockUnitJump,
         setStudentSession,
+        signOutStudent,
         setTeacherSession,
         syncClassroomNow,
         exportBackupJson,

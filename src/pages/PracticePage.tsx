@@ -1,8 +1,10 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, ShieldAlert } from 'lucide-react';
+import { conceptLabel } from '../data/curriculum/conceptLabels.ts';
 import { getExerciseById } from '../data/curriculum/index.ts';
 import { MAX_HEARTS } from '../lib/engine/grader.ts';
+import { REVIEWS_TO_MASTER, isMastered, isReviewDue, toDateStr } from '../lib/engine/progress.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import { Heart3DIcon, NavPractice3DIcon } from '../components/icons/PyHeroIcons.tsx';
 import { BibiMascot } from '../components/ui/BibiMascot.tsx';
@@ -15,7 +17,9 @@ export const PracticePage: React.FC = () => {
   const mistakeItems = Object.values(state.mistakes).sort(
     (a, b) => a.consecutiveCorrect - b.consecutiveCorrect || b.wrongCount - a.wrongCount,
   );
-  const unresolved = mistakeItems.filter((m) => m.consecutiveCorrect < 2);
+  const today = toDateStr(new Date());
+  const unresolved = mistakeItems.filter((m) => !isMastered(m));
+  const dueCount = unresolved.filter((m) => isReviewDue(m, today)).length;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -31,7 +35,7 @@ export const PracticePage: React.FC = () => {
               Hiện có {state.hearts}/{MAX_HEARTS} Tim năng lượng
             </h1>
             <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-              Hoàn thành phiên luyện nhanh 5 câu để nhận ngay <strong>+1 Tim</strong> và xóa các điểm yếu kiến thức.
+              Hoàn thành phiên luyện nhanh 5 câu để nhận ngay <strong>+1 Tim</strong> và ôn lại những chặng đã học.
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border-2 border-rose-200 dark:border-rose-800 px-4 py-3">
@@ -47,7 +51,7 @@ export const PracticePage: React.FC = () => {
           </DuoButton>
           {unresolved.length > 0 && (
             <DuoButton variant="blue" size="lg" onClick={() => navigate('/practice/mistakes')}>
-              Ôn riêng Kho lỗi sai ({unresolved.length})
+              {dueCount > 0 ? `Ôn Kho lỗi sai (${dueCount} câu đến hạn)` : 'Xem lại trước hạn'}
             </DuoButton>
           )}
         </div>
@@ -61,7 +65,7 @@ export const PracticePage: React.FC = () => {
             Kho Lỗi Sai (Mistake Vault)
           </h2>
           <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
-            Đúng lại 2 lần liên tiếp để xóa nợ kiến thức
+            Đúng lại {REVIEWS_TO_MASTER} lần ở 2 ngày khác nhau để nhớ lâu
           </span>
         </div>
 
@@ -77,7 +81,8 @@ export const PracticePage: React.FC = () => {
           <div className="space-y-3">
             {mistakeItems.map((m) => {
               const found = getExerciseById(m.exerciseId);
-              const mastered = m.consecutiveCorrect >= 2;
+              const mastered = isMastered(m);
+              const waiting = !mastered && !isReviewDue(m, today);
               return (
                 <div
                   key={m.exerciseId}
@@ -92,7 +97,9 @@ export const PracticePage: React.FC = () => {
                       <span className="rounded-lg bg-slate-200 dark:bg-slate-800 px-2.5 py-0.5 text-[11px] font-black">
                         {found ? `Unit ${found.unit.number}` : m.unitId}
                       </span>
-                      <span className="font-mono text-[11px] font-bold text-slate-500">{m.conceptTag}</span>
+                      <span className="text-[11px] font-bold text-slate-500">
+                        {conceptLabel(found?.exercise.conceptTag ?? m.conceptTag)}
+                      </span>
                       <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
                         Sai {m.wrongCount} lần
                       </span>
@@ -108,7 +115,9 @@ export const PracticePage: React.FC = () => {
                       </span>
                     ) : (
                       <span className="inline-flex items-center rounded-xl bg-amber-100 dark:bg-amber-950/60 px-3 py-1 text-xs font-black text-amber-800 dark:text-amber-300">
-                        Ôn đúng {m.consecutiveCorrect}/2
+                        {waiting
+                          ? `Ôn đúng ${m.consecutiveCorrect}/${REVIEWS_TO_MASTER}, ôn tiếp từ ngày mai`
+                          : `Ôn đúng ${m.consecutiveCorrect}/${REVIEWS_TO_MASTER}`}
                       </span>
                     )}
                   </div>

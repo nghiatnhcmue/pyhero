@@ -10,6 +10,43 @@ import type {
 } from '../../types/curriculum.ts';
 import { MacCodeWindow } from '../ui/MacCodeWindow.tsx';
 
+const hasEdgeSpaces = (text: string) => /^ | $/m.test(text);
+
+/** Khoảng trắng đầu/cuối là một phần của đáp án nên phải nhìn thấy được */
+const CodeOptionText: React.FC<{ text: string }> = ({ text }) => {
+  const dots = (n: number) =>
+    n > 0 && (
+      <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
+        {'·'.repeat(n)}
+      </span>
+    );
+  return (
+    <pre className="whitespace-pre-wrap break-words leading-6 pt-0.5">
+      {text.split('\n').map((line, i) => {
+        const body = line.trim();
+        const lead = body ? line.length - line.trimStart().length : line.length;
+        const trail = body ? line.length - line.trimEnd().length : 0;
+        return (
+          <React.Fragment key={i}>
+            {i > 0 && '\n'}
+            {lead > 0 && <span className="sr-only">{`(${lead} dấu cách) `}</span>}
+            {dots(lead)}
+            {body}
+            {dots(trail)}
+          </React.Fragment>
+        );
+      })}
+    </pre>
+  );
+};
+
+const SpaceLegend: React.FC<{ options: string[] }> = ({ options }) =>
+  options.some(hasEdgeSpaces) ? (
+    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+      Mỗi dấu chấm mờ <span className="font-mono">·</span> là một dấu cách.
+    </p>
+  ) : null;
+
 export const FillBlankView: React.FC<{
   exercise: FillBlankChoiceExercise;
   selected: string[];
@@ -87,6 +124,7 @@ export const PredictOutputView: React.FC<{
       <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
         Chọn kết quả màn hình Console sẽ in ra (phím [1–{exercise.options.length}]):
       </div>
+      <SpaceLegend options={exercise.options} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         {exercise.options.map((opt, idx) => {
@@ -116,7 +154,7 @@ export const PredictOutputView: React.FC<{
               >
                 {idx + 1}
               </span>
-              <pre className="whitespace-pre-wrap break-words leading-6 pt-0.5">{opt}</pre>
+              <CodeOptionText text={opt} />
             </button>
           );
         })}
@@ -302,6 +340,7 @@ export const FixBugView: React.FC<{
       <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
         Chọn phương án sửa đúng (phím [1–{exercise.fixOptions.length}]):
       </div>
+      <SpaceLegend options={exercise.fixOptions} />
 
       <div className="space-y-3">
         {exercise.fixOptions.map((opt, idx) => {
@@ -331,7 +370,7 @@ export const FixBugView: React.FC<{
               >
                 {idx + 1}
               </span>
-              <span>{opt}</span>
+              <CodeOptionText text={opt} />
             </button>
           );
         })}
