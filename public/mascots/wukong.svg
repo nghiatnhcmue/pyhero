@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <radialGradient id="shadow-wukong" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#1E293B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="armor-wukong" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="cape-wukong" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="shield-wukong" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="head-wukong" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="120" cy="216" rx="58" ry="12" fill="url(#shadow-wukong)"/>
+  <line x1="46" y1="60" x2="46" y2="210" stroke="#EF4444" stroke-width="8" stroke-linecap="round"/>
+       <line x1="46" y1="54" x2="46" y2="74" stroke="#FACC15" stroke-width="10" stroke-linecap="round"/>
+       <line x1="46" y1="192" x2="46" y2="212" stroke="#FACC15" stroke-width="10" stroke-linecap="round"/>
+  
+  <g>
+    <!-- Flowing knight cape -->
+    <path d="M74 146 C54 166 50 194 64 202 C82 210 158 210 176 202 C190 194 186 166 166 146 Z" fill="#DC2626" stroke="#3A2820" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M78 156 C66 176 68 194 82 200" stroke="#991B1B" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+    <!-- Chibi armor torso -->
+    <rect x="82" y="142" width="76" height="58" rx="28" fill="url(#armor-wukong)" stroke="#3A2820" stroke-width="4.5"/>
+    <path d="M96 150 H144 C150 150 152 174 144 186 H96 C88 174 90 150 96 150 Z" fill="#FEF3C7" opacity="0.72"/>
+    <!-- Chest gem emblem -->
+    <circle cx="120" cy="166" r="10" fill="#FACC15" stroke="#3A2820" stroke-width="3"/>
+    <circle cx="117" cy="163" r="3" fill="#FFFFFF" opacity="0.85"/>
+    <!-- Cute stubby paws & feet -->
+    <ellipse cx="86" cy="164" rx="13" ry="10" transform="rotate(-18 86 164)" fill="url(#armor-wukong)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="154" cy="164" rx="13" ry="10" transform="rotate(18 154 164)" fill="url(#armor-wukong)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="98" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="142" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    
+    <g transform="translate(152 146) rotate(-8)">
+      <path d="M0 6 L28 0 L32 22 C32 36 16 46 14 48 C12 46 -4 36 -4 22 Z" fill="url(#shield-wukong)" stroke="#FBBF24" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M14 9 L14 39 M4 22 L24 22" stroke="#FEF08A" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+    </g>
+  </g>
+  
+    <circle cx="66" cy="100" r="15" fill="#FDBA74" stroke="#3A2820" stroke-width="4.5"/>
+    <circle cx="174" cy="100" r="15" fill="#FDBA74" stroke="#3A2820" stroke-width="4.5"/>
+    
+    <ellipse cx="120" cy="104" rx="52" ry="46" fill="url(#head-wukong)" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="103.4" cy="77.3" rx="16.6" ry="8.3" transform="rotate(-18 103.4 77.3)" fill="#FFFFFF" opacity="0.28"/>
+    <!-- Peach monkey face -->
+    <path d="M78 100 C78 78 106 76 120 92 C134 76 162 78 162 100 C162 128 144 142 120 142 C96 142 78 128 78 100 Z" fill="#FED7AA"/>
+    <!-- Golden circlet -->
+    <path d="M74 74 Q120 62 166 74" stroke="#FACC15" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <circle cx="120" cy="66" r="6" fill="#EF4444" stroke="#3A2820" stroke-width="2.5"/>
+    
+  <g>
+    <ellipse cx="85" cy="118" rx="9" ry="5" fill="#FDA4AF" opacity="0.75"/>
+    <ellipse cx="155" cy="118" rx="9" ry="5" fill="#FDA4AF" opacity="0.75"/>
+    <circle cx="98" cy="102" r="10.5" fill="#2A1B14"/>
+    <circle cx="142" cy="102" r="10.5" fill="#2A1B14"/>
+    <circle cx="94.6" cy="98.4" r="3.8" fill="#FFFFFF"/>
+    <circle cx="138.6" cy="98.4" r="3.8" fill="#FFFFFF"/>
+    <circle cx="100.9" cy="104.9" r="1.9" fill="#FFFFFF" opacity="0.9"/>
+    <circle cx="144.9" cy="104.9" r="1.9" fill="#FFFFFF" opacity="0.9"/>
+  </g>
+    
+  <path d="M110 120 Q120 136 130 120 Z" fill="#EF4444" stroke="#3A2820" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="120" cy="126" rx="5" ry="3" fill="#FDA4AF"/>
+    
+  
+</svg>

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <radialGradient id="shadow-aki" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#1E293B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="armor-aki" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="cape-aki" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="shield-aki" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="head-aki" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FB923C"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="120" cy="216" rx="58" ry="12" fill="url(#shadow-aki)"/>
+  <path d="M62 178 C30 170 28 122 52 114 C68 110 72 138 78 164 Z" fill="#EA580C" stroke="#3A2820" stroke-width="4.5"/>
+       <path d="M42 126 C40 116 54 112 62 118 C58 130 50 134 42 126 Z" fill="#FFF7ED"/>
+  
+  <g>
+    <!-- Flowing knight cape -->
+    <path d="M74 146 C54 166 50 194 64 202 C82 210 158 210 176 202 C190 194 186 166 166 146 Z" fill="#EA580C" stroke="#3A2820" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M78 156 C66 176 68 194 82 200" stroke="#9A3412" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+    <!-- Chibi armor torso -->
+    <rect x="82" y="142" width="76" height="58" rx="28" fill="url(#armor-aki)" stroke="#3A2820" stroke-width="4.5"/>
+    <path d="M96 150 H144 C150 150 152 174 144 186 H96 C88 174 90 150 96 150 Z" fill="#FFF7ED" opacity="0.72"/>
+    <!-- Chest gem emblem -->
+    <circle cx="120" cy="166" r="10" fill="#FACC15" stroke="#3A2820" stroke-width="3"/>
+    <circle cx="117" cy="163" r="3" fill="#FFFFFF" opacity="0.85"/>
+    <!-- Cute stubby paws & feet -->
+    <ellipse cx="86" cy="164" rx="13" ry="10" transform="rotate(-18 86 164)" fill="url(#armor-aki)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="154" cy="164" rx="13" ry="10" transform="rotate(18 154 164)" fill="url(#armor-aki)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="98" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="142" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    
+    <g transform="translate(152 146) rotate(-8)">
+      <path d="M0 6 L28 0 L32 22 C32 36 16 46 14 48 C12 46 -4 36 -4 22 Z" fill="url(#shield-aki)" stroke="#FBBF24" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M14 9 L14 39 M4 22 L24 22" stroke="#FEF08A" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+    </g>
+  </g>
+  
+    <path d="M70 74 L58 26 L104 54 Z" fill="#EA580C" stroke="#3A2820" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M74 66 L66 38 L94 56 Z" fill="#FFF7ED"/>
+    <path d="M170 74 L182 26 L136 54 Z" fill="#EA580C" stroke="#3A2820" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M166 66 L174 38 L146 56 Z" fill="#FFF7ED"/>
+    
+    <ellipse cx="120" cy="100" rx="54" ry="46" fill="url(#head-aki)" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="102.7" cy="73.3" rx="17.3" ry="8.3" transform="rotate(-18 102.7 73.3)" fill="#FFFFFF" opacity="0.28"/>
+    <!-- Fox cream cheek mask -->
+    <path d="M68 104 Q94 94 120 116 Q146 94 172 104 C168 136 144 146 120 146 C96 146 72 136 68 104 Z" fill="#FFF7ED"/>
+    
+  <g>
+    <ellipse cx="83" cy="118" rx="9" ry="5" fill="#FDA4AF" opacity="0.75"/>
+    <ellipse cx="157" cy="118" rx="9" ry="5" fill="#FDA4AF" opacity="0.75"/>
+    <circle cx="96" cy="100" r="11" fill="#2A1B14"/>
+    <circle cx="144" cy="100" r="11" fill="#2A1B14"/>
+    <circle cx="92.5" cy="96.3" r="4.0" fill="#FFFFFF"/>
+    <circle cx="140.5" cy="96.3" r="4.0" fill="#FFFFFF"/>
+    <circle cx="99.1" cy="103.1" r="2.0" fill="#FFFFFF" opacity="0.9"/>
+    <circle cx="147.1" cy="103.1" r="2.0" fill="#FFFFFF" opacity="0.9"/>
+  </g>
+    <circle cx="120" cy="118" r="5" fill="#3A2820"/>
+    <path d="M112 126 Q120 136 128 126" stroke="#3A2820" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+    <!-- Autumn leaf hairpin -->
+    <path d="M148 56 Q168 42 176 58 Q162 72 148 56 Z" fill="#FACC15" stroke="#3A2820" stroke-width="3"/>
+    
+  
+</svg>

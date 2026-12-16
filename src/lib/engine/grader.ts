@@ -1,0 +1,147 @@
+import type {
+  Exercise,
+  FillBlankChoiceExercise,
+  FixBugExercise,
+  ParsonsOrderExercise,
+  ParsonsSolutionLine,
+  PredictOutputExercise,
+  TokenBuildExercise,
+} from '../../types/curriculum.ts';
+
+export type LessonAnswer =
+  | { type: 'fill_blank_choice'; selected: string[] }
+  | { type: 'predict_output'; selectedIndex: number | null }
+  | { type: 'parsons_order'; lines: ParsonsSolutionLine[] }
+  | { type: 'fix_bug'; selectedFixIndex: number | null }
+  | { type: 'token_build'; tokens: string[] };
+
+export interface GradeResult {
+  correct: boolean;
+  correctDisplay: string;
+}
+
+export function gradeExercise(exercise: Exercise, answer: LessonAnswer): GradeResult {
+  switch (exercise.type) {
+    case 'fill_blank_choice': {
+      const ex = exercise as FillBlankChoiceExercise;
+      const sel = answer.type === 'fill_blank_choice' ? answer.selected : [];
+      const correct =
+        sel.length === ex.correctAnswer.length &&
+        ex.correctAnswer.every((expected, i) => sel[i] === expected);
+      return {
+        correct,
+        correctDisplay: ex.correctAnswer.join('  →  '),
+      };
+    }
+
+    case 'predict_output': {
+      const ex = exercise as PredictOutputExercise;
+      const idx = answer.type === 'predict_output' ? answer.selectedIndex : null;
+      return {
+        correct: idx === ex.correctIndex,
+        correctDisplay: ex.options[ex.correctIndex] ?? '',
+      };
+    }
+
+    case 'parsons_order': {
+      const ex = exercise as ParsonsOrderExercise;
+      const lines = answer.type === 'parsons_order' ? answer.lines : [];
+      const correct =
+        lines.length === ex.solution.length &&
+        ex.solution.every((target, i) => {
+          const item = lines[i];
+          if (!item || item.id !== target.id) return false;
+          return ex.enableIndent ? item.indent === target.indent : true;
+        });
+      const textMap = new Map(ex.linesPool.map((l) => [l.id, l.text]));
+      const formatted = ex.solution
+        .map((s) => `${'    '.repeat(ex.enableIndent ? s.indent : 0)}${textMap.get(s.id) ?? ''}`)
+        .join('\n');
+      return {
+        correct,
+        correctDisplay: formatted,
+      };
+    }
+
+    case 'fix_bug': {
+      const ex = exercise as FixBugExercise;
+      const idx = answer.type === 'fix_bug' ? answer.selectedFixIndex : null;
+      return {
+        correct: idx === ex.correctFixIndex,
+        correctDisplay: ex.fixOptions[ex.correctFixIndex] ?? '',
+      };
+    }
+
+    case 'token_build': {
+      const ex = exercise as TokenBuildExercise;
+      const tokens = answer.type === 'token_build' ? answer.tokens : [];
+      const correct =
+        tokens.length === ex.answerTokens.length &&
+        ex.answerTokens.every((t, i) => tokens[i] === t);
+      return {
+        correct,
+        correctDisplay: ex.answerTokens.join(' '),
+      };
+    }
+
+    case 'code_boss':
+      return { correct: false, correctDisplay: '' };
+  }
+}
+
+export interface QueuedLessonItem {
+  exercise: Exercise;
+  isRetry: boolean;
+}
+
+export function enqueueMistakeForRetry(
+  queue: QueuedLessonItem[],
+  currentIndex: number,
+  missedExercise: Exercise,
+): QueuedLessonItem[] {
+  const alreadyQueuedAhead = queue
+    .slice(currentIndex + 1)
+    .some((item) => item.exercise.id === missedExercise.id);
+  if (alreadyQueuedAhead) return queue;
+  return [...queue, { exercise: missedExercise, isRetry: true }];
+}
+
+export function calculateLessonXp(baseXp: number, accuracyPct: number, maxCombo: number): number {
+  const accuracyBonus = accuracyPct >= 95 ? 10 : accuracyPct >= 80 ? 5 : 0;
+  const comboBonus = Math.min(10, Math.max(0, maxCombo - 1) * 2);
+  return Math.max(10, baseXp + accuracyBonus + comboBonus);
+}
+
+export const MAX_HEARTS = 5;
+export const HEART_REGEN_MS = 15 * 60 * 1000;
+
+export function applyPassiveHeartRegen(
+  hearts: number,
+  nextHeartAt: number | null,
+  now = Date.now(),
+): { hearts: number; nextHeartAt: number | null } {
+  if (hearts >= MAX_HEARTS) {
+    return { hearts: MAX_HEARTS, nextHeartAt: null };
+  }
+  if (!nextHeartAt || now < nextHeartAt) {
+    return { hearts, nextHeartAt: nextHeartAt ?? now + HEART_REGEN_MS };
+  }
+  const gained = Math.floor((now - nextHeartAt) / HEART_REGEN_MS) + 1;
+  const updatedHearts = Math.min(MAX_HEARTS, hearts + gained);
+  if (updatedHearts >= MAX_HEARTS) {
+    return { hearts: MAX_HEARTS, nextHeartAt: null };
+  }
+  const remainder = (now - nextHeartAt) % HEART_REGEN_MS;
+  return {
+    hearts: updatedHearts,
+    nextHeartAt: now + (HEART_REGEN_MS - remainder),
+  };
+}
+
+export function getHeroRank(xp: number): { title: string; badge: string; nextAt: number | null } {
+  if (xp < 100) return { title: 'Tân binh Python', badge: '🌱', nextAt: 100 };
+  if (xp < 300) return { title: 'Chiến binh Code', badge: '⚔️', nextAt: 300 };
+  if (xp < 700) return { title: 'Hiệp sĩ Thuật toán', badge: '🛡️', nextAt: 700 };
+  if (xp < 1200) return { title: 'Bậc thầy Logic', badge: '🔮', nextAt: 1200 };
+  return { title: 'Anh hùng PyHero', badge: '👑', nextAt: null };
+}

@@ -1,0 +1,316 @@
+import type { D1DatabaseLike, Env } from './d1Types.ts';
+
+export const MAX_BODY_BYTES = 64 * 1024;
+const PBKDF2_ITERATIONS = 100_000;
+const TEACHER_TTL_MS = 7 * 24 * 3600 * 1000;
+const STUDENT_TTL_MS = 180 * 24 * 3600 * 1000;
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const DEFAULT_MAX_ATTEMPTS = 10;
+
+const BASE_HEADERS: Record<string, string> = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+};
+
+export class HttpError extends Error {
+  status: number;
+  extra: Record<string, unknown>;
+  constructor(status: number, message: string, extra: Record<string, unknown> = {}) {
+    super(message);
+    this.status = status;
+    this.extra = extra;
+  }
+}
+
+export function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...BASE_HEADERS, ...extraHeaders },
+  });
+}
+
+export function fail(status: number, error: string, extra: Record<string, unknown> = {}): Response {
+  return json({ success: false, error, ...extra }, status);
+}
+
+export async function readJson<T = Record<string, unknown>>(request: Request, limit = MAX_BODY_BYTES): Promise<T> {
+  const len = Number(request.headers.get('content-length') || 0);
+  if (len > limit) throw new HttpError(413, 'Dữ liệu gửi lên quá lớn.');
+  const text = await request.text();
+  if (text.length > limit) throw new HttpError(413, 'Dữ liệu gửi lên quá lớn.');
+  if (!text) return {} as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new HttpError(400, 'Định dạng JSON không hợp lệ.');
+  }
+}
+
+export function str(value: unknown, max = 200): string {
+  return String(value ?? '').trim().slice(0, max);
+}
+
+export function checkOrigin(request: Request): void {
+  if (request.method === 'GET' || request.method === 'HEAD') return;
+  const origin = request.headers.get('origin');
+  if (!origin) return;
+  const host = new URL(request.url).host;
+  try {
+    if (new URL(origin).host !== host) {
+      throw new HttpError(403, 'Không cho phép gửi yêu cầu từ tên miền khác.');
+    }
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(403, 'Không cho phép gửi yêu cầu từ nguồn không hợp lệ.');
+  }
+}
+
+const enc = new TextEncoder();
+const toHex = (buf: ArrayBuffer | Uint8Array): string =>
+  [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+export function randomHex(bytes = 16): string {
+  const arr = new Uint8Array(bytes);
+  crypto.getRandomValues(arr);
+  return toHex(arr);
+}
+
+export async function sha256(text: string): Promise<string> {
+  return toHex(await crypto.subtle.digest('SHA-256', enc.encode(text)));
+}
+
+export async function hashSecret(secret: string, salt = randomHex(16)): Promise<{ hash: string; salt: string }> {
+  const key = await crypto.subtle.importKey('raw', enc.encode(String(secret)), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: PBKDF2_ITERATIONS },
+    key,
+    256,
+  );
+  return { hash: toHex(bits), salt };
+}
+
+export function safeEqual(a: string, b: string): boolean {
+  const x = String(a);
+  const y = String(b);
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    diff |= (x.charCodeAt(i) || 0) ^ (y.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+export async function verifySecret(secret: string, hash: string, salt: string): Promise<boolean> {
+  if (!hash || !salt) return false;
+  const derived = await hashSecret(secret, salt);
+  return safeEqual(derived.hash, hash);
+}
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function generateClassCode(length = 6): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  }
+  return out;
+}
+
+export const SCHEMA_SQL = [
+  `CREATE TABLE IF NOT EXISTS teachers (
+    id TEXT PRIMARY KEY,
+    username TEXT UNIQUE NOT NULL,
+    display_name TEXT NOT NULL,
+    pass_hash TEXT NOT NULL,
+    salt TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    role TEXT NOT NULL,
+    subject_id TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_sessions_subject ON sessions(subject_id)`,
+  `CREATE TABLE IF NOT EXISTS classrooms (
+    id TEXT PRIMARY KEY,
+    code TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    teacher_id TEXT NOT NULL,
+    allow_self_join INTEGER NOT NULL DEFAULT 1,
+    unlocked_units_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_classrooms_teacher ON classrooms(teacher_id)`,
+  `CREATE TABLE IF NOT EXISTS students (
+    id TEXT PRIMARY KEY,
+    classroom_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    avatar TEXT NOT NULL,
+    pin_hash TEXT NOT NULL,
+    salt TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(classroom_id, username)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_students_class ON students(classroom_id)`,
+  `CREATE TABLE IF NOT EXISTS student_progress (
+    student_id TEXT PRIMARY KEY,
+    xp INTEGER NOT NULL DEFAULT 0,
+    streak INTEGER NOT NULL DEFAULT 0,
+    hearts INTEGER NOT NULL DEFAULT 5,
+    completed_nodes_json TEXT NOT NULL DEFAULT '{}',
+    mistake_stats_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS assignments (
+    id TEXT PRIMARY KEY,
+    classroom_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    unit_ids_json TEXT NOT NULL,
+    require_boss INTEGER NOT NULL DEFAULT 0,
+    target_xp INTEGER NOT NULL DEFAULT 0,
+    due_at TEXT,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_assignments_class ON assignments(classroom_id)`,
+  `CREATE TABLE IF NOT EXISTS boss_submissions (
+    id TEXT PRIMARY KEY,
+    student_id TEXT NOT NULL,
+    classroom_id TEXT NOT NULL,
+    node_id TEXT NOT NULL,
+    code TEXT NOT NULL,
+    passed_tests INTEGER NOT NULL,
+    total_tests INTEGER NOT NULL,
+    passed INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_boss_class_student ON boss_submissions(classroom_id, student_id)`,
+  `CREATE TABLE IF NOT EXISTS login_attempts (
+    key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    window_start INTEGER NOT NULL
+  )`,
+];
+
+const schemaReady = new WeakMap<D1DatabaseLike, Promise<void>>();
+
+export function ensureSchema(db: D1DatabaseLike): Promise<void> {
+  if (!schemaReady.has(db)) {
+    const p = db
+      .batch(SCHEMA_SQL.map((sql) => db.prepare(sql)))
+      .then(() => undefined)
+      .catch((err) => {
+        schemaReady.delete(db);
+        throw err;
+      });
+    schemaReady.set(db, p);
+  }
+  return schemaReady.get(db)!;
+}
+
+export function requireDb(env: Env): D1DatabaseLike {
+  if (!env.DB) {
+    throw new HttpError(503, 'Chưa cấu hình cơ sở dữ liệu Cloudflare D1 (binding DB).');
+  }
+  return env.DB;
+}
+
+export async function createSession(db: D1DatabaseLike, role: 'teacher' | 'student', subjectId: string): Promise<string> {
+  const token = randomHex(32);
+  const ttl = role === 'teacher' ? TEACHER_TTL_MS : STUDENT_TTL_MS;
+  await db
+    .prepare('INSERT INTO sessions (token_hash, role, subject_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(await sha256(token), role, subjectId, Date.now() + ttl, new Date().toISOString())
+    .run();
+  return token;
+}
+
+export function extractBearer(request: Request): string | null {
+  const h = request.headers.get('authorization') || '';
+  const m = h.match(/^Bearer\s+([a-f0-9]{64})$/i);
+  return m ? m[1] : null;
+}
+
+export interface SessionInfo {
+  tokenHash: string;
+  role: 'teacher' | 'student';
+  subjectId: string;
+  expiresAt: number;
+}
+
+export async function getSession(db: D1DatabaseLike, request: Request): Promise<SessionInfo | null> {
+  const token = extractBearer(request);
+  if (!token) return null;
+  const tokenHash = await sha256(token);
+  const row = await db
+    .prepare('SELECT token_hash, role, subject_id, expires_at FROM sessions WHERE token_hash = ?')
+    .bind(tokenHash)
+    .first<{ token_hash: string; role: string; subject_id: string; expires_at: number }>();
+  if (!row) return null;
+  if (Number(row.expires_at) < Date.now()) {
+    await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
+    return null;
+  }
+  return {
+    tokenHash: row.token_hash,
+    role: row.role as 'teacher' | 'student',
+    subjectId: row.subject_id,
+    expiresAt: Number(row.expires_at),
+  };
+}
+
+export async function requireRole(db: D1DatabaseLike, request: Request, role: 'teacher' | 'student'): Promise<SessionInfo> {
+  const session = await getSession(db, request);
+  if (!session) throw new HttpError(401, 'Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập.');
+  if (session.role !== role) throw new HttpError(403, 'Bạn không có quyền truy cập chức năng này.');
+  return session;
+}
+
+export function clientIp(request: Request): string {
+  return request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+}
+
+export async function checkRateLimit(db: D1DatabaseLike, key: string, max = DEFAULT_MAX_ATTEMPTS): Promise<void> {
+  const row = await db.prepare('SELECT count, window_start FROM login_attempts WHERE key = ?').bind(key).first<{
+    count: number;
+    window_start: number;
+  }>();
+  if (!row) return;
+  if (Date.now() - Number(row.window_start) > RATE_WINDOW_MS) {
+    await db.prepare('DELETE FROM login_attempts WHERE key = ?').bind(key).run();
+    return;
+  }
+  if (Number(row.count) >= max) {
+    throw new HttpError(429, 'Bạn đã thử sai quá nhiều lần. Vui lòng đợi 15 phút rồi thử lại.');
+  }
+}
+
+export async function recordFailure(db: D1DatabaseLike, key: string): Promise<void> {
+  const now = Date.now();
+  const row = await db.prepare('SELECT count, window_start FROM login_attempts WHERE key = ?').bind(key).first<{
+    count: number;
+    window_start: number;
+  }>();
+  if (!row || now - Number(row.window_start) > RATE_WINDOW_MS) {
+    await db
+      .prepare(
+        'INSERT INTO login_attempts (key, count, window_start) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET count = 1, window_start = excluded.window_start',
+      )
+      .bind(key, now)
+      .run();
+  } else {
+    await db.prepare('UPDATE login_attempts SET count = count + 1 WHERE key = ?').bind(key).run();
+  }
+}
+
+export async function clearFailures(db: D1DatabaseLike, key: string): Promise<void> {
+  await db.prepare('DELETE FROM login_attempts WHERE key = ?').bind(key).run();
+}
+
+export async function pruneExpiredSessions(db: D1DatabaseLike): Promise<void> {
+  await db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()).run();
+}

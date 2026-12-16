@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <radialGradient id="shadow-tia" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#1E293B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="armor-tia" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="cape-tia" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="shield-tia" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="head-tia" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="100%" stop-color="#FDE68A"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="120" cy="216" rx="58" ry="12" fill="url(#shadow-tia)"/>
+  
+  
+  <g>
+    <!-- Flowing knight cape -->
+    <path d="M74 146 C54 166 50 194 64 202 C82 210 158 210 176 202 C190 194 186 166 166 146 Z" fill="#2563EB" stroke="#3A2820" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M78 156 C66 176 68 194 82 200" stroke="#1E40AF" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+    <!-- Chibi armor torso -->
+    <rect x="82" y="142" width="76" height="58" rx="28" fill="url(#armor-tia)" stroke="#3A2820" stroke-width="4.5"/>
+    <path d="M96 150 H144 C150 150 152 174 144 186 H96 C88 174 90 150 96 150 Z" fill="#EFF6FF" opacity="0.72"/>
+    <!-- Chest gem emblem -->
+    <circle cx="120" cy="166" r="10" fill="#FACC15" stroke="#3A2820" stroke-width="3"/>
+    <circle cx="117" cy="163" r="3" fill="#FFFFFF" opacity="0.85"/>
+    <!-- Cute stubby paws & feet -->
+    <ellipse cx="86" cy="164" rx="13" ry="10" transform="rotate(-18 86 164)" fill="url(#armor-tia)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="154" cy="164" rx="13" ry="10" transform="rotate(18 154 164)" fill="url(#armor-tia)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="98" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="142" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    
+    <g transform="translate(152 146) rotate(-8)">
+      <path d="M0 6 L28 0 L32 22 C32 36 16 46 14 48 C12 46 -4 36 -4 22 Z" fill="url(#shield-tia)" stroke="#FBBF24" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M14 9 L14 39 M4 22 L24 22" stroke="#FEF08A" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+    </g>
+  </g>
+  
+    <!-- Electric blue star quills -->
+    <path d="M56 106 L34 86 L62 74 L48 44 L86 56 L104 26 L120 48 L136 26 L154 56 L192 44 L178 74 L206 86 L184 106 Z" fill="#3B82F6" stroke="#3A2820" stroke-width="4.5" stroke-linejoin="round"/>
+    
+    <ellipse cx="120" cy="106" rx="46" ry="42" fill="url(#head-tia)" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="105.3" cy="81.6" rx="14.7" ry="7.6" transform="rotate(-18 105.3 81.6)" fill="#FFFFFF" opacity="0.28"/>
+    
+  <g>
+    <ellipse cx="85" cy="118" rx="9" ry="5" fill="#FDA4AF" opacity="0.75"/>
+    <ellipse cx="155" cy="118" rx="9" ry="5" fill="#FDA4AF" opacity="0.75"/>
+    <circle cx="98" cy="104" r="10.5" fill="#2A1B14"/>
+    <circle cx="142" cy="104" r="10.5" fill="#2A1B14"/>
+    <circle cx="94.6" cy="100.4" r="3.8" fill="#FFFFFF"/>
+    <circle cx="138.6" cy="100.4" r="3.8" fill="#FFFFFF"/>
+    <circle cx="100.9" cy="106.9" r="1.9" fill="#FFFFFF" opacity="0.9"/>
+    <circle cx="144.9" cy="106.9" r="1.9" fill="#FFFFFF" opacity="0.9"/>
+  </g>
+    <circle cx="120" cy="116" r="5" fill="#1E293B"/>
+    <path d="M112 124 Q120 134 128 124" stroke="#3A2820" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+    <!-- Lightning cheek bolt -->
+    <polygon points="80,114 72,122 78,122 74,130 86,120 80,120" fill="#FACC15"/>
+    <polygon points="160,114 152,122 158,122 154,130 166,120 160,120" fill="#FACC15"/>
+    
+  
+</svg>

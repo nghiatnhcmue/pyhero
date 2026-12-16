@@ -1,0 +1,486 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ClipboardList, LogOut, RefreshCw, Users } from 'lucide-react';
+import { CURRICULUM_UNITS } from '../data/curriculum/index.ts';
+import { apiClient } from '../lib/apiClient.ts';
+import { useAppStore, type CompletedNodeRecord } from '../store/useAppStore.tsx';
+import { AVATAR_CATALOG, StudentAvatarMedallion } from '../components/icons/HeroAvatars.tsx';
+import {
+  BoltGem3DIcon,
+  Flame3DIcon,
+  NavClassroom3DIcon,
+  TrophyPodium3DIcon,
+  Unlock3DIcon,
+} from '../components/icons/PyHeroIcons.tsx';
+import { BibiMascot } from '../components/ui/BibiMascot.tsx';
+import { DuoButton } from '../components/ui/DuoButton.tsx';
+
+export const ClassroomPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { state, setStudentSession, syncClassroomNow, setSelectedMascot } = useAppStore();
+  const [tab, setTab] = useState<'join' | 'login'>('join');
+  const [classCode, setClassCode] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [username, setUsername] = useState('');
+  const [pin, setPin] = useState('');
+  const [avatar, setAvatar] = useState<string>(state.selectedMascot);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (state.studentSession) {
+      void apiClient
+        .studentClassroom(state.studentSession.token)
+        .then((res) => {
+          setStudentSession({
+            ...state.studentSession!,
+            classroom: res.classroom,
+            assignments: res.assignments,
+            leaderboard: res.leaderboard,
+          });
+        })
+        .catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const mistakeStats: Record<string, number> = {};
+      for (const m of Object.values(state.mistakes)) mistakeStats[m.exerciseId] = m.wrongCount;
+      const res = await apiClient.studentJoin({
+        classCode: classCode.trim().toUpperCase(),
+        displayName: displayName.trim(),
+        username: username.trim().toLowerCase(),
+        pin: pin.trim(),
+        avatar,
+        initialProgress: {
+          xp: state.xp,
+          streak: state.streak,
+          hearts: state.hearts,
+          completedNodes: state.completedNodes,
+          mistakeStats,
+        },
+      });
+      setStudentSession({
+        token: res.token,
+        student: res.student,
+        classroom: res.classroom,
+        assignments: res.assignments,
+        leaderboard: res.leaderboard,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tham gia lớp.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await apiClient.studentLogin({
+        classCode: classCode.trim().toUpperCase(),
+        username: username.trim().toLowerCase(),
+        pin: pin.trim(),
+      });
+      setStudentSession(
+        {
+          token: res.token,
+          student: res.student,
+          classroom: res.classroom,
+          assignments: res.assignments,
+          leaderboard: res.leaderboard,
+        },
+        res.progress
+          ? {
+              xp: res.progress.xp,
+              streak: res.progress.streak,
+              hearts: res.progress.hearts,
+              completedNodes: res.progress.completedNodes as Record<string, CompletedNodeRecord>,
+            }
+          : null,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Đăng nhập thất bại.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (state.studentSession) {
+      await apiClient.logout(state.studentSession.token).catch(() => {});
+    }
+    setStudentSession(null);
+  };
+
+  if (state.studentSession) {
+    const { student, classroom, assignments, leaderboard } = state.studentSession;
+    const top3 = leaderboard.slice(0, 3);
+    const podiumOrder = [top3[1], top3[0], top3[2]];
+
+    return (
+      <div className="max-w-5xl mx-auto space-y-6">
+        {/* Banner lớp học 3D */}
+        <div className="rounded-3xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white p-6 shadow-[0_6px_0_#1E40AF]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <StudentAvatarMedallion avatar={student.avatar} size={60} />
+              <div>
+                <div className="text-xs font-black uppercase tracking-wider opacity-90">
+                  Lớp học trực tuyến • Mã lớp:{' '}
+                  <span className="font-mono bg-white/20 px-2.5 py-0.5 rounded-lg">{classroom.code}</span>
+                </div>
+                <h1 className="text-2xl font-black mt-1">{classroom.name}</h1>
+                <div className="text-sm font-bold opacity-95">
+                  {student.displayName} (@{student.username})
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <DuoButton
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  setBusy(true);
+                  await syncClassroomNow();
+                  setBusy(false);
+                }}
+              >
+                <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /> Đồng bộ ngay
+              </DuoButton>
+              <DuoButton variant="red" size="sm" onClick={handleLogout}>
+                <LogOut className="h-4 w-4" /> Rời phiên lớp
+              </DuoButton>
+            </div>
+          </div>
+
+          {classroom.unlockedUnits.length > 0 && (
+            <div className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-white/15 px-3.5 py-2 text-xs font-bold">
+              <Unlock3DIcon size={16} />
+              <span>
+                Thầy/cô đã mở khóa sớm:{' '}
+                {classroom.unlockedUnits.map((u) => u.replace('unit-', 'Unit ')).join(', ')}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Bài tập được giao */}
+          <div className="lg:col-span-5 rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-5 space-y-4 shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]">
+            <h2 className="text-lg font-black flex items-center gap-2">
+              <ClipboardList className="h-5 w-5 text-sky-500" /> Bài tập Thầy/Cô giao ({assignments.length})
+            </h2>
+
+            {assignments.length === 0 ? (
+              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+                Hiện chưa có bài giao mới. Bạn cứ luyện tập tự do trên Bản đồ học nhé!
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {assignments.map((asg) => {
+                  const totalTargetNodes = asg.unitIds.reduce((sum, uid) => {
+                    const u = CURRICULUM_UNITS.find((x) => x.id === uid);
+                    return sum + (u ? u.nodes.length : 0);
+                  }, 0);
+                  const doneNodes = asg.unitIds.reduce((sum, uid) => {
+                    const u = CURRICULUM_UNITS.find((x) => x.id === uid);
+                    return sum + (u ? u.nodes.filter((n) => Boolean(state.completedNodes[n.id])).length : 0);
+                  }, 0);
+                  const pct = totalTargetNodes > 0 ? Math.round((doneNodes / totalTargetNodes) * 100) : 0;
+
+                  return (
+                    <div
+                      key={asg.id}
+                      className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 p-4 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-black text-base text-slate-900 dark:text-white">{asg.title}</h3>
+                          <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                            {asg.unitIds.map((u) => u.replace('unit-', 'Unit ')).join(', ')}
+                            {asg.requireBoss ? ' • Bắt buộc vượt Ải Boss' : ''}
+                            {asg.dueAt ? ` • Hạn: ${asg.dueAt}` : ''}
+                          </div>
+                        </div>
+                        <span className="rounded-xl bg-sky-100 dark:bg-sky-950 px-2.5 py-1 text-xs font-black text-sky-700 dark:text-sky-300">
+                          {pct}%
+                        </span>
+                      </div>
+                      <div className="h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden p-0.5">
+                        <div className="h-full bg-[#58CC02] rounded-full" style={{ width: `${Math.max(4, pct)}%` }} />
+                      </div>
+                      <DuoButton variant="green" size="sm" onClick={() => navigate('/')}>
+                        Vào học ngay
+                      </DuoButton>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Bảng xếp hạng lớp có Bục Vinh Danh Top 3 */}
+          <div className="lg:col-span-7 rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-5 space-y-5 shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]">
+            <h2 className="text-lg font-black flex items-center gap-2">
+              <TrophyPodium3DIcon size={24} place={1} />
+              <span>Bảng xếp hạng Lớp ({leaderboard.length})</span>
+            </h2>
+
+            {top3.length > 0 && (
+              <div className="grid grid-cols-3 gap-3 items-end pt-2">
+                {podiumOrder.map((entry, colIdx) => {
+                  const place = colIdx === 1 ? 1 : colIdx === 0 ? 2 : 3;
+                  if (!entry) {
+                    return <div key={colIdx} className="h-24 rounded-2xl bg-slate-50 dark:bg-slate-900/40" />;
+                  }
+                  const heightClass = place === 1 ? 'pt-5 pb-4 bg-amber-50 border-amber-300 dark:bg-amber-950/40 dark:border-amber-700' : 'pt-3 pb-3 bg-slate-50 border-slate-200 dark:bg-[#0E1726] dark:border-slate-700';
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`rounded-2xl border-2 px-2 text-center flex flex-col items-center gap-1.5 ${heightClass}`}
+                    >
+                      <TrophyPodium3DIcon size={26} place={place} />
+                      <StudentAvatarMedallion avatar={entry.avatar} size={46} />
+                      <div className="text-xs font-black truncate max-w-full px-1">{entry.displayName}</div>
+                      <div className="inline-flex items-center gap-1 text-xs font-black text-sky-600 dark:text-sky-400">
+                        <BoltGem3DIcon size={14} />
+                        <span>{entry.xp} XP</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              {leaderboard.map((entry, idx) => (
+                <div
+                  key={entry.id}
+                  className={`flex items-center justify-between rounded-2xl px-3.5 py-2.5 border-2 ${
+                    entry.isMe
+                      ? 'bg-emerald-50 border-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-700'
+                      : 'bg-slate-50 border-slate-200 dark:bg-[#0E1726] dark:border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="w-7 text-center font-black text-sm text-slate-500">#{idx + 1}</span>
+                    <StudentAvatarMedallion avatar={entry.avatar} size={36} />
+                    <div>
+                      <div className="text-sm font-black text-slate-900 dark:text-white">
+                        {entry.displayName} {entry.isMe && '(Bạn)'}
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] font-bold text-slate-500">
+                        <span>{entry.completedCount} chặng</span>
+                        <span className="inline-flex items-center gap-0.5">
+                          <Flame3DIcon size={13} active={entry.streak > 0} /> {entry.streak} ngày
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="inline-flex items-center gap-1 font-black text-sm text-sky-600 dark:text-sky-400">
+                    <BoltGem3DIcon size={16} />
+                    <span>{entry.xp} XP</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-xl mx-auto space-y-6">
+      <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-6 space-y-5 shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]">
+        <div className="flex items-center gap-3.5">
+          <NavClassroom3DIcon size={48} />
+          <div>
+            <h1 className="text-xl font-black text-slate-900 dark:text-white">Tham gia Lớp học PyHero</h1>
+            <p className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
+              Nhập Mã lớp 6 ký tự từ thầy/cô để đồng bộ tiến độ, nhận bài giao và đua Top XP lớp.
+            </p>
+          </div>
+        </div>
+
+        <BibiMascot
+          mood="happy"
+          size={72}
+          bubbleText="Tiến độ bạn đã học trên máy sẽ được giữ nguyên và đồng bộ tự động vào lớp học!"
+        />
+
+        <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-100 dark:bg-[#0B1220]">
+          <button
+            type="button"
+            onClick={() => {
+              setTab('join');
+              setError(null);
+            }}
+            className={`py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer ${
+              tab === 'join'
+                ? 'bg-white dark:bg-[#131F2E] text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-500'
+            }`}
+          >
+            <Users className="inline h-4 w-4 mr-1" /> Học sinh mới vào lớp
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('login');
+              setError(null);
+            }}
+            className={`py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer ${
+              tab === 'login'
+                ? 'bg-white dark:bg-[#131F2E] text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-500'
+            }`}
+          >
+            Đã có tài khoản lớp
+          </button>
+        </div>
+
+        {error && (
+          <div className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border-2 border-rose-300 dark:border-rose-800 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-200">
+            {error}
+          </div>
+        )}
+
+        {tab === 'join' ? (
+          <form onSubmit={handleJoin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-500 mb-1">Mã lớp (6 ký tự)</label>
+              <input
+                required
+                value={classCode}
+                onChange={(e) => setClassCode(e.target.value.toUpperCase())}
+                placeholder="VD: PY10A1"
+                className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3.5 py-2.5 font-mono text-sm font-black uppercase focus:outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-500 mb-1">Họ và tên của em</label>
+              <input
+                required
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="VD: Nguyễn Minh Anh"
+                className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                  Tên đăng nhập (không dấu)
+                </label>
+                <input
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="VD: anh10a1"
+                  className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3.5 py-2.5 font-mono text-sm font-bold focus:outline-none focus:border-sky-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                  Tự đặt mã PIN (4–6 số)
+                </label>
+                <input
+                  required
+                  type="password"
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value)}
+                  placeholder="VD: 2026"
+                  className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3.5 py-2.5 font-mono text-sm font-bold focus:outline-none focus:border-sky-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-500 mb-2">
+                Chọn Linh vật đại diện (50 Linh Vật PyHero)
+              </label>
+              <div className="max-h-72 overflow-y-auto pr-1 grid grid-cols-3 sm:grid-cols-5 gap-2">
+                {AVATAR_CATALOG.map((item) => {
+                  const picked = avatar === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setAvatar(item.id);
+                        setSelectedMascot(item.id);
+                      }}
+                      title={`${item.name} — ${item.speciesVi}`}
+                      className={`flex flex-col items-center gap-1 rounded-2xl border-2 p-2 transition cursor-pointer ${
+                        picked
+                          ? 'border-[#58CC02] bg-emerald-50 shadow-[0_3px_0_#46A302] dark:bg-emerald-950/60'
+                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <StudentAvatarMedallion avatar={item.id} size={40} />
+                      <span className="text-[11px] font-black text-slate-700 dark:text-slate-200 truncate w-full text-center">
+                        {item.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <DuoButton type="submit" variant="green" size="lg" fullWidth disabled={busy}>
+              {busy ? 'Đang kết nối...' : 'VÀO LỚP HỌC NGAY'}
+            </DuoButton>
+          </form>
+        ) : (
+          <form onSubmit={handleLogin} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-500 mb-1">Mã lớp</label>
+              <input
+                required
+                value={classCode}
+                onChange={(e) => setClassCode(e.target.value.toUpperCase())}
+                placeholder="VD: PY10A1"
+                className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3.5 py-2.5 font-mono text-sm font-black uppercase focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-500 mb-1">Tên đăng nhập</label>
+              <input
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="VD: anh10a1"
+                className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3.5 py-2.5 font-mono text-sm font-bold focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-500 mb-1">Mã PIN</label>
+              <input
+                required
+                type="password"
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                placeholder="••••"
+                className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3.5 py-2.5 font-mono text-sm font-bold focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <DuoButton type="submit" variant="blue" size="lg" fullWidth disabled={busy}>
+              {busy ? 'Đang đăng nhập...' : 'ĐĂNG NHẬP LỚP HỌC'}
+            </DuoButton>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};

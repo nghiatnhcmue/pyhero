@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <radialGradient id="shadow-kuro" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#1E293B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="armor-kuro" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="cape-kuro" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="shield-kuro" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="head-kuro" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="120" cy="216" rx="58" ry="12" fill="url(#shadow-kuro)"/>
+  <path d="M68 148 L30 112 L44 166 Z" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+       <path d="M172 148 L210 112 L196 166 Z" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+  
+  <g>
+    <!-- Flowing knight cape -->
+    <path d="M74 146 C54 166 50 194 64 202 C82 210 158 210 176 202 C190 194 186 166 166 146 Z" fill="#1E40AF" stroke="#3A2820" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M78 156 C66 176 68 194 82 200" stroke="#1E3A8A" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+    <!-- Chibi armor torso -->
+    <rect x="82" y="142" width="76" height="58" rx="28" fill="url(#armor-kuro)" stroke="#3A2820" stroke-width="4.5"/>
+    <path d="M96 150 H144 C150 150 152 174 144 186 H96 C88 174 90 150 96 150 Z" fill="#CBD5E1" opacity="0.72"/>
+    <!-- Chest gem emblem -->
+    <circle cx="120" cy="166" r="10" fill="#38BDF8" stroke="#3A2820" stroke-width="3"/>
+    <circle cx="117" cy="163" r="3" fill="#FFFFFF" opacity="0.85"/>
+    <!-- Cute stubby paws & feet -->
+    <ellipse cx="86" cy="164" rx="13" ry="10" transform="rotate(-18 86 164)" fill="url(#armor-kuro)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="154" cy="164" rx="13" ry="10" transform="rotate(18 154 164)" fill="url(#armor-kuro)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="98" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="142" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    
+    <g transform="translate(152 146) rotate(-8)">
+      <path d="M0 6 L28 0 L32 22 C32 36 16 46 14 48 C12 46 -4 36 -4 22 Z" fill="url(#shield-kuro)" stroke="#FBBF24" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M14 9 L14 39 M4 22 L24 22" stroke="#FEF08A" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+    </g>
+  </g>
+  
+    <path d="M82 64 L54 26 L98 54 Z" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+    <path d="M158 64 L186 26 L142 54 Z" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+    
+    <ellipse cx="120" cy="102" rx="54" ry="46" fill="url(#head-kuro)" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="102.7" cy="75.3" rx="17.3" ry="8.3" transform="rotate(-18 102.7 75.3)" fill="#FFFFFF" opacity="0.28"/>
+    <!-- Glowing cyan eyes -->
+    <ellipse cx="96" cy="100" rx="12" ry="13" fill="#0EA5E9"/>
+    <ellipse cx="144" cy="100" rx="12" ry="13" fill="#0EA5E9"/>
+    <ellipse cx="96" cy="100" rx="5" ry="9" fill="#E0F2FE"/>
+    <ellipse cx="144" cy="100" rx="5" ry="9" fill="#E0F2FE"/>
+    <path d="M108 122 L120 128 L132 122" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round"/>
+    
+  
+</svg>

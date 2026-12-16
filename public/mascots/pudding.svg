@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <radialGradient id="shadow-pudding" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#1E293B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="armor-pudding" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="cape-pudding" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="shield-pudding" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="slime-pudding" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="60%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#0891B2"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="120" cy="216" rx="58" ry="12" fill="url(#shadow-pudding)"/>
+  
+  
+  <g>
+    <!-- Flowing knight cape -->
+    <path d="M74 146 C54 166 50 194 64 202 C82 210 158 210 176 202 C190 194 186 166 166 146 Z" fill="#06B6D4" stroke="#3A2820" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M78 156 C66 176 68 194 82 200" stroke="#0E7490" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+    <!-- Chibi armor torso -->
+    <rect x="82" y="142" width="76" height="58" rx="28" fill="url(#armor-pudding)" stroke="#3A2820" stroke-width="4.5"/>
+    <path d="M96 150 H144 C150 150 152 174 144 186 H96 C88 174 90 150 96 150 Z" fill="#ECFEFF" opacity="0.72"/>
+    <!-- Chest gem emblem -->
+    <circle cx="120" cy="166" r="10" fill="#67E8F9" stroke="#3A2820" stroke-width="3"/>
+    <circle cx="117" cy="163" r="3" fill="#FFFFFF" opacity="0.85"/>
+    <!-- Cute stubby paws & feet -->
+    <ellipse cx="86" cy="164" rx="13" ry="10" transform="rotate(-18 86 164)" fill="url(#armor-pudding)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="154" cy="164" rx="13" ry="10" transform="rotate(18 154 164)" fill="url(#armor-pudding)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="98" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="142" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    
+  </g>
+  
+    <!-- Bouncy dome slime body-head -->
+    <path d="M62 118 C62 66 90 48 120 48 C150 48 178 66 178 118 C178 144 152 152 120 152 C88 152 62 144 62 118 Z" fill="url(#slime-pudding)" stroke="#3A2820" stroke-width="4.5"/>
+    <!-- Golden floating star inside slime -->
+    <polygon points="120,62 124,72 135,72 126,78 129,88 120,82 111,88 114,78 105,72 116,72" fill="#FDE047" opacity="0.85"/>
+    <ellipse cx="90" cy="76" rx="14" ry="8" transform="rotate(-24 90 76)" fill="#FFFFFF" opacity="0.55"/>
+    
+  <g>
+    <ellipse cx="83" cy="124" rx="9" ry="5" fill="#FDA4AF" opacity="0.75"/>
+    <ellipse cx="157" cy="124" rx="9" ry="5" fill="#FDA4AF" opacity="0.75"/>
+    <circle cx="96" cy="110" r="11" fill="#164E63"/>
+    <circle cx="144" cy="110" r="11" fill="#164E63"/>
+    <circle cx="92.5" cy="106.3" r="4.0" fill="#FFFFFF"/>
+    <circle cx="140.5" cy="106.3" r="4.0" fill="#FFFFFF"/>
+    <circle cx="99.1" cy="113.1" r="2.0" fill="#FFFFFF" opacity="0.9"/>
+    <circle cx="147.1" cy="113.1" r="2.0" fill="#FFFFFF" opacity="0.9"/>
+  </g>
+    
+  <ellipse cx="120" cy="118" rx="5" ry="3.5" fill="#FB7185"/>
+  <path d="M111 123 Q115.5 129 120 123 Q124.5 129 129 123" stroke="#3A2820" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+    
+  
+</svg>

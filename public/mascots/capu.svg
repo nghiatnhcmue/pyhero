@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <radialGradient id="shadow-capu" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#1E293B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="armor-capu" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="cape-capu" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="shield-capu" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="head-capu" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D99B66"/>
+      <stop offset="100%" stop-color="#B4723D"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="120" cy="216" rx="58" ry="12" fill="url(#shadow-capu)"/>
+  
+  
+  <g>
+    <!-- Flowing knight cape -->
+    <path d="M74 146 C54 166 50 194 64 202 C82 210 158 210 176 202 C190 194 186 166 166 146 Z" fill="#16A34A" stroke="#3A2820" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M78 156 C66 176 68 194 82 200" stroke="#15803D" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+    <!-- Chibi armor torso -->
+    <rect x="82" y="142" width="76" height="58" rx="28" fill="url(#armor-capu)" stroke="#3A2820" stroke-width="4.5"/>
+    <path d="M96 150 H144 C150 150 152 174 144 186 H96 C88 174 90 150 96 150 Z" fill="#FEF3C7" opacity="0.72"/>
+    <!-- Chest gem emblem -->
+    <circle cx="120" cy="166" r="10" fill="#F59E0B" stroke="#3A2820" stroke-width="3"/>
+    <circle cx="117" cy="163" r="3" fill="#FFFFFF" opacity="0.85"/>
+    <!-- Cute stubby paws & feet -->
+    <ellipse cx="86" cy="164" rx="13" ry="10" transform="rotate(-18 86 164)" fill="url(#armor-capu)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="154" cy="164" rx="13" ry="10" transform="rotate(18 154 164)" fill="url(#armor-capu)" stroke="#3A2820" stroke-width="4"/>
+    <ellipse cx="98" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="142" cy="202" rx="15" ry="11" fill="#F8FAFC" stroke="#3A2820" stroke-width="4.5"/>
+    
+    <g transform="translate(152 146) rotate(-8)">
+      <path d="M0 6 L28 0 L32 22 C32 36 16 46 14 48 C12 46 -4 36 -4 22 Z" fill="url(#shield-capu)" stroke="#FBBF24" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M14 9 L14 39 M4 22 L24 22" stroke="#FEF08A" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+    </g>
+  </g>
+  
+    <ellipse cx="80" cy="64" rx="12" ry="14" transform="rotate(-24 80 64)" fill="#B4723D" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="160" cy="64" rx="12" ry="14" transform="rotate(24 160 64)" fill="#B4723D" stroke="#3A2820" stroke-width="4.5"/>
+    
+    <ellipse cx="120" cy="104" rx="56" ry="46" fill="url(#head-capu)" stroke="#3A2820" stroke-width="4.5"/>
+    <ellipse cx="102.1" cy="77.3" rx="17.9" ry="8.3" transform="rotate(-18 102.1 77.3)" fill="#FFFFFF" opacity="0.28"/>
+    <!-- Capybara chunky muzzle -->
+    <ellipse cx="120" cy="116" rx="28" ry="20" fill="#8D5524" stroke="#3A2820" stroke-width="3.5"/>
+    <!-- Zen calm eyes -->
+    <path d="M88 98 Q98 92 108 98" stroke="#3A2820" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M132 98 Q142 92 152 98" stroke="#3A2820" stroke-width="4.5" stroke-linecap="round"/>
+    <ellipse cx="80" cy="110" rx="9" ry="5" fill="#FDA4AF" opacity="0.7"/>
+    <ellipse cx="160" cy="110" rx="9" ry="5" fill="#FDA4AF" opacity="0.7"/>
+    <path d="M114 110 L120 116 L126 110 M120 116 V125 M112 126 Q120 132 128 126" stroke="#FDE68A" stroke-width="3" stroke-linecap="round" fill="none"/>
+    <!-- Tiny mandarin yuzu on top -->
+    <circle cx="120" cy="50" r="14" fill="#FB923C" stroke="#3A2820" stroke-width="4"/>
+    <path d="M120 36 Q130 28 134 36 Q126 42 120 36 Z" fill="#22C55E" stroke="#3A2820" stroke-width="2.5"/>
+    
+  
+</svg>

@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+import { handleApi } from '../server/api.ts';
+import { createSqliteD1 } from '../server/sqliteAdapter.ts';
+import type { D1DatabaseLike } from '../server/d1Types.ts';
+
+async function apiCall(
+  db: D1DatabaseLike,
+  path: string,
+  options: { method?: string; body?: unknown; token?: string } = {},
+) {
+  const headers = new Headers();
+  if (options.body !== undefined) headers.set('Content-Type', 'application/json');
+  if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
+  const req = new Request(`http://localhost${path}`, {
+    method: options.method || 'GET',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+  const res = await handleApi(req, { DB: db });
+  const data = (await res.json()) as Record<string, unknown>;
+  return { status: res.status, data };
+}
+
+describe('PyHero Classroom API (D1/SQLite)', () => {
+  it('runs full teacher -> classroom -> student -> boss submission -> dashboard flow', async () => {
+    const db = createSqliteD1(':memory:');
+
+    // 1. Health check
+    const health = await apiCall(db, '/api/health');
+    expect(health.status).toBe(200);
+    expect(health.data.hasD1).toBe(true);
+
+    // 2. Teacher A registers
+    const regA = await apiCall(db, '/api/auth/teacher/register', {
+      method: 'POST',
+      body: { username: 'teacher_a', displayName: 'Cô Lan', password: 'password123' },
+    });
+    expect(regA.status).toBe(201);
+    const tokenA = regA.data.token as string;
+    expect(tokenA).toHaveLength(64);
+
+    // 3. Teacher A creates class 10A1
+    const clsRes = await apiCall(db, '/api/teacher/classes', {
+      method: 'POST',
+      token: tokenA,
+      body: { name: 'Tin học 10A1', customCode: 'PY10A1' },
+    });
+    expect(clsRes.status).toBe(201);
+    const classroom = clsRes.data.classroom as { id: string; code: string };
+    expect(classroom.code).toBe('PY10A1');
+
+    // 4. Teacher A assigns Unit 4 and auto-unlocks Unit 4
+    const asgRes = await apiCall(db, `/api/teacher/classes/${classroom.id}/assignments`, {
+      method: 'POST',
+      token: tokenA,
+      body: {
+        title: 'Tuần 6: Vòng lặp for',
+        unitIds: ['unit-4'],
+        requireBoss: true,
+        alsoUnlockUnits: true,
+      },
+    });
+    expect(asgRes.status).toBe(201);
+    expect(asgRes.data.unlockedUnits).toEqual(['unit-4']);
+
+    // 5. Student joins via 6-char code
+    const joinRes = await apiCall(db, '/api/student/join', {
+      method: 'POST',
+      body: {
+        classCode: 'PY10A1',
+        displayName: 'Nguyễn Minh An',
+        username: 'an10a1',
+        pin: '2026',
+        avatar: '🛡️',
+      },
+    });
+    expect(joinRes.status).toBe(201);
+    const stToken = joinRes.data.token as string;
+    expect((joinRes.data.classroom as { unlockedUnits: string[] }).unlockedUnits).toEqual(['unit-4']);
+
+    // 6. Student syncs progress, mistakes & 50-mascot avatar switch
+    const syncRes = await apiCall(db, '/api/student/sync', {
+      method: 'POST',
+      token: stToken,
+      body: {
+        xp: 120,
+        streak: 3,
+        hearts: 5,
+        avatar: 'capu',
+        completedNodes: {
+          'unit-4-node-1': { bestAccuracy: 100, xpEarned: 30, completedAt: '2026-12-16T08:00:00Z', attempts: 1 },
+          'unit-4-node-5': { bestAccuracy: 100, xpEarned: 70, completedAt: '2026-12-16T08:15:00Z', attempts: 1 },
+        },
+        mistakeStats: { 'u4-n1-e2': 2 },
+      },
+    });
+    expect(syncRes.status).toBe(200);
+    expect((syncRes.data.leaderboard as Array<{ xp: number; avatar: string }>)[0].xp).toBe(120);
+    expect((syncRes.data.leaderboard as Array<{ xp: number; avatar: string }>)[0].avatar).toBe('capu');
+
+    // 7. Student submits Boss code
+    const bossRes = await apiCall(db, '/api/student/boss-submit', {
+      method: 'POST',
+      token: stToken,
+      body: {
+        nodeId: 'unit-4-node-5',
+        code: 'def tong_chia_het_3(n):\n    return sum(i for i in range(1, n+1) if i % 3 == 0)',
+        passedTests: 4,
+        totalTests: 4,
+        passed: true,
+      },
+    });
+    expect(bossRes.status).toBe(201);
+
+    // 8. Teacher A views dashboard (progress, boss code, commonMistakes)
+    const dash = await apiCall(db, `/api/teacher/classes/${classroom.id}/dashboard`, { token: tokenA });
+    expect(dash.status).toBe(200);
+    const students = dash.data.students as Array<{
+      displayName: string;
+      xp: number;
+      bossPassedCount: number;
+      bossSubmissions: Array<{ code: string; passed: boolean }>;
+    }>;
+    expect(students).toHaveLength(1);
+    expect(students[0].displayName).toBe('Nguyễn Minh An');
+    expect(students[0].xp).toBe(120);
+    expect(students[0].bossPassedCount).toBe(1);
+    expect(students[0].bossSubmissions[0].passed).toBe(true);
+    expect((dash.data.commonMistakes as Array<{ exerciseId: string; count: number }>)[0]).toEqual({
+      exerciseId: 'u4-n1-e2',
+      count: 2,
+    });
+
+    // 9. Cross-teacher isolation check: Teacher B cannot view Teacher A's classroom
+    const regB = await apiCall(db, '/api/auth/teacher/register', {
+      method: 'POST',
+      body: { username: 'teacher_b', displayName: 'Thầy Nam', password: 'password123' },
+    });
+    const tokenB = regB.data.token as string;
+    const forbiddenDash = await apiCall(db, `/api/teacher/classes/${classroom.id}/dashboard`, { token: tokenB });
+    expect(forbiddenDash.status).toBe(404);
+  });
+
+  it('enforces rate-limit on repeated wrong student PINs', async () => {
+    const db = createSqliteD1(':memory:');
+    const reg = await apiCall(db, '/api/auth/teacher/register', {
+      method: 'POST',
+      body: { username: 'gv1', displayName: 'GV 1', password: 'password123' },
+    });
+    const token = reg.data.token as string;
+    const cls = await apiCall(db, '/api/teacher/classes', {
+      method: 'POST',
+      token,
+      body: { name: '10A2', customCode: 'TEST10' },
+    });
+    const clsId = (cls.data.classroom as { id: string }).id;
+    await apiCall(db, `/api/teacher/classes/${clsId}/students`, {
+      method: 'POST',
+      token,
+      body: { displayName: 'Bình', username: 'binh', pin: '9999' },
+    });
+
+    for (let i = 0; i < 10; i++) {
+      const attempt = await apiCall(db, '/api/student/login', {
+        method: 'POST',
+        body: { classCode: 'TEST10', username: 'binh', pin: '0000' },
+      });
+      expect(attempt.status).toBe(401);
+    }
+
+    const locked = await apiCall(db, '/api/student/login', {
+      method: 'POST',
+      body: { classCode: 'TEST10', username: 'binh', pin: '9999' },
+    });
+    expect(locked.status).toBe(429);
+  });
+});
