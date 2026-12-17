@@ -1,24 +1,35 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  CheckCircle2,
+  Eye,
   KeyRound,
   LogOut,
   Plus,
   RefreshCw,
   RotateCcw,
+  Save,
   School,
+  Settings2,
   Shield,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   apiClient,
   type AdminOverviewData,
+  type AdminSettingsData,
 } from '../lib/apiClient.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
-import { GoogleSignInButton } from '../components/auth/GoogleSignInButton.tsx';
+import {
+  GoogleSignInButton,
+  invalidateAuthConfigCache,
+  useAuthConfig,
+} from '../components/auth/GoogleSignInButton.tsx';
 import {
   BoltGem3DIcon,
   NavAdmin3DIcon,
@@ -30,6 +41,7 @@ import { DuoButton } from '../components/ui/DuoButton.tsx';
 
 export const AdminPage: React.FC = () => {
   const navigate = useNavigate();
+  const authConfig = useAuthConfig();
   const { state, setTeacherSession } = useAppStore();
   const isAdminSession = Boolean(state.teacherSession?.teacher.isAdmin);
 
@@ -39,9 +51,10 @@ export const AdminPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
 
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
-  const [tab, setTab] = useState<'teachers' | 'classes'>('teachers');
+  const [tab, setTab] = useState<'teachers' | 'classes' | 'settings'>('teachers');
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Modal Tạo GV / Admin
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newUsername, setNewUsername] = useState('');
   const [newDisplayName, setNewDisplayName] = useState('');
@@ -49,11 +62,35 @@ export const AdminPage: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [newIsAdmin, setNewIsAdmin] = useState(false);
 
+  // Custom 3D modals thay window.prompt / window.confirm
+  const [pwdTarget, setPwdTarget] = useState<{ id: string; username: string; displayName: string } | null>(null);
+  const [pwdDraft, setPwdDraft] = useState('pyhero2026');
+  const [deleteTeacherTarget, setDeleteTeacherTarget] = useState<{ id: string; username: string } | null>(null);
+  const [deleteClassTarget, setDeleteClassTarget] = useState<{ id: string; code: string; name: string } | null>(null);
+
+  // State Cấu hình Google & Hệ thống
+  const [settingsForm, setSettingsForm] = useState<AdminSettingsData>({
+    googleClientId: '',
+    firebaseApiKey: '',
+    firebaseProjectId: '',
+    firebaseAuthDomain: '',
+    adminEmails: '',
+    teacherInviteCode: '',
+    demoAccountsEnabled: true,
+  });
+  const [firebasePaste, setFirebasePaste] = useState('');
+  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [testingKey, setTestingKey] = useState(false);
+
   const loadOverview = useCallback(async () => {
     if (!state.teacherSession || !state.teacherSession.teacher.isAdmin) return;
     try {
-      const res = await apiClient.adminOverview(state.teacherSession.token);
-      setOverview({ stats: res.stats, teachers: res.teachers, classrooms: res.classrooms });
+      const [ovRes, cfgRes] = await Promise.all([
+        apiClient.adminOverview(state.teacherSession.token),
+        apiClient.adminGetSettings(state.teacherSession.token),
+      ]);
+      setOverview({ stats: ovRes.stats, teachers: ovRes.teachers, classrooms: ovRes.classrooms });
+      setSettingsForm(cfgRes.settings);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không tải được dữ liệu quản trị.');
     }
@@ -151,39 +188,48 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  const handleResetPassword = async (teacherId: string, teacherUsername: string) => {
-    if (!state.teacherSession) return;
-    const pwd = window.prompt(`Nhập mật khẩu mới (tối thiểu 8 ký tự) cho @${teacherUsername}:`, 'pyhero2026');
-    if (!pwd) return;
+  const submitResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!state.teacherSession || !pwdTarget) return;
+    setBusy(true);
     try {
-      await apiClient.adminUpdateTeacher(state.teacherSession.token, teacherId, { password: pwd });
-      setNotice(`Đã đặt lại mật khẩu cho @${teacherUsername}.`);
+      await apiClient.adminUpdateTeacher(state.teacherSession.token, pwdTarget.id, { password: pwdDraft });
+      setNotice(`Đã đặt lại mật khẩu cho @${pwdTarget.username}.`);
+      setPwdTarget(null);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không đổi được mật khẩu.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleDeleteTeacher = async (teacherId: string, teacherUsername: string) => {
-    if (!state.teacherSession) return;
-    if (!window.confirm(`Xóa tài khoản @${teacherUsername} và toàn bộ lớp học của giáo viên này?`)) return;
+  const confirmDeleteTeacher = async () => {
+    if (!state.teacherSession || !deleteTeacherTarget) return;
+    setBusy(true);
     try {
-      await apiClient.adminDeleteTeacher(state.teacherSession.token, teacherId);
-      setNotice(`Đã xóa tài khoản @${teacherUsername}.`);
+      await apiClient.adminDeleteTeacher(state.teacherSession.token, deleteTeacherTarget.id);
+      setNotice(`Đã xóa tài khoản @${deleteTeacherTarget.username}.`);
+      setDeleteTeacherTarget(null);
       await loadOverview();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không xóa được tài khoản.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleDeleteClass = async (classId: string, code: string) => {
-    if (!state.teacherSession) return;
-    if (!window.confirm(`Xóa hoàn toàn lớp ${code} cùng toàn bộ học sinh và bài nộp trong lớp?`)) return;
+  const confirmDeleteClass = async () => {
+    if (!state.teacherSession || !deleteClassTarget) return;
+    setBusy(true);
     try {
-      await apiClient.adminDeleteClass(state.teacherSession.token, classId);
-      setNotice(`Đã xóa lớp ${code}.`);
+      await apiClient.adminDeleteClass(state.teacherSession.token, deleteClassTarget.id);
+      setNotice(`Đã xóa lớp ${deleteClassTarget.code}.`);
+      setDeleteClassTarget(null);
       await loadOverview();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không xóa được lớp học.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -196,6 +242,73 @@ export const AdminPage: React.FC = () => {
       await loadOverview();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Không khôi phục được dữ liệu mẫu.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleFirebasePaste = (raw: string) => {
+    setFirebasePaste(raw);
+    const apiKeyMatch = raw.match(/apiKey["']?\s*:\s*["']([^"']+)["']/);
+    const projectIdMatch = raw.match(/projectId["']?\s*:\s*["']([^"']+)["']/);
+    const authDomainMatch = raw.match(/authDomain["']?\s*:\s*["']([^"']+)["']/);
+    if (apiKeyMatch || projectIdMatch || authDomainMatch) {
+      setSettingsForm((prev) => ({
+        ...prev,
+        ...(apiKeyMatch ? { firebaseApiKey: apiKeyMatch[1].trim() } : {}),
+        ...(projectIdMatch ? { firebaseProjectId: projectIdMatch[1].trim() } : {}),
+        ...(authDomainMatch
+          ? { firebaseAuthDomain: authDomainMatch[1].trim() }
+          : projectIdMatch
+            ? { firebaseAuthDomain: `${projectIdMatch[1].trim()}.firebaseapp.com` }
+            : {}),
+      }));
+      setNotice('Đã trích xuất cấu hình Firebase vào biểu mẫu bên dưới.');
+    }
+  };
+
+  const handleTestFirebaseKey = async () => {
+    const key = settingsForm.firebaseApiKey.trim();
+    if (!key) {
+      setTestResult({ ok: false, msg: 'Vui lòng nhập Firebase Web API Key trước khi kiểm tra.' });
+      return;
+    }
+    setTestingKey(true);
+    setTestResult(null);
+    try {
+      const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key=${encodeURIComponent(key)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ continueUri: window.location.origin, providerId: 'google.com' }),
+      });
+      const data = (await res.json()) as { error?: { message?: string }; providerId?: string };
+      if (!res.ok || data.error) {
+        setTestResult({ ok: false, msg: data.error?.message || `Google từ chối API Key (${res.status}).` });
+      } else {
+        setTestResult({
+          ok: true,
+          msg: 'Kết nối Google Identity Toolkit thành công! Cửa sổ đăng nhập Google sẵn sàng hoạt động.',
+        });
+      }
+    } catch {
+      setTestResult({ ok: false, msg: 'Không kết nối được tới Google Identity Toolkit (lỗi mạng).' });
+    } finally {
+      setTestingKey(false);
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!state.teacherSession) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiClient.adminUpdateSettings(state.teacherSession.token, settingsForm);
+      setSettingsForm(res.settings);
+      invalidateAuthConfigCache();
+      setNotice('Đã lưu cấu hình Google & Hệ thống lên D1! Toàn bộ ứng dụng đã áp dụng ngay.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Không lưu được cấu hình.');
     } finally {
       setBusy(false);
     }
@@ -275,21 +388,22 @@ export const AdminPage: React.FC = () => {
             </DuoButton>
           </form>
 
-          {/* Nút test Admin 1 chạm */}
-          <div className="rounded-2xl border-2 border-amber-200 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 space-y-2">
-            <div className="text-[11px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-300">
-              Tài khoản Admin Mẫu (Test nhanh)
+          {authConfig.demoAccountsEnabled && (
+            <div className="rounded-2xl border-2 border-amber-200 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 space-y-2">
+              <div className="text-[11px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                Tài khoản Admin Mẫu (Test nhanh)
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+                <span>
+                  User: <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin</code> • Pass:{' '}
+                  <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin12345</code>
+                </span>
+                <DuoButton type="button" size="sm" variant="amber" disabled={busy} onClick={handleDemoAdminLogin}>
+                  Vào ngay
+                </DuoButton>
+              </div>
             </div>
-            <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-              <span>
-                User: <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin</code> • Pass:{' '}
-                <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin12345</code>
-              </span>
-              <DuoButton type="button" size="sm" variant="amber" disabled={busy} onClick={handleDemoAdminLogin}>
-                Vào ngay
-              </DuoButton>
-            </div>
-          </div>
+          )}
         </div>
       </div>
     );
@@ -403,9 +517,20 @@ export const AdminPage: React.FC = () => {
               >
                 <School className="h-4 w-4" /> Tất cả Lớp học ({overview.classrooms.length})
               </button>
+              <button
+                type="button"
+                onClick={() => setTab('settings')}
+                className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-black border-2 cursor-pointer ${
+                  tab === 'settings'
+                    ? 'bg-emerald-50 border-emerald-500 text-emerald-900 shadow-[0_3px_0_#16A34A] dark:bg-emerald-950/50 dark:text-emerald-100'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 dark:bg-[#0B1220] dark:border-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <Settings2 className="h-4 w-4" /> Cấu hình Google & Hệ thống
+              </button>
             </div>
 
-            {tab === 'teachers' ? (
+            {tab === 'teachers' && (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead>
@@ -455,7 +580,10 @@ export const AdminPage: React.FC = () => {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleResetPassword(t.id, t.username)}
+                                onClick={() => {
+                                  setPwdDraft('pyhero2026');
+                                  setPwdTarget({ id: t.id, username: t.username, displayName: t.displayName });
+                                }}
                                 title="Đặt lại mật khẩu"
                                 className="rounded-xl border-2 border-slate-200 dark:border-slate-700 p-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                               >
@@ -464,7 +592,7 @@ export const AdminPage: React.FC = () => {
                               <button
                                 type="button"
                                 disabled={isSelf}
-                                onClick={() => handleDeleteTeacher(t.id, t.username)}
+                                onClick={() => setDeleteTeacherTarget({ id: t.id, username: t.username })}
                                 title="Xóa tài khoản"
                                 className="rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 cursor-pointer"
                               >
@@ -478,7 +606,9 @@ export const AdminPage: React.FC = () => {
                   </tbody>
                 </table>
               </div>
-            ) : (
+            )}
+
+            {tab === 'classes' && (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead>
@@ -487,7 +617,7 @@ export const AdminPage: React.FC = () => {
                       <th className="py-2.5 px-3 font-black">Mã lớp</th>
                       <th className="py-2.5 px-3 font-black">Giáo viên</th>
                       <th className="py-2.5 px-3 font-black">Sĩ số / Tổng XP</th>
-                      <th className="py-2.5 pl-3 font-black text-right">Xóa lớp</th>
+                      <th className="py-2.5 pl-3 font-black text-right">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -506,19 +636,188 @@ export const AdminPage: React.FC = () => {
                           {c.studentCount} HS • <span className="text-sky-600 dark:text-sky-400">{c.totalXp} XP</span>
                         </td>
                         <td className="py-3 pl-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteClass(c.id, c.code)}
-                            className="inline-flex items-center gap-1 rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 px-2.5 py-1 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" /> Xóa
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/teacher?classId=${encodeURIComponent(c.id)}`)}
+                              className="inline-flex items-center gap-1 rounded-xl border-2 border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 px-2.5 py-1 text-xs font-black hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
+                            >
+                              <Eye className="h-3.5 w-3.5" /> Xem lớp
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteClassTarget({ id: c.id, code: c.code, name: c.name })}
+                              className="inline-flex items-center gap-1 rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 px-2.5 py-1 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" /> Xóa
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+            )}
+
+            {tab === 'settings' && (
+              <form onSubmit={handleSaveSettings} className="space-y-5 max-w-3xl">
+                <div className="rounded-2xl border-2 border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    <Sparkles className="h-4 w-4" /> Đồng bộ tức thì lên Cloudflare D1
+                  </div>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Thay đổi tại đây được lưu trong bảng <code className="font-mono">app_settings</code> và áp dụng
+                    ngay cho cả màn hình Học sinh, Giáo viên và Admin mà không cần sửa file hay deploy lại Worker.
+                    Lưu ý tên miền đang chạy (<code className="font-mono">{window.location.hostname}</code>) cần nằm
+                    trong danh sách <strong>Authorized Domains</strong> của dự án Firebase.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    Dán nhanh JSON cấu hình Firebase (tùy chọn)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={firebasePaste}
+                    onChange={(e) => handleFirebasePaste(e.target.value)}
+                    placeholder={'{ apiKey: "AIzaSy...", authDomain: "...firebaseapp.com", projectId: "..." }'}
+                    className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                      Firebase Web API Key
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        value={settingsForm.firebaseApiKey}
+                        onChange={(e) =>
+                          setSettingsForm((prev) => ({ ...prev, firebaseApiKey: e.target.value }))
+                        }
+                        placeholder="AIzaSy..."
+                        className="flex-1 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs font-bold focus:outline-none focus:border-emerald-500"
+                      />
+                      <DuoButton
+                        type="button"
+                        size="sm"
+                        variant="blue"
+                        disabled={testingKey}
+                        onClick={handleTestFirebaseKey}
+                      >
+                        <Zap className="h-3.5 w-3.5" /> {testingKey ? 'Đang test...' : 'Kiểm tra kết nối'}
+                      </DuoButton>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                      Firebase Project ID
+                    </label>
+                    <input
+                      value={settingsForm.firebaseProjectId}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, firebaseProjectId: e.target.value }))
+                      }
+                      placeholder="on-tap-nghiaedu-tin-hoc"
+                      className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs font-bold focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                      Firebase Auth Domain
+                    </label>
+                    <input
+                      value={settingsForm.firebaseAuthDomain}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, firebaseAuthDomain: e.target.value }))
+                      }
+                      placeholder="on-tap-nghiaedu-tin-hoc.firebaseapp.com"
+                      className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                      Google OAuth Client ID (tuỳ chọn cho GIS trực tiếp)
+                    </label>
+                    <input
+                      value={settingsForm.googleClientId}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, googleClientId: e.target.value }))
+                      }
+                      placeholder="....apps.googleusercontent.com"
+                      className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                      Email cấp quyền Admin (cách nhau dấu phẩy)
+                    </label>
+                    <input
+                      value={settingsForm.adminEmails}
+                      onChange={(e) => setSettingsForm((prev) => ({ ...prev, adminEmails: e.target.value }))}
+                      placeholder="nghiatnhcmue@gmail.com"
+                      className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                      Mã mời đăng ký Giáo viên (để trống = cho tự đăng ký)
+                    </label>
+                    <input
+                      value={settingsForm.teacherInviteCode}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, teacherInviteCode: e.target.value }))
+                      }
+                      placeholder="VD: PYHERO-GV"
+                      className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                {testResult && (
+                  <div
+                    className={`rounded-xl border-2 px-3.5 py-2.5 text-xs font-bold flex items-center gap-2 ${
+                      testResult.ok
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200'
+                        : 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-700 dark:bg-rose-950/50 dark:text-rose-200'
+                    }`}
+                  >
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>{testResult.msg}</span>
+                  </div>
+                )}
+
+                <label className="flex items-center gap-3 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0E1726] px-4 py-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.demoAccountsEnabled}
+                    onChange={(e) =>
+                      setSettingsForm((prev) => ({ ...prev, demoAccountsEnabled: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-emerald-500"
+                  />
+                  <div>
+                    <div className="text-xs font-black text-slate-900 dark:text-white">
+                      Hiển thị hộp Tài khoản Mẫu 1 chạm (admin, gv, hs, DEMO10)
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      Tắt khi dạy học chính thức để ẩn các nút đăng nhập thử nhanh ở màn hình đăng nhập.
+                    </div>
+                  </div>
+                </label>
+
+                <DuoButton type="submit" variant="green" size="md" disabled={busy}>
+                  <Save className="h-4 w-4" /> {busy ? 'Đang lưu...' : 'Lưu cấu hình lên Hệ thống'}
+                </DuoButton>
+              </form>
             )}
           </div>
         </>
@@ -605,6 +904,85 @@ export const AdminPage: React.FC = () => {
               </DuoButton>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Modal Đặt lại mật khẩu GV / Admin */}
+      {pwdTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+          <form
+            onSubmit={submitResetPassword}
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#131F2E] border-2 border-slate-200 dark:border-slate-700 p-6 space-y-4 shadow-2xl animate-pop"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black">Đặt lại mật khẩu</h3>
+              <button type="button" onClick={() => setPwdTarget(null)} className="cursor-pointer">
+                <X className="h-5 w-5 text-slate-400" />
+              </button>
+            </div>
+            <p className="text-xs font-semibold text-slate-500">
+              Nhập mật khẩu mới (tối thiểu 8 ký tự) cho <strong>{pwdTarget.displayName}</strong> (
+              <span className="font-mono">@{pwdTarget.username}</span>):
+            </p>
+            <input
+              required
+              minLength={8}
+              value={pwdDraft}
+              onChange={(e) => setPwdDraft(e.target.value)}
+              className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3.5 py-2.5 font-mono text-sm font-bold focus:outline-none focus:border-amber-500"
+            />
+            <div className="flex justify-end gap-2.5">
+              <DuoButton type="button" variant="outline" size="sm" onClick={() => setPwdTarget(null)}>
+                Hủy
+              </DuoButton>
+              <DuoButton type="submit" variant="amber" size="sm" disabled={busy}>
+                Lưu mật khẩu
+              </DuoButton>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal Xác nhận xóa GV */}
+      {deleteTeacherTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#131F2E] border-2 border-rose-300 dark:border-rose-800 p-6 space-y-4 shadow-2xl animate-pop">
+            <h3 className="text-lg font-black text-rose-600 dark:text-rose-400">Xóa tài khoản giáo viên?</h3>
+            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+              Tài khoản <strong className="font-mono">@{deleteTeacherTarget.username}</strong> cùng toàn bộ lớp học
+              và dữ liệu học sinh của giáo viên này sẽ bị xóa vĩnh viễn.
+            </p>
+            <div className="flex justify-end gap-2.5">
+              <DuoButton type="button" variant="outline" size="sm" onClick={() => setDeleteTeacherTarget(null)}>
+                Hủy
+              </DuoButton>
+              <DuoButton type="button" variant="red" size="sm" disabled={busy} onClick={confirmDeleteTeacher}>
+                Xóa tài khoản
+              </DuoButton>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Xác nhận xóa Lớp */}
+      {deleteClassTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#131F2E] border-2 border-rose-300 dark:border-rose-800 p-6 space-y-4 shadow-2xl animate-pop">
+            <h3 className="text-lg font-black text-rose-600 dark:text-rose-400">Xóa lớp học?</h3>
+            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+              Lớp <strong>{deleteClassTarget.name}</strong> (
+              <span className="font-mono font-black">{deleteClassTarget.code}</span>) cùng toàn bộ học sinh và bài
+              nộp Boss sẽ bị xóa hoàn toàn.
+            </p>
+            <div className="flex justify-end gap-2.5">
+              <DuoButton type="button" variant="outline" size="sm" onClick={() => setDeleteClassTarget(null)}>
+                Hủy
+              </DuoButton>
+              <DuoButton type="button" variant="red" size="sm" disabled={busy} onClick={confirmDeleteClass}>
+                Xóa lớp học
+              </DuoButton>
+            </div>
+          </div>
         </div>
       )}
     </div>

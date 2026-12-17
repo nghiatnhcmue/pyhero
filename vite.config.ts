@@ -86,11 +86,27 @@ export default defineConfig(({ mode }) => {
   const fileEnv = { ...loadEnv(mode, process.cwd(), ''), ...readDevVars() };
   const apiEnv: Omit<Env, 'DB' | 'ASSETS'> = {
     GOOGLE_CLIENT_ID: fileEnv.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || fileEnv.VITE_GOOGLE_CLIENT_ID,
+    FIREBASE_API_KEY: fileEnv.FIREBASE_API_KEY || process.env.FIREBASE_API_KEY || fileEnv.VITE_FIREBASE_API_KEY,
+    FIREBASE_PROJECT_ID:
+      fileEnv.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || fileEnv.VITE_FIREBASE_PROJECT_ID,
+    FIREBASE_AUTH_DOMAIN:
+      fileEnv.FIREBASE_AUTH_DOMAIN || process.env.FIREBASE_AUTH_DOMAIN || fileEnv.VITE_FIREBASE_AUTH_DOMAIN,
     ADMIN_EMAILS: fileEnv.ADMIN_EMAILS || process.env.ADMIN_EMAILS,
     TEACHER_INVITE_CODE: fileEnv.TEACHER_INVITE_CODE || process.env.TEACHER_INVITE_CODE,
     DISABLE_DEMO_ACCOUNTS: fileEnv.DISABLE_DEMO_ACCOUNTS || process.env.DISABLE_DEMO_ACCOUNTS,
   };
   return {
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) return 'vendor';
+            if (id.includes('/src/data/curriculum/') || id.includes('\\src\\data\\curriculum\\')) return 'curriculum';
+            return undefined;
+          },
+        },
+      },
+    },
     plugins: [
       pyheroLocalApiPlugin(apiEnv),
     react(),

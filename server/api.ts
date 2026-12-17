@@ -26,6 +26,7 @@ import {
   verifySecret,
 } from './lib.ts';
 import { ensureDemoAccounts } from './seed.ts';
+import { getRuntimeSettings, updateRuntimeSettings } from './settings.ts';
 
 const VALID_UNIT_IDS: ReadonlySet<string> = new Set(UNIT_IDS);
 const SAFE_AVATARS = new Set(['bibi']);
@@ -232,8 +233,14 @@ async function allocateUniqueStudentUsername(
 
 async function requireTeacherClassroom(db: D1DatabaseLike, teacherId: string, classroomId: string): Promise<ClassroomRow> {
   const cls = await db.prepare('SELECT * FROM classrooms WHERE id = ?').bind(classroomId).first<ClassroomRow>();
-  if (!cls || cls.teacher_id !== teacherId) {
-    throw new HttpError(404, 'Không tìm thấy lớp học hoặc bạn không có quyền quản lý lớp này.');
+  if (!cls) {
+    throw new HttpError(404, 'Không tìm thấy lớp học.');
+  }
+  if (cls.teacher_id !== teacherId) {
+    const t = await db.prepare('SELECT is_admin FROM teachers WHERE id = ?').bind(teacherId).first<{ is_admin?: number }>();
+    if (!t || Number(t.is_admin) !== 1) {
+      throw new HttpError(404, 'Không tìm thấy lớp học hoặc bạn không có quyền quản lý lớp này.');
+    }
   }
   return cls;
 }
@@ -312,7 +319,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     checkOrigin(request);
     const db = requireDb(env);
     await ensureSchema(db);
-    if (env.DISABLE_DEMO_ACCOUNTS !== '1') {
+    const settings = await getRuntimeSettings(db, env);
+    if (settings.demoAccountsEnabled) {
       await ensureDemoAccounts(db);
     }
 
@@ -320,8 +328,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (path === '/api/auth/config' && method === 'GET') {
       return json({
         success: true,
-        googleClientId: env.GOOGLE_CLIENT_ID ? str(env.GOOGLE_CLIENT_ID, 200) : null,
-        demoAccountsEnabled: env.DISABLE_DEMO_ACCOUNTS !== '1',
+        googleClientId: settings.googleClientId || null,
+        firebaseApiKey: settings.firebaseApiKey || null,
+        firebaseProjectId: settings.firebaseProjectId || null,
+        firebaseAuthDomain: settings.firebaseAuthDomain || null,
+        demoAccountsEnabled: settings.demoAccountsEnabled,
+        requireTeacherInvite: Boolean(settings.teacherInviteCode),
       });
     }
 
@@ -370,10 +382,10 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
     // ---------------- GOOGLE OAUTH ----------------
     if (path === '/api/auth/google' && method === 'POST') {
-      if (!env.GOOGLE_CLIENT_ID) {
+      if (!settings.googleClientId && !settings.firebaseProjectId) {
         throw new HttpError(
           503,
-          'Máy chủ chưa cấu hình GOOGLE_CLIENT_ID. Hãy thêm GOOGLE_CLIENT_ID vào .dev.vars hoặc Cloudflare Workers Environment Variables.',
+          'Máy chủ chưa cấu hình Google OAuth / Firebase. Admin có thể cấu hình ngay trong trang Quản trị (/admin).',
         );
       }
       const body = await readJson<{
@@ -389,7 +401,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         };
       }>(request);
 
-      const profile = await verifyGoogleIdToken(String(body.idToken || ''), str(env.GOOGLE_CLIENT_ID, 200));
+      const profile = await verifyGoogleIdToken(
+        String(body.idToken || ''),
+        settings.googleClientId,
+        undefined,
+        settings.firebaseProjectId,
+      );
       const requestedRole = body.role === 'admin' ? 'admin' : body.role === 'student' ? 'student' : 'teacher';
 
       if (requestedRole === 'teacher' || requestedRole === 'admin') {
@@ -398,7 +415,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           .bind(profile.sub, profile.email)
           .first<TeacherRow>();
 
-        const shouldBeAdmin = isConfiguredAdminEmail(profile.email, env.ADMIN_EMAILS);
+        const shouldBeAdmin = isConfiguredAdminEmail(profile.email, settings.adminEmails);
 
         if (!teacher) {
           if (requestedRole === 'admin' && !shouldBeAdmin) {
@@ -795,10 +812,43 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       return json({ success: true });
     }
 
+    if (path === '/api/admin/settings' && method === 'GET') {
+      await requireAdmin(db, request);
+      return json({ success: true, settings });
+    }
+
+    if (path === '/api/admin/settings' && method === 'PUT') {
+      await requireAdmin(db, request);
+      const body = await readJson<{
+        googleClientId?: string;
+        firebaseApiKey?: string;
+        firebaseProjectId?: string;
+        firebaseAuthDomain?: string;
+        adminEmails?: string;
+        teacherInviteCode?: string;
+        demoAccountsEnabled?: boolean;
+      }>(request);
+
+      await updateRuntimeSettings(db, {
+        ...(body.googleClientId !== undefined ? { googleClientId: body.googleClientId } : {}),
+        ...(body.firebaseApiKey !== undefined ? { firebaseApiKey: body.firebaseApiKey } : {}),
+        ...(body.firebaseProjectId !== undefined ? { firebaseProjectId: body.firebaseProjectId } : {}),
+        ...(body.firebaseAuthDomain !== undefined ? { firebaseAuthDomain: body.firebaseAuthDomain } : {}),
+        ...(body.adminEmails !== undefined ? { adminEmails: body.adminEmails } : {}),
+        ...(body.teacherInviteCode !== undefined ? { teacherInviteCode: body.teacherInviteCode } : {}),
+        ...(body.demoAccountsEnabled !== undefined ? { demoAccountsEnabled: Boolean(body.demoAccountsEnabled) } : {}),
+      });
+      const updated = await getRuntimeSettings(db, env);
+      if (updated.demoAccountsEnabled) {
+        await ensureDemoAccounts(db);
+      }
+      return json({ success: true, settings: updated });
+    }
+
     // ---------------- TEACHER AUTH ----------------
     if (path === '/api/auth/teacher/register' && method === 'POST') {
       const body = await readJson<{ username?: string; displayName?: string; password?: string; inviteCode?: string }>(request);
-      if (env.TEACHER_INVITE_CODE && !safeEqual(str(body.inviteCode, 100), env.TEACHER_INVITE_CODE)) {
+      if (settings.teacherInviteCode && !safeEqual(str(body.inviteCode, 100), settings.teacherInviteCode)) {
         throw new HttpError(403, 'Mã mời Giáo viên chưa đúng.');
       }
       const username = str(body.username, 40).toLowerCase();
@@ -847,17 +897,32 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     // ---------------- TEACHER CLASSROOMS ----------------
     if (path === '/api/teacher/classes' && method === 'GET') {
       const s = await requireRole(db, request, 'teacher');
-      const rows = await db
-        .prepare(
-          `SELECT c.*,
-             (SELECT COUNT(*) FROM students st WHERE st.classroom_id = c.id) AS student_count,
-             (SELECT COUNT(*) FROM assignments a WHERE a.classroom_id = c.id) AS assignment_count
-           FROM classrooms c
-           WHERE c.teacher_id = ?
-           ORDER BY c.created_at DESC`,
-        )
+      const actor = await db
+        .prepare('SELECT is_admin FROM teachers WHERE id = ?')
         .bind(s.subjectId)
-        .all<ClassroomRow & { student_count: number; assignment_count: number }>();
+        .first<{ is_admin?: number }>();
+      const isAdmin = Boolean(actor && Number(actor.is_admin) === 1);
+      const rows = isAdmin
+        ? await db
+            .prepare(
+              `SELECT c.*,
+                 (SELECT COUNT(*) FROM students st WHERE st.classroom_id = c.id) AS student_count,
+                 (SELECT COUNT(*) FROM assignments a WHERE a.classroom_id = c.id) AS assignment_count
+               FROM classrooms c
+               ORDER BY c.created_at DESC`,
+            )
+            .all<ClassroomRow & { student_count: number; assignment_count: number }>()
+        : await db
+            .prepare(
+              `SELECT c.*,
+                 (SELECT COUNT(*) FROM students st WHERE st.classroom_id = c.id) AS student_count,
+                 (SELECT COUNT(*) FROM assignments a WHERE a.classroom_id = c.id) AS assignment_count
+               FROM classrooms c
+               WHERE c.teacher_id = ?
+               ORDER BY c.created_at DESC`,
+            )
+            .bind(s.subjectId)
+            .all<ClassroomRow & { student_count: number; assignment_count: number }>();
       return json({
         success: true,
         classes: rows.results.map((c) => ({

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { apiClient } from '../../lib/apiClient.ts';
+import { apiClient, type AuthConfigData } from '../../lib/apiClient.ts';
 
 interface GoogleAccountsIdApi {
   initialize: (config: {
@@ -20,6 +20,24 @@ interface GoogleAccountsIdApi {
   ) => void;
 }
 
+interface FirebaseAuthInstance {
+  signInWithPopup: (provider: unknown) => Promise<{ user?: { getIdToken: () => Promise<string> } }>;
+}
+
+interface FirebaseAppInstance {
+  options?: { apiKey?: string; projectId?: string; authDomain?: string };
+  delete: () => Promise<void>;
+}
+
+interface FirebaseGlobalApi {
+  apps?: Array<FirebaseAppInstance & { name?: string }>;
+  app: (name?: string) => FirebaseAppInstance;
+  initializeApp: (config: { apiKey: string; authDomain: string; projectId: string }, name?: string) => FirebaseAppInstance;
+  auth: ((app?: FirebaseAppInstance) => FirebaseAuthInstance) & {
+    GoogleAuthProvider: new () => { setCustomParameters: (params: Record<string, string>) => void };
+  };
+}
+
 declare global {
   interface Window {
     google?: {
@@ -27,49 +45,139 @@ declare global {
         id?: GoogleAccountsIdApi;
       };
     };
+    firebase?: FirebaseGlobalApi;
   }
 }
 
-let cachedConfigPromise: Promise<{ googleClientId: string | null; demoAccountsEnabled: boolean }> | null = null;
+const DEFAULT_AUTH_CONFIG: AuthConfigData = {
+  googleClientId: null,
+  firebaseApiKey: null,
+  firebaseProjectId: null,
+  firebaseAuthDomain: null,
+  demoAccountsEnabled: true,
+  requireTeacherInvite: false,
+};
 
-function fetchAuthConfig() {
+let cachedConfigPromise: Promise<AuthConfigData> | null = null;
+const configListeners = new Set<() => void>();
+
+export function invalidateAuthConfigCache(): void {
+  cachedConfigPromise = null;
+  for (const listener of configListeners) listener();
+}
+
+function fetchAuthConfig(): Promise<AuthConfigData> {
   if (!cachedConfigPromise) {
     cachedConfigPromise = apiClient
       .authConfig()
       .then((res) => ({
         googleClientId: res.googleClientId || null,
+        firebaseApiKey: res.firebaseApiKey || null,
+        firebaseProjectId: res.firebaseProjectId || null,
+        firebaseAuthDomain: res.firebaseAuthDomain || null,
         demoAccountsEnabled: res.demoAccountsEnabled !== false,
+        requireTeacherInvite: Boolean(res.requireTeacherInvite),
       }))
-      .catch(() => ({ googleClientId: null, demoAccountsEnabled: true }));
+      .catch(() => DEFAULT_AUTH_CONFIG);
   }
   return cachedConfigPromise;
 }
 
-let gsiScriptPromise: Promise<void> | null = null;
+export function useAuthConfig(): AuthConfigData {
+  const [config, setConfig] = useState<AuthConfigData>(DEFAULT_AUTH_CONFIG);
+  const [tick, setTick] = useState(0);
 
-function loadGoogleIdentityScript(): Promise<void> {
+  useEffect(() => {
+    const bump = () => setTick((t) => t + 1);
+    configListeners.add(bump);
+    return () => {
+      configListeners.delete(bump);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void fetchAuthConfig().then((res) => {
+      if (active) setConfig(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [tick]);
+
+  return config;
+}
+
+function loadExternalScript(src: string): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve();
-  if (window.google?.accounts?.id) return Promise.resolve();
-  if (!gsiScriptPromise) {
-    gsiScriptPromise = new Promise((resolve, reject) => {
-      const existing = document.querySelector<HTMLScriptElement>('script[src="https://accounts.google.com/gsi/client"]');
-      if (existing) {
-        existing.addEventListener('load', () => resolve(), { once: true });
-        existing.addEventListener('error', () => reject(new Error('Không tải được Google Identity Services.')), {
-          once: true,
-        });
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`);
+    if (existing) {
+      if (existing.dataset.loaded === '1') {
+        resolve();
         return;
       }
-      const script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error('Không tải được Google Identity Services.'));
-      document.head.appendChild(script);
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error(`Không tải được script: ${src}`)), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      script.dataset.loaded = '1';
+      resolve();
+    };
+    script.onerror = () => reject(new Error(`Không tải được script: ${src}`));
+    document.head.appendChild(script);
+  });
+}
+
+let firebaseSdkPromise: Promise<FirebaseGlobalApi> | null = null;
+
+async function ensureFirebaseCompat(): Promise<FirebaseGlobalApi> {
+  if (window.firebase && typeof window.firebase.auth === 'function') {
+    return window.firebase;
+  }
+  if (!firebaseSdkPromise) {
+    firebaseSdkPromise = (async () => {
+      await loadExternalScript('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');
+      await loadExternalScript('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js');
+      if (!window.firebase || typeof window.firebase.auth !== 'function') {
+        throw new Error('Không khởi tạo được Firebase Auth SDK.');
+      }
+      return window.firebase;
+    })().catch((err) => {
+      firebaseSdkPromise = null;
+      throw err;
     });
   }
-  return gsiScriptPromise;
+  return firebaseSdkPromise;
+}
+
+const FIREBASE_APP_NAME = 'pyhero-google-auth';
+
+async function getFirebaseGoogleAuth(config: AuthConfigData): Promise<FirebaseAuthInstance> {
+  const fb = await ensureFirebaseCompat();
+  const apiKey = config.firebaseApiKey!;
+  const projectId = config.firebaseProjectId!;
+  const authDomain = config.firebaseAuthDomain || `${projectId}.firebaseapp.com`;
+
+  const existingApp = fb.apps?.find((a) => a.name === FIREBASE_APP_NAME);
+  let app: FirebaseAppInstance;
+  if (existingApp) {
+    const opts = existingApp.options;
+    if (opts?.apiKey !== apiKey || opts?.projectId !== projectId || opts?.authDomain !== authDomain) {
+      await existingApp.delete();
+      app = fb.initializeApp({ apiKey, authDomain, projectId }, FIREBASE_APP_NAME);
+    } else {
+      app = existingApp;
+    }
+  } else {
+    app = fb.initializeApp({ apiKey, authDomain, projectId }, FIREBASE_APP_NAME);
+  }
+  return fb.auth(app);
 }
 
 const GoogleGMark: React.FC = () => (
@@ -106,24 +214,28 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   onCredential,
   onError,
 }) => {
-  const [clientId, setClientId] = useState<string | null>(null);
+  const config = useAuthConfig();
+  const [popupBusy, setPopupBusy] = useState(false);
   const [showSetupHint, setShowSetupHint] = useState(false);
   const [gisReady, setGisReady] = useState(false);
   const gsiRef = useRef<HTMLDivElement | null>(null);
   const onCredentialRef = useRef(onCredential);
   onCredentialRef.current = onCredential;
 
+  const hasFirebase = Boolean(config.firebaseApiKey && config.firebaseProjectId);
+  const hasGisOnly = !hasFirebase && Boolean(config.googleClientId);
+
   useEffect(() => {
+    if (!hasGisOnly || !config.googleClientId) {
+      setGisReady(false);
+      return;
+    }
     let active = true;
-    void fetchAuthConfig().then(async ({ googleClientId }) => {
-      if (!active) return;
-      setClientId(googleClientId);
-      if (!googleClientId) return;
-      try {
-        await loadGoogleIdentityScript();
+    void loadExternalScript('https://accounts.google.com/gsi/client')
+      .then(() => {
         if (!active || !gsiRef.current || !window.google?.accounts?.id) return;
         window.google.accounts.id.initialize({
-          client_id: googleClientId,
+          client_id: config.googleClientId!,
           callback: (resp) => {
             if (resp.credential) {
               void onCredentialRef.current(resp.credential);
@@ -142,18 +254,51 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
           width: Math.min(360, gsiRef.current.clientWidth || 320),
         });
         setGisReady(true);
-      } catch (err) {
+      })
+      .catch((err) => {
         if (active) {
           onError?.(err instanceof Error ? err.message : 'Không tải được nút Google Sign-In.');
         }
-      }
-    });
+      });
     return () => {
       active = false;
     };
-  }, [onError]);
+  }, [hasGisOnly, config.googleClientId, onError]);
 
-  if (clientId) {
+  const handleFirebasePopup = async () => {
+    if (disabled || popupBusy || !hasFirebase) return;
+    setPopupBusy(true);
+    try {
+      const auth = await getFirebaseGoogleAuth(config);
+      const fb = window.firebase!;
+      const provider = new fb.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const result = await auth.signInWithPopup(provider);
+      const idToken = await result.user?.getIdToken();
+      if (!idToken) {
+        onError?.('Không lấy được Google ID Token từ phiên đăng nhập.');
+        return;
+      }
+      await onCredentialRef.current(idToken);
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        onError?.(
+          `Tên miền "${host}" chưa được thêm vào Authorized Domains trong Firebase Console (Authentication → Settings → Authorized domains), hoặc Admin có thể đổi Firebase/Google Client ID trong trang Quản trị (/admin).`,
+        );
+        return;
+      }
+      onError?.(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
+    } finally {
+      setPopupBusy(false);
+    }
+  };
+
+  if (hasGisOnly) {
     return (
       <div className="space-y-1.5">
         <div
@@ -171,17 +316,18 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
     <div className="space-y-2">
       <button
         type="button"
-        disabled={disabled}
-        onClick={() => setShowSetupHint((v) => !v)}
+        disabled={disabled || popupBusy}
+        onClick={hasFirebase ? handleFirebasePopup : () => setShowSetupHint((v) => !v)}
         className="w-full inline-flex items-center justify-center gap-2.5 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1220] px-4 py-2.5 text-sm font-black text-slate-700 dark:text-slate-100 shadow-[0_3px_0_#CBD5E1] dark:shadow-[0_3px_0_#090F1A] hover:bg-slate-50 dark:hover:bg-slate-800/80 active:translate-y-[1px] transition cursor-pointer disabled:opacity-60"
       >
         <GoogleGMark />
-        <span>{label}</span>
+        <span>{popupBusy ? 'Đang mở cửa sổ Google...' : label}</span>
       </button>
 
-      {showSetupHint && (
+      {!hasFirebase && !hasGisOnly && showSetupHint && (
         <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/90 dark:bg-amber-950/50 px-3 py-2 text-[11px] font-bold text-amber-800 dark:text-amber-200 leading-relaxed">
-          Chưa gắn <code className="font-mono">GOOGLE_CLIENT_ID</code> trên máy chủ nên OAuth Google thật đang ở chế độ chờ cấu hình. Hãy điền <code className="font-mono">GOOGLE_CLIENT_ID</code> vào <code className="font-mono">.dev.vars</code> hoặc Cloudflare Workers Variables, hoặc dùng ngay các nút <strong>Tài khoản mẫu</strong> bên dưới để test!
+          Chưa gắn <code className="font-mono">GOOGLE_CLIENT_ID</code> hoặc Firebase Auth trên máy chủ. Admin có thể mở{' '}
+          <strong>Quản trị (/admin) → Cấu hình Google & Hệ thống</strong> để dán nhanh cấu hình hoặc dùng tài khoản mẫu.
         </div>
       )}
     </div>

@@ -39,6 +39,25 @@ async function apiFetch<T = Record<string, unknown>>(
   return data;
 }
 
+export interface AuthConfigData {
+  googleClientId: string | null;
+  firebaseApiKey: string | null;
+  firebaseProjectId: string | null;
+  firebaseAuthDomain: string | null;
+  demoAccountsEnabled: boolean;
+  requireTeacherInvite?: boolean;
+}
+
+export interface AdminSettingsData {
+  googleClientId: string;
+  firebaseApiKey: string;
+  firebaseProjectId: string;
+  firebaseAuthDomain: string;
+  adminEmails: string;
+  teacherInviteCode: string;
+  demoAccountsEnabled: boolean;
+}
+
 export interface TeacherPublic {
   id: string;
   username: string;
@@ -121,7 +140,7 @@ export interface StudentSessionPayload {
 
 export const apiClient = {
   health: () => apiFetch<{ hasD1: boolean }>('/api/health'),
-  authConfig: () => apiFetch<{ googleClientId: string | null; demoAccountsEnabled: boolean }>('/api/auth/config'),
+  authConfig: () => apiFetch<AuthConfigData>('/api/auth/config'),
   logout: (token: string) => apiFetch('/api/auth/logout', { method: 'POST' }, token),
 
   googleAuth: (payload: {
@@ -262,6 +281,16 @@ export const apiClient = {
     apiFetch(`/api/admin/classes/${encodeURIComponent(classId)}`, { method: 'DELETE' }, token),
 
   adminResetDemo: (token: string) => apiFetch('/api/admin/reset-demo', { method: 'POST' }, token),
+
+  adminGetSettings: (token: string) =>
+    apiFetch<{ settings: AdminSettingsData }>('/api/admin/settings', { method: 'GET' }, token),
+
+  adminUpdateSettings: (token: string, payload: Partial<AdminSettingsData>) =>
+    apiFetch<{ settings: AdminSettingsData }>(
+      '/api/admin/settings',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token,
+    ),
 
   teacherClasses: (token: string) =>
     apiFetch<{ classes: Array<ClassroomInfo & { studentCount: number; assignmentCount: number }> }>(

@@ -235,4 +235,76 @@ describe('PyHero Roles (Admin, GV, HS) & Google OAuth', () => {
     expect(returning.status).toBe(200);
     expect((returning.data.classroom as { code: string }).code).toBe('DEMO10');
   });
+
+  it('verifies Firebase RS256 ID tokens, manages D1 app_settings, and lets Admin inspect any classroom', async () => {
+    const db = createSqliteD1(':memory:');
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    // 1. Default /api/auth/config has pre-configured Firebase + Google settings
+    const defaultCfg = await apiCall(db, '/api/auth/config');
+    expect(defaultCfg.status).toBe(200);
+    expect(defaultCfg.data.firebaseProjectId).toBe('on-tap-nghiaedu-tin-hoc');
+    expect(defaultCfg.data.googleClientId).toBeTruthy();
+    expect(defaultCfg.data.demoAccountsEnabled).toBe(true);
+
+    // 2. Firebase RS256 ID Token verification for teacher + Admin promotion
+    const fbTeacher = await makeSignedGoogleJwt(
+      {
+        iss: 'https://securetoken.google.com/on-tap-nghiaedu-tin-hoc',
+        aud: 'on-tap-nghiaedu-tin-hoc',
+        sub: 'fb-uid-001',
+        email: 'nghiatnhcmue@gmail.com',
+        email_verified: true,
+        name: 'Thầy Nghĩa Firebase',
+        exp: nowSec + 300,
+      },
+      'fb-kid-1',
+    );
+    setGoogleJwksFetcherForTests(async () => [fbTeacher.jwk]);
+
+    const fbLogin = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: fbTeacher.token, role: 'admin' },
+    });
+    expect(fbLogin.status).toBe(200);
+    expect(fbLogin.data.role).toBe('admin');
+    const adminToken = fbLogin.data.token as string;
+
+    // 3. Admin superuser can list & inspect gv's DEMO10 classroom
+    const allClasses = await apiCall(db, '/api/teacher/classes', { token: adminToken });
+    expect(allClasses.status).toBe(200);
+    expect((allClasses.data.classes as Array<{ code: string }>).some((c) => c.code === 'DEMO10')).toBe(true);
+
+    const demoDash = await apiCall(db, '/api/teacher/classes/cls_demo_10a1/dashboard', { token: adminToken });
+    expect(demoDash.status).toBe(200);
+    expect((demoDash.data.students as unknown[]).length).toBe(3);
+
+    // 4. Admin can update runtime settings in D1 (invite code + demo visibility)
+    const getCfg = await apiCall(db, '/api/admin/settings', { token: adminToken });
+    expect(getCfg.status).toBe(200);
+
+    const putCfg = await apiCall(db, '/api/admin/settings', {
+      method: 'PUT',
+      token: adminToken,
+      body: { teacherInviteCode: 'VIP2026', demoAccountsEnabled: false },
+    });
+    expect(putCfg.status).toBe(200);
+
+    const updatedAuthCfg = await apiCall(db, '/api/auth/config');
+    expect(updatedAuthCfg.status).toBe(200);
+    expect(updatedAuthCfg.data.demoAccountsEnabled).toBe(false);
+    expect(updatedAuthCfg.data.requireTeacherInvite).toBe(true);
+
+    const blockedReg = await apiCall(db, '/api/auth/teacher/register', {
+      method: 'POST',
+      body: { username: 'new_gv', displayName: 'GV Mới', password: 'password123' },
+    });
+    expect(blockedReg.status).toBe(403);
+
+    const okReg = await apiCall(db, '/api/auth/teacher/register', {
+      method: 'POST',
+      body: { username: 'new_gv', displayName: 'GV Mới', password: 'password123', inviteCode: 'VIP2026' },
+    });
+    expect(okReg.status).toBe(201);
+  });
 });

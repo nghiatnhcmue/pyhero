@@ -27,6 +27,9 @@ export interface Env {
   DB?: D1DatabaseLike;
   TEACHER_INVITE_CODE?: string;
   GOOGLE_CLIENT_ID?: string;
+  FIREBASE_API_KEY?: string;
+  FIREBASE_PROJECT_ID?: string;
+  FIREBASE_AUTH_DOMAIN?: string;
   ADMIN_EMAILS?: string;
   DISABLE_DEMO_ACCOUNTS?: string;
   ASSETS?: {

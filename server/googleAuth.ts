@@ -17,14 +17,18 @@ export interface VerifiedGoogleProfile {
 }
 
 const GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
+const FIREBASE_JWKS_URL =
+  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const JWKS_TTL_MS = 60 * 60 * 1000;
 
-let cachedKeys: { expiresAt: number; keys: GoogleJwk[] } | null = null;
+let cachedGoogleKeys: { expiresAt: number; keys: GoogleJwk[] } | null = null;
+let cachedFirebaseKeys: { expiresAt: number; keys: GoogleJwk[] } | null = null;
 let testFetcherOverride: JwksFetcher | null = null;
 
 export function setGoogleJwksFetcherForTests(fetcher: JwksFetcher | null): void {
   testFetcherOverride = fetcher;
-  cachedKeys = null;
+  cachedGoogleKeys = null;
+  cachedFirebaseKeys = null;
 }
 
 function decodeBase64UrlBytes(input: string): Uint8Array<ArrayBuffer> {
@@ -43,15 +47,17 @@ function decodeJwtPart<T>(part: string): T {
   return JSON.parse(json) as T;
 }
 
-async function fetchGoogleJwks(): Promise<GoogleJwk[]> {
+async function fetchJwks(kind: 'google' | 'firebase', forceRefresh = false): Promise<GoogleJwk[]> {
   if (testFetcherOverride) {
     return testFetcherOverride();
   }
   const now = Date.now();
-  if (cachedKeys && cachedKeys.expiresAt > now) {
-    return cachedKeys.keys;
+  const cached = kind === 'firebase' ? cachedFirebaseKeys : cachedGoogleKeys;
+  if (!forceRefresh && cached && cached.expiresAt > now) {
+    return cached.keys;
   }
-  const res = await fetch(GOOGLE_JWKS_URL, { headers: { Accept: 'application/json' } });
+  const url = kind === 'firebase' ? FIREBASE_JWKS_URL : GOOGLE_JWKS_URL;
+  const res = await fetch(url, { headers: { Accept: 'application/json' } });
   if (!res.ok) {
     throw new HttpError(502, 'Không thể tải khóa xác thực từ Google.');
   }
@@ -59,7 +65,12 @@ async function fetchGoogleJwks(): Promise<GoogleJwk[]> {
   if (!Array.isArray(data.keys) || data.keys.length === 0) {
     throw new HttpError(502, 'Danh sách khóa Google JWKS không hợp lệ.');
   }
-  cachedKeys = { keys: data.keys, expiresAt: now + JWKS_TTL_MS };
+  const entry = { keys: data.keys, expiresAt: now + JWKS_TTL_MS };
+  if (kind === 'firebase') {
+    cachedFirebaseKeys = entry;
+  } else {
+    cachedGoogleKeys = entry;
+  }
   return data.keys;
 }
 
@@ -67,6 +78,7 @@ export async function verifyGoogleIdToken(
   idToken: string,
   expectedClientId: string,
   customFetcher?: JwksFetcher,
+  expectedFirebaseProjectId?: string,
 ): Promise<VerifiedGoogleProfile> {
   const parts = String(idToken || '').trim().split('.');
   if (parts.length !== 3) {
@@ -96,11 +108,27 @@ export async function verifyGoogleIdToken(
     throw new HttpError(401, 'Thuật toán chữ ký Google Token không hợp lệ.');
   }
 
-  const keys = customFetcher ? await customFetcher() : await fetchGoogleJwks();
+  const fbIssuer = expectedFirebaseProjectId ? `https://securetoken.google.com/${expectedFirebaseProjectId}` : null;
+  const isFirebaseToken = Boolean(fbIssuer && payload.iss === fbIssuer);
+  const isGoogleOidc = payload.iss === 'accounts.google.com' || payload.iss === 'https://accounts.google.com';
+
+  if (!isFirebaseToken && !isGoogleOidc) {
+    throw new HttpError(401, 'Nguồn phát hành Google Token không hợp lệ.');
+  }
+
+  if (isFirebaseToken) {
+    if (!expectedFirebaseProjectId || payload.aud !== expectedFirebaseProjectId) {
+      throw new HttpError(401, 'Firebase Project ID không khớp với ứng dụng.');
+    }
+  } else if (!expectedClientId || payload.aud !== expectedClientId) {
+    throw new HttpError(401, 'Google Client ID không khớp với ứng dụng.');
+  }
+
+  const jwksKind: 'google' | 'firebase' = isFirebaseToken ? 'firebase' : 'google';
+  const keys = customFetcher ? await customFetcher() : await fetchJwks(jwksKind);
   let jwk = keys.find((k) => k.kid === header.kid);
   if (!jwk && !customFetcher && !testFetcherOverride) {
-    cachedKeys = null;
-    const freshKeys = await fetchGoogleJwks();
+    const freshKeys = await fetchJwks(jwksKind, true);
     jwk = freshKeys.find((k) => k.kid === header.kid);
   }
   if (!jwk) {
@@ -121,12 +149,6 @@ export async function verifyGoogleIdToken(
     throw new HttpError(401, 'Chữ ký Google Token không hợp lệ.');
   }
 
-  if (payload.iss !== 'accounts.google.com' && payload.iss !== 'https://accounts.google.com') {
-    throw new HttpError(401, 'Nguồn phát hành Google Token không hợp lệ.');
-  }
-  if (!expectedClientId || payload.aud !== expectedClientId) {
-    throw new HttpError(401, 'Google Client ID không khớp với ứng dụng.');
-  }
   const nowSec = Math.floor(Date.now() / 1000);
   if (!payload.exp || Number(payload.exp) < nowSec - 30) {
     throw new HttpError(401, 'Phiên đăng nhập Google đã hết hạn, vui lòng thử lại.');

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, ClipboardList, Download, FastForward, Upload } from 'lucide-react';
 import {
   CURRICULUM_UNITS,
@@ -55,9 +55,19 @@ function renderNodeIcon(node: LessonNode, unlocked: boolean, done: boolean) {
 
 export const LearnMapPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { state, allUnlockedUnitIds, exportBackupJson, importBackupJson } = useAppStore();
   const [handbookUnit, setHandbookUnit] = useState<CurriculumUnit | null>(null);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = location.hash.replace(/^#/, '');
+    if (!id) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [location.hash]);
 
   const completedCount = Object.keys(state.completedNodes).length;
   const rank = getHeroRank(state.xp);

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BarChart3,
   BookOpenCheck,
@@ -19,7 +19,7 @@ import { conceptLabel } from '../data/curriculum/conceptLabels.ts';
 import { CURRICULUM_UNITS, TOTAL_NODES_COUNT, getExerciseById, getNodeById } from '../data/curriculum/index.ts';
 import { ApiHttpError, apiClient, type AssignmentInfo, type ClassroomInfo } from '../lib/apiClient.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
-import { GoogleSignInButton } from '../components/auth/GoogleSignInButton.tsx';
+import { GoogleSignInButton, useAuthConfig } from '../components/auth/GoogleSignInButton.tsx';
 import { StudentAvatarMedallion } from '../components/icons/HeroAvatars.tsx';
 import {
   BoltGem3DIcon,
@@ -94,6 +94,9 @@ const ToggleSwitch: React.FC<{
 
 export const TeacherPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const authConfig = useAuthConfig();
+  const requestedClassId = searchParams.get('classId');
   const { state, setTeacherSession } = useAppStore();
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
@@ -137,7 +140,9 @@ export const TeacherPage: React.FC = () => {
     try {
       const res = await apiClient.teacherClasses(state.teacherSession.token);
       setClasses(res.classes);
-      if (res.classes.length > 0 && !selectedClassId) {
+      if (requestedClassId && res.classes.some((c) => c.id === requestedClassId)) {
+        setSelectedClassId(requestedClassId);
+      } else if (res.classes.length > 0 && !selectedClassId) {
         setSelectedClassId(res.classes[0].id);
       }
     } catch (err) {
@@ -145,7 +150,7 @@ export const TeacherPage: React.FC = () => {
         setTeacherSession(null);
       }
     }
-  }, [state.teacherSession, selectedClassId, setTeacherSession]);
+  }, [state.teacherSession, requestedClassId, selectedClassId, setTeacherSession]);
 
   const loadDashboard = useCallback(
     async (classId: string) => {
@@ -475,15 +480,16 @@ export const TeacherPage: React.FC = () => {
               />
             </div>
 
-            {authTab === 'register' && (
+            {authTab === 'register' && authConfig.requireTeacherInvite && (
               <div>
                 <label className="block text-xs font-black uppercase text-slate-500 mb-1">
-                  Mã mời giáo viên (nếu máy chủ yêu cầu)
+                  Mã mời giáo viên (bắt buộc)
                 </label>
                 <input
+                  required
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
-                  placeholder="Để trống khi chạy local"
+                  placeholder="Hỏi Admin để nhận mã mời"
                   className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2.5 font-mono text-sm focus:outline-none focus:border-purple-500"
                 />
               </div>
@@ -494,30 +500,31 @@ export const TeacherPage: React.FC = () => {
             </DuoButton>
           </form>
 
-          {/* Tài khoản Mẫu Test 1 chạm */}
-          <div className="rounded-2xl border-2 border-purple-200 dark:border-purple-800/80 bg-purple-50/70 dark:bg-purple-950/30 p-3.5 space-y-2.5">
-            <div className="text-[11px] font-black uppercase tracking-wider text-purple-700 dark:text-purple-300">
-              Tài khoản Mẫu (Test 1 chạm)
+          {authConfig.demoAccountsEnabled && (
+            <div className="rounded-2xl border-2 border-purple-200 dark:border-purple-800/80 bg-purple-50/70 dark:bg-purple-950/30 p-3.5 space-y-2.5">
+              <div className="text-[11px] font-black uppercase tracking-wider text-purple-700 dark:text-purple-300">
+                Tài khoản Mẫu (Test 1 chạm)
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+                <span>
+                  GV: <code className="font-mono font-black text-purple-700 dark:text-purple-300">gv</code> /{' '}
+                  <code className="font-mono font-black text-purple-700 dark:text-purple-300">gv123456</code>
+                </span>
+                <DuoButton type="button" size="sm" variant="purple" disabled={busy} onClick={handleDemoTeacher}>
+                  Vào GV mẫu
+                </DuoButton>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 pt-1.5 border-t border-purple-200/70 dark:border-purple-800/60">
+                <span>
+                  Admin: <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin</code> /{' '}
+                  <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin12345</code>
+                </span>
+                <DuoButton type="button" size="sm" variant="amber" disabled={busy} onClick={handleDemoAdmin}>
+                  Vào Admin
+                </DuoButton>
+              </div>
             </div>
-            <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-              <span>
-                GV: <code className="font-mono font-black text-purple-700 dark:text-purple-300">gv</code> /{' '}
-                <code className="font-mono font-black text-purple-700 dark:text-purple-300">gv123456</code>
-              </span>
-              <DuoButton type="button" size="sm" variant="purple" disabled={busy} onClick={handleDemoTeacher}>
-                Vào GV mẫu
-              </DuoButton>
-            </div>
-            <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 pt-1.5 border-t border-purple-200/70 dark:border-purple-800/60">
-              <span>
-                Admin: <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin</code> /{' '}
-                <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin12345</code>
-              </span>
-              <DuoButton type="button" size="sm" variant="amber" disabled={busy} onClick={handleDemoAdmin}>
-                Vào Admin
-              </DuoButton>
-            </div>
-          </div>
+          )}
         </div>
       </div>
     );

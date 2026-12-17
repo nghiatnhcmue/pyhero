@@ -84,7 +84,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           })}
         </nav>
 
-        {state.studentSession && (
+        {state.studentSession ? (
           <div className="p-3 border-t border-slate-100 dark:border-slate-800">
             <div className="rounded-2xl bg-sky-50 dark:bg-sky-950/40 border-2 border-sky-200 dark:border-sky-800 p-2.5 text-xs">
               <div className="flex items-center gap-2.5">
@@ -101,6 +101,32 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </div>
             </div>
           </div>
+        ) : (
+          state.teacherSession && (
+            <div className="p-3 border-t border-slate-100 dark:border-slate-800">
+              <NavLink
+                to={state.teacherSession.teacher.isAdmin ? '/admin' : '/teacher'}
+                className="block rounded-2xl bg-purple-50 dark:bg-purple-950/40 border-2 border-purple-200 dark:border-purple-800 p-2.5 text-xs hover:border-purple-400 transition"
+              >
+                <div className="flex items-center gap-2.5">
+                  {state.teacherSession.teacher.isAdmin ? (
+                    <NavAdmin3DIcon size={30} className="shrink-0" />
+                  ) : (
+                    <NavTeacher3DIcon size={30} className="shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-black text-purple-900 dark:text-purple-200 truncate">
+                      {state.teacherSession.teacher.displayName}
+                    </div>
+                    <div className="text-slate-600 dark:text-slate-400 font-bold truncate">
+                      {state.teacherSession.teacher.isAdmin ? 'Admin' : 'Giáo viên'} •{' '}
+                      <span className="font-mono">@{state.teacherSession.teacher.username}</span>
+                    </div>
+                  </div>
+                </div>
+              </NavLink>
+            </div>
+          )
         )}
       </aside>
 
@@ -152,6 +178,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               >
                 <Heart3DIcon size={16} filled={state.hearts > 0} />
                 <span>{state.hearts}</span>
+              </NavLink>
+
+              <NavLink
+                to="/admin"
+                title="Quản trị hệ thống (Admin)"
+                aria-label="Quản trị hệ thống"
+                className="md:hidden p-1.5 rounded-2xl border-2 border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 shadow-[0_2px_0_#FDE68A] dark:shadow-[0_2px_0_#78350F] active:translate-y-[1px]"
+              >
+                <NavAdmin3DIcon size={16} />
               </NavLink>
 
               <button

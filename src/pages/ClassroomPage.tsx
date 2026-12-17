@@ -4,7 +4,7 @@ import { ClipboardList, LogOut, RefreshCw, Users } from 'lucide-react';
 import { CURRICULUM_UNITS } from '../data/curriculum/index.ts';
 import { ApiHttpError, apiClient } from '../lib/apiClient.ts';
 import { useAppStore, type CompletedNodeRecord } from '../store/useAppStore.tsx';
-import { GoogleSignInButton } from '../components/auth/GoogleSignInButton.tsx';
+import { GoogleSignInButton, useAuthConfig } from '../components/auth/GoogleSignInButton.tsx';
 import { StudentAvatarMedallion } from '../components/icons/HeroAvatars.tsx';
 import {
   BoltGem3DIcon,
@@ -18,6 +18,7 @@ import { DuoButton } from '../components/ui/DuoButton.tsx';
 
 export const ClassroomPage: React.FC = () => {
   const navigate = useNavigate();
+  const authConfig = useAuthConfig();
   const { state, streakToday, setStudentSession, signOutStudent, syncClassroomNow } =
     useAppStore();
   const [tab, setTab] = useState<'join' | 'login'>('join');
@@ -27,6 +28,7 @@ export const ClassroomPage: React.FC = () => {
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsClassCodeForGoogle, setNeedsClassCodeForGoogle] = useState(false);
   const classCodeInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -187,6 +189,7 @@ export const ClassroomPage: React.FC = () => {
       }
     } catch (err) {
       if (err instanceof ApiHttpError && err.status === 428) {
+        setNeedsClassCodeForGoogle(true);
         setError(err.message);
         classCodeInputRef.current?.focus();
       } else {
@@ -300,7 +303,7 @@ export const ClassroomPage: React.FC = () => {
                       <div className="h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden p-0.5">
                         <div className="h-full bg-[#58CC02] rounded-full" style={{ width: `${Math.max(4, pct)}%` }} />
                       </div>
-                      <DuoButton variant="green" size="sm" onClick={() => navigate('/')}>
+                      <DuoButton variant="green" size="sm" onClick={() => navigate(asg.unitIds[0] ? `/#${asg.unitIds[0]}` : '/')}>
                         Vào học ngay
                       </DuoButton>
                     </div>
@@ -406,6 +409,35 @@ export const ClassroomPage: React.FC = () => {
           onCredential={handleGoogleStudent}
           onError={setError}
         />
+
+        {needsClassCodeForGoogle && (
+          <div className="rounded-2xl border-2 border-sky-300 dark:border-sky-700 bg-sky-50/90 dark:bg-sky-950/40 p-3.5 space-y-2.5">
+            <div className="text-xs font-black text-sky-800 dark:text-sky-200">
+              Lần đầu vào lớp bằng Google: nhập Mã lớp 6 ký tự rồi bấm lại nút &quot;Vào lớp bằng Google&quot; ở trên
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={classCode}
+                onChange={(e) => setClassCode(e.target.value.toUpperCase())}
+                placeholder="VD: DEMO10"
+                className="flex-1 min-w-[140px] rounded-xl border-2 border-sky-300 dark:border-sky-700 bg-white dark:bg-[#0B1220] px-3 py-1.5 font-mono text-sm font-black uppercase focus:outline-none focus:border-sky-500"
+              />
+              {authConfig.demoAccountsEnabled && (
+                <DuoButton
+                  type="button"
+                  size="sm"
+                  variant="blue"
+                  onClick={() => {
+                    setClassCode('DEMO10');
+                    setError(null);
+                  }}
+                >
+                  Dùng mã mẫu DEMO10
+                </DuoButton>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="relative flex items-center gap-3 text-[11px] font-black uppercase text-slate-400">
           <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
@@ -547,40 +579,41 @@ export const ClassroomPage: React.FC = () => {
           </form>
         )}
 
-        {/* Tài khoản Học sinh mẫu (Test nhanh) */}
-        <div className="rounded-2xl border-2 border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5 space-y-2.5">
-          <div className="text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-            Tài khoản Học sinh Mẫu (Test nhanh)
-          </div>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-            <div>
-              Mã lớp: <code className="font-mono font-black text-emerald-700 dark:text-emerald-300">DEMO10</code> • User:{' '}
-              <code className="font-mono font-black text-emerald-700 dark:text-emerald-300">hs</code> • PIN:{' '}
-              <code className="font-mono font-black text-emerald-700 dark:text-emerald-300">1234</code>
+        {authConfig.demoAccountsEnabled && (
+          <div className="rounded-2xl border-2 border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5 space-y-2.5">
+            <div className="text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              Tài khoản Học sinh Mẫu (Test nhanh)
             </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <DuoButton type="button" size="sm" variant="green" disabled={busy} onClick={() => handleDemoStudent('hs')}>
-                Vào HS mẫu
-              </DuoButton>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleDemoStudent('hs2')}
-                className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/60 cursor-pointer"
-              >
-                hs2
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleDemoStudent('hs3')}
-                className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/60 cursor-pointer"
-              >
-                hs3
-              </button>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+              <div>
+                Mã lớp: <code className="font-mono font-black text-emerald-700 dark:text-emerald-300">DEMO10</code> • User:{' '}
+                <code className="font-mono font-black text-emerald-700 dark:text-emerald-300">hs</code> • PIN:{' '}
+                <code className="font-mono font-black text-emerald-700 dark:text-emerald-300">1234</code>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <DuoButton type="button" size="sm" variant="green" disabled={busy} onClick={() => handleDemoStudent('hs')}>
+                  Vào HS mẫu
+                </DuoButton>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleDemoStudent('hs2')}
+                  className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/60 cursor-pointer"
+                >
+                  hs2
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleDemoStudent('hs3')}
+                  className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/60 cursor-pointer"
+                >
+                  hs3
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
