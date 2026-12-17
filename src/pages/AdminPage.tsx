@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Eye,
   KeyRound,
+  Layers,
   LogOut,
   Plus,
   RefreshCw,
@@ -37,12 +38,13 @@ import {
   NavTeacher3DIcon,
   NodeCrownSword3DIcon,
 } from '../components/icons/PyHeroIcons.tsx';
+import { AdminBankTab } from '../components/admin/AdminBankTab.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
 
 export const AdminPage: React.FC = () => {
   const navigate = useNavigate();
   const authConfig = useAuthConfig();
-  const { state, setTeacherSession } = useAppStore();
+  const { state, setTeacherSession, signOutTeacher } = useAppStore();
   const isAdminSession = Boolean(state.teacherSession?.teacher.isAdmin);
 
   const [username, setUsername] = useState('');
@@ -51,7 +53,7 @@ export const AdminPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
 
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
-  const [tab, setTab] = useState<'teachers' | 'classes' | 'settings'>('teachers');
+  const [tab, setTab] = useState<'teachers' | 'classes' | 'bank' | 'settings'>('teachers');
   const [notice, setNotice] = useState<string | null>(null);
 
   // Modal Tạo GV / Admin
@@ -143,10 +145,7 @@ export const AdminPage: React.FC = () => {
   };
 
   const handleLogout = async () => {
-    if (state.teacherSession) {
-      await apiClient.logout(state.teacherSession.token).catch(() => {});
-    }
-    setTeacherSession(null);
+    await signOutTeacher();
     setOverview(null);
   };
 
@@ -519,6 +518,17 @@ export const AdminPage: React.FC = () => {
               </button>
               <button
                 type="button"
+                onClick={() => setTab('bank')}
+                className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-black border-2 cursor-pointer ${
+                  tab === 'bank'
+                    ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-[0_3px_0_#0284C7] dark:bg-sky-950/50 dark:text-sky-100'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 dark:bg-[#0B1220] dark:border-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <Layers className="h-4 w-4" /> Duyệt Kho bài tập
+              </button>
+              <button
+                type="button"
                 onClick={() => setTab('settings')}
                 className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-black border-2 cursor-pointer ${
                   tab === 'settings'
@@ -818,6 +828,10 @@ export const AdminPage: React.FC = () => {
                   <Save className="h-4 w-4" /> {busy ? 'Đang lưu...' : 'Lưu cấu hình lên Hệ thống'}
                 </DuoButton>
               </form>
+            )}
+
+            {tab === 'bank' && state.teacherSession && (
+              <AdminBankTab token={state.teacherSession.token} onNotice={setNotice} />
             )}
           </div>
         </>

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Check, ClipboardList, Download, FastForward, Upload } from 'lucide-react';
+import { Check, ClipboardList, Cloud, FastForward, RefreshCw } from 'lucide-react';
 import {
+  CURRICULUM_PARTS,
   CURRICULUM_UNITS,
   TOTAL_NODES_COUNT,
   isNodeUnlocked,
   isUnitUnlocked,
+  requiredNodes,
 } from '../data/curriculum/index.ts';
 import { getHeroRank } from '../lib/engine/grader.ts';
 import { toDateStr } from '../lib/engine/progress.ts';
@@ -18,6 +20,7 @@ import {
   Book3DIcon,
   Chest3DIcon,
   Lock3DIcon,
+  NavBank3DIcon,
   NodeBoltReview3DIcon,
   NodeBugRadar3DIcon,
   NodeCodeBlocks3DIcon,
@@ -33,7 +36,7 @@ const NODE_STEP_Y = 122;
 const FIRST_NODE_Y = 62;
 
 function getNodeOffsetX(unitIdx: number, nodeIdx: number): number {
-  const base = [0, -56, -82, -38, 0][nodeIdx] ?? 0;
+  const base = [0, -48, -78, -40, 38, 66, 0][nodeIdx] ?? 0;
   return unitIdx % 2 === 0 ? base : -base;
 }
 
@@ -50,15 +53,19 @@ function renderNodeIcon(node: LessonNode, unlocked: boolean, done: boolean) {
       return <NodeBugRadar3DIcon size={32} />;
     case 'review':
       return <NodeBoltReview3DIcon size={32} />;
+    case 'lab':
+      return <NodeCodeBlocks3DIcon size={32} />;
+    case 'extra':
+      return <NodeStar3DIcon size={32} />;
   }
 }
 
 export const LearnMapPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { state, allUnlockedUnitIds, exportBackupJson, importBackupJson } = useAppStore();
+  const { state, syncStatus, allUnlockedUnitIds, syncClassroomNow } = useAppStore();
   const [handbookUnit, setHandbookUnit] = useState<CurriculumUnit | null>(null);
-  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [syncingNow, setSyncingNow] = useState(false);
 
   useEffect(() => {
     const id = location.hash.replace(/^#/, '');
@@ -106,25 +113,10 @@ export const LearnMapPage: React.FC = () => {
     },
   ];
 
-  const handleExport = () => {
-    const data = exportBackupJson();
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `pyhero-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setBackupNotice('Đã tải file sao lưu tiến độ thành công!');
-  };
-
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    const ok = importBackupJson(text);
-    setBackupNotice(ok ? 'Khôi phục tiến độ thành công!' : 'File sao lưu không hợp lệ.');
-    e.target.value = '';
+  const handleCloudSyncNow = async () => {
+    setSyncingNow(true);
+    await syncClassroomNow();
+    setSyncingNow(false);
   };
 
   const ringRadius = 24;
@@ -154,10 +146,14 @@ export const LearnMapPage: React.FC = () => {
             <div className="space-y-2.5">
               {state.studentSession.assignments.slice(0, 2).map((asg) => {
                 const firstUnit = asg.unitIds[0];
-                const allUnitsDone = asg.unitIds.every((uid) => {
-                  const u = CURRICULUM_UNITS.find((x) => x.id === uid);
-                  return u ? u.nodes.every((n) => Boolean(state.completedNodes[n.id])) : false;
-                });
+                const hasItems = (asg.itemIds?.length ?? 0) > 0;
+                const doneItems = (asg.itemIds ?? []).filter((id) => Boolean(state.itemResults[id]?.passed)).length;
+                const allUnitsDone = hasItems
+                  ? doneItems === asg.itemIds.length
+                  : asg.unitIds.every((uid) => {
+                      const u = CURRICULUM_UNITS.find((x) => x.id === uid);
+                      return u ? requiredNodes(u).every((n) => Boolean(state.completedNodes[n.id])) : false;
+                    });
                 return (
                   <div
                     key={asg.id}
@@ -173,20 +169,28 @@ export const LearnMapPage: React.FC = () => {
                         )}
                       </div>
                       <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                        Chuyên đề: {asg.unitIds.map((u) => u.replace('unit-', 'Unit ')).join(', ')}
-                        {asg.requireBoss ? ' • Bắt buộc vượt Ải Boss' : ''}
+                        {hasItems
+                          ? `Kho bài tập: ${doneItems}/${asg.itemIds.length} bài`
+                          : `Chuyên đề: ${asg.unitIds.map((u) => u.replace('unit-', 'Unit ')).join(', ')}`}
+                        {asg.requireBoss && !hasItems ? ' • Bắt buộc vượt Ải Boss' : ''}
                       </div>
                     </div>
-                    {firstUnit && (
-                      <DuoButton
-                        size="sm"
-                        variant="blue"
-                        onClick={() => {
-                          document.getElementById(firstUnit)?.scrollIntoView({ behavior: 'smooth' });
-                        }}
-                      >
-                        Đi tới
+                    {hasItems ? (
+                      <DuoButton size="sm" variant="green" onClick={() => navigate(`/assignment/${asg.id}`)}>
+                        Làm bài
                       </DuoButton>
+                    ) : (
+                      firstUnit && (
+                        <DuoButton
+                          size="sm"
+                          variant="blue"
+                          onClick={() => {
+                            document.getElementById(firstUnit)?.scrollIntoView({ behavior: 'smooth' });
+                          }}
+                        >
+                          Đi tới
+                        </DuoButton>
+                      )
                     )}
                   </div>
                 );
@@ -203,8 +207,26 @@ export const LearnMapPage: React.FC = () => {
           </div>
         )}
 
-        {/* Danh sách Unit theo phong cách bản đồ mở không đóng khung */}
+        {/* Thanh nhảy nhanh 3 Phần của lộ trình 23 Unit */}
+        <div className="flex flex-wrap items-center gap-2">
+          {CURRICULUM_PARTS.map((part, pIdx) => (
+            <button
+              key={part.firstUnit}
+              type="button"
+              onClick={() =>
+                document.getElementById(`unit-${part.firstUnit}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] px-3.5 py-2 text-xs font-black text-slate-700 dark:text-slate-200 shadow-[0_2px_0_#CBD5E1] dark:shadow-[0_2px_0_#090F1A] hover:border-emerald-400 cursor-pointer"
+            >
+              Phần {pIdx + 1}: {part.title}
+            </button>
+          ))}
+        </div>
+
+        {/* Danh sách 23 Unit chia 3 Phần */}
         {CURRICULUM_UNITS.map((unit, uIdx) => {
+          const partHeader = CURRICULUM_PARTS.find((p) => p.firstUnit === unit.number);
+          const partIndex = CURRICULUM_PARTS.findIndex((p) => p.firstUnit === unit.number);
           const unitUnlocked = isUnitUnlocked(uIdx, state.completedNodes, allUnlockedUnitIds);
           const completedInUnit = unit.nodes.filter((n) => Boolean(state.completedNodes[n.id])).length;
           const stageHeight = FIRST_NODE_Y + (unit.nodes.length - 1) * NODE_STEP_Y + 72;
@@ -217,7 +239,17 @@ export const LearnMapPage: React.FC = () => {
           const mascotOnRight = uIdx % 2 === 0;
 
           return (
-            <section id={unit.id} key={unit.id} className="space-y-2">
+            <section id={unit.id} key={unit.id} className="space-y-3">
+              {partHeader && (
+                <div className="pt-2 pb-1 flex items-center gap-3">
+                  <span className="rounded-xl bg-slate-900 dark:bg-emerald-500 text-white dark:text-slate-950 px-3 py-1 text-xs font-black uppercase tracking-wider">
+                    Phần {partIndex + 1}
+                  </span>
+                  <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">{partHeader.title}</h2>
+                  <div className="h-0.5 flex-1 bg-slate-200 dark:bg-slate-800 rounded-full" />
+                </div>
+              )}
+
               {/* Unit Header Banner 3D nổi khối */}
               <div
                 className={`relative overflow-hidden rounded-3xl bg-gradient-to-r ${unit.theme.bgClass} text-white p-5 sm:p-6 shadow-[0_6px_0_rgba(15,23,42,0.22)]`}
@@ -260,6 +292,14 @@ export const LearnMapPage: React.FC = () => {
                       <Book3DIcon size={18} />
                       <span>SỔ TAY</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/bank?unit=${unit.id}`)}
+                      className="inline-flex items-center gap-2 rounded-2xl bg-black/25 hover:bg-black/35 text-white border-2 border-white/30 px-3.5 py-2.5 text-xs font-black transition cursor-pointer"
+                    >
+                      <NavBank3DIcon size={18} />
+                      <span>KHO BÀI</span>
+                    </button>
                     {!unitUnlocked && (
                       <DuoButton
                         type="button"
@@ -281,7 +321,7 @@ export const LearnMapPage: React.FC = () => {
                   className="relative w-full"
                   style={{ maxWidth: TRAIL_STAGE_W, height: stageHeight }}
                 >
-                  {/* Đường cong nối tâm 5 chặng */}
+                  {/* Đường cong nối tâm 7 chặng */}
                   <svg
                     width="100%"
                     height={stageHeight}
@@ -316,16 +356,18 @@ export const LearnMapPage: React.FC = () => {
                     className={`hidden sm:flex flex-col items-center absolute pointer-events-none ${
                       mascotOnRight ? 'right-0' : 'left-0'
                     }`}
-                    style={{ top: FIRST_NODE_Y + NODE_STEP_Y * 1.45 }}
+                    style={{ top: FIRST_NODE_Y + NODE_STEP_Y * 2.1 }}
                   >
                     <BibiMascot mood={stageMascotMood} size={92} />
                   </div>
 
-                  {/* 5 Trụ Nút Chặng 3D */}
+                  {/* 7 Trụ Nút Chặng 3D */}
                   {unit.nodes.map((node, nIdx) => {
                     const doneInfo = state.completedNodes[node.id];
                     const unlocked = isNodeUnlocked(unit, nIdx, unitUnlocked, state.completedNodes);
                     const isBoss = node.kind === 'boss';
+                    const isLab = node.kind === 'lab';
+                    const isExtra = node.kind === 'extra';
                     const isCurrent = unlocked && !doneInfo;
                     const pt = trailPoints[nIdx];
 
@@ -336,7 +378,11 @@ export const LearnMapPage: React.FC = () => {
                       : unlocked
                         ? isBoss
                           ? 'bg-gradient-to-b from-purple-500 to-purple-700 shadow-[0_8px_0_#581C87,0_14px_20px_rgba(126,34,206,0.32)] active:shadow-[0_2px_0_#581C87]'
-                          : 'bg-gradient-to-b from-[#65E00A] to-[#58CC02] shadow-[0_8px_0_#46A302,0_14px_20px_rgba(70,163,2,0.28)] active:shadow-[0_2px_0_#46A302]'
+                          : isLab
+                            ? 'bg-gradient-to-b from-teal-400 to-teal-600 shadow-[0_8px_0_#0F766E,0_14px_20px_rgba(13,148,136,0.28)] active:shadow-[0_2px_0_#0F766E]'
+                            : isExtra
+                              ? 'bg-gradient-to-b from-sky-400 to-indigo-500 shadow-[0_8px_0_#3730A3,0_14px_20px_rgba(59,130,246,0.28)] active:shadow-[0_2px_0_#3730A3]'
+                              : 'bg-gradient-to-b from-[#65E00A] to-[#58CC02] shadow-[0_8px_0_#46A302,0_14px_20px_rgba(70,163,2,0.28)] active:shadow-[0_2px_0_#46A302]'
                         : 'bg-slate-200 dark:bg-slate-800 shadow-[0_7px_0_#CBD5E1] dark:shadow-[0_7px_0_#090F1A] cursor-not-allowed';
 
                     return (
@@ -390,7 +436,7 @@ export const LearnMapPage: React.FC = () => {
                           <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
                             {doneInfo
                               ? `Chính xác ${doneInfo.bestAccuracy}% • +${doneInfo.xpEarned} XP`
-                              : `+${node.xpReward} XP`}
+                              : `${isLab ? 'Thực hành • ' : isExtra ? 'Luyện thêm • ' : ''}+${node.xpReward} XP`}
                           </div>
                         </div>
                       </div>
@@ -495,22 +541,38 @@ export const LearnMapPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Sao lưu dữ liệu Local */}
-        <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-5 space-y-3 shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]">
-          <div className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Sao lưu & Chuyển máy (Local-First)
+        {/* Trạng thái Đồng bộ Đám mây */}
+        <div className="rounded-3xl border-2 border-sky-200 dark:border-sky-900/70 bg-white dark:bg-[#131F2E] p-5 space-y-3 shadow-[0_4px_0_#BAE6FD] dark:shadow-[0_4px_0_#0C4A6E]">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-sky-700 dark:text-sky-300">
+              <Cloud className="h-4 w-4" /> Đồng bộ Đám mây
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+                syncStatus === 'error'
+                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                  : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+              }`}
+            >
+              {syncStatus === 'syncing' ? 'Đang lưu...' : syncStatus === 'error' ? 'Tạm ngoại tuyến' : 'Đã lưu mây'}
+            </span>
           </div>
-          <div className="flex gap-2.5">
-            <DuoButton variant="outline" size="sm" fullWidth onClick={handleExport}>
-              <Download className="h-3.5 w-3.5" /> Xuất JSON
-            </DuoButton>
-            <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-extrabold rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] shadow-[0_4px_0_#CBD5E1] dark:shadow-[0_4px_0_#090F1A] hover:bg-slate-50 dark:hover:bg-slate-800 active:translate-y-[2px] cursor-pointer">
-              <Upload className="h-3.5 w-3.5" /> Nhập JSON
-              <input type="file" accept="application/json" className="hidden" onChange={handleImportFile} />
-            </label>
-          </div>
-          {backupNotice && (
-            <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{backupNotice}</div>
+          {state.studentSession ? (
+            <div className="space-y-2.5">
+              <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                Tài khoản <span className="font-mono font-black">@{state.studentSession.student.username}</span> •{' '}
+                {state.studentSession.classroom.name}
+              </div>
+              <DuoButton variant="outline" size="sm" fullWidth disabled={syncingNow} onClick={handleCloudSyncNow}>
+                <RefreshCw className={`h-3.5 w-3.5 ${syncingNow ? 'animate-spin' : ''}`} />
+                {syncingNow ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}
+              </DuoButton>
+            </div>
+          ) : (
+            <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
+              Đang đăng nhập quyền {state.teacherSession?.teacher.isAdmin ? 'Admin' : 'Giáo viên'} (@
+              {state.teacherSession?.teacher.username}).
+            </div>
           )}
         </div>
       </aside>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BarChart3,
@@ -6,6 +6,7 @@ import {
   Code2,
   Copy,
   Download,
+  FileEdit,
   KeyRound,
   LogOut,
   Plus,
@@ -15,10 +16,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { getSystemBankForUnit } from '../data/bank/index.ts';
 import { conceptLabel } from '../data/curriculum/conceptLabels.ts';
 import { CURRICULUM_UNITS, TOTAL_NODES_COUNT, getExerciseById, getNodeById } from '../data/curriculum/index.ts';
 import { ApiHttpError, apiClient, type AssignmentInfo, type ClassroomInfo } from '../lib/apiClient.ts';
+import { itemTitle, type PublicBankItem, type TeacherBankItem } from '../lib/bank/itemContent.ts';
+import type { Exercise, ExerciseLevel } from '../types/curriculum.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
+import { AssignmentResultsModal } from '../components/teacher/AssignmentResultsModal.tsx';
+import { TeacherBankTab } from '../components/teacher/TeacherBankTab.tsx';
 import { GoogleSignInButton, useAuthConfig } from '../components/auth/GoogleSignInButton.tsx';
 import { StudentAvatarMedallion } from '../components/icons/HeroAvatars.tsx';
 import {
@@ -97,7 +103,7 @@ export const TeacherPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const authConfig = useAuthConfig();
   const requestedClassId = searchParams.get('classId');
-  const { state, setTeacherSession } = useAppStore();
+  const { state, setTeacherSession, signOutTeacher } = useAppStore();
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -109,7 +115,7 @@ export const TeacherPage: React.FC = () => {
   const [classes, setClasses] = useState<TeacherClassSummary[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
-  const [dashTab, setDashTab] = useState<'roster' | 'assign' | 'mistakes' | 'students'>('roster');
+  const [dashTab, setDashTab] = useState<'roster' | 'assign' | 'mistakes' | 'students' | 'bank'>('roster');
   const [notice, setNotice] = useState<string | null>(null);
 
   // Modal Tạo lớp mới
@@ -120,9 +126,15 @@ export const TeacherPage: React.FC = () => {
   // Form giao bài
   const [assignTitle, setAssignTitle] = useState('');
   const [assignUnits, setAssignUnits] = useState<string[]>(['unit-1']);
+  const [assignItemIds, setAssignItemIds] = useState<string[]>([]);
+  const [assignBankUnit, setAssignBankUnit] = useState<string>('unit-1');
+  const [assignBankLevel, setAssignBankLevel] = useState<'all' | ExerciseLevel>('all');
+  const [assignPublicItems, setAssignPublicItems] = useState<PublicBankItem[]>([]);
+  const [assignOwnItems, setAssignOwnItems] = useState<TeacherBankItem[]>([]);
   const [assignRequireBoss, setAssignRequireBoss] = useState(true);
   const [assignAlsoUnlock, setAssignAlsoUnlock] = useState(true);
   const [assignDueAt, setAssignDueAt] = useState('');
+  const [inspectAssignment, setInspectAssignment] = useState<AssignmentInfo | null>(null);
 
   // Form thêm học sinh
   const [stName, setStName] = useState('');
@@ -176,6 +188,44 @@ export const TeacherPage: React.FC = () => {
   useEffect(() => {
     if (selectedClassId) void loadDashboard(selectedClassId);
   }, [selectedClassId, loadDashboard]);
+
+  const refreshBankForAssign = useCallback(async () => {
+    if (!state.teacherSession) return;
+    try {
+      const [pubRes, ownRes] = await Promise.all([
+        apiClient.bankPublicItems(assignBankUnit),
+        apiClient.teacherBankList(state.teacherSession.token),
+      ]);
+      setAssignPublicItems(pubRes.items || []);
+      setAssignOwnItems(ownRes.items || []);
+    } catch {
+      // Giữ danh sách hiện có nếu không tải được Kho mở rộng
+    }
+  }, [state.teacherSession, assignBankUnit]);
+
+  useEffect(() => {
+    if (dashTab === 'assign') {
+      void refreshBankForAssign();
+    }
+  }, [dashTab, refreshBankForAssign]);
+
+  const assignBankCandidates = useMemo(() => {
+    const map = new Map<string, { id: string; level: ExerciseLevel; source: string; exercise: Exercise }>();
+    for (const it of getSystemBankForUnit(assignBankUnit)) {
+      map.set(it.id, { id: it.id, level: it.level, source: 'Hệ thống', exercise: it.exercise });
+    }
+    for (const it of assignOwnItems) {
+      if (it.unitId === assignBankUnit && it.status !== 'archived') {
+        map.set(it.id, { id: it.id, level: it.level, source: 'Bài GV soạn', exercise: it.exercise });
+      }
+    }
+    for (const it of assignPublicItems) {
+      if (!map.has(it.id)) {
+        map.set(it.id, { id: it.id, level: it.level, source: it.authorName, exercise: it.exercise });
+      }
+    }
+    return [...map.values()].filter((it) => assignBankLevel === 'all' || it.level === assignBankLevel);
+  }, [assignBankUnit, assignBankLevel, assignOwnItems, assignPublicItems]);
 
   const handleTeacherAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -242,10 +292,7 @@ export const TeacherPage: React.FC = () => {
   };
 
   const handleLogout = async () => {
-    if (state.teacherSession) {
-      await apiClient.logout(state.teacherSession.token).catch(() => {});
-    }
-    setTeacherSession(null);
+    await signOutTeacher();
     setClasses([]);
     setSelectedClassId(null);
     setDashboard(null);
@@ -300,11 +347,13 @@ export const TeacherPage: React.FC = () => {
       await apiClient.teacherCreateAssignment(state.teacherSession.token, dashboard.classroom.id, {
         title: assignTitle.trim(),
         unitIds: assignUnits,
+        itemIds: assignItemIds,
         requireBoss: assignRequireBoss,
         alsoUnlockUnits: assignAlsoUnlock,
         dueAt: assignDueAt.trim() || undefined,
       });
       setAssignTitle('');
+      setAssignItemIds([]);
       await loadDashboard(dashboard.classroom.id);
       setNotice('Đã giao bài tập cho cả lớp!');
     } catch (err) {
@@ -690,6 +739,7 @@ export const TeacherPage: React.FC = () => {
               {[
                 { id: 'roster', label: 'Bảng điểm & Code Boss', icon: Users },
                 { id: 'assign', label: 'Giao bài & Mở Chuyên đề', icon: BookOpenCheck },
+                { id: 'bank', label: 'Soạn bài & Kho GV', icon: FileEdit },
                 { id: 'mistakes', label: 'Phân tích Lỗi sai', icon: BarChart3 },
                 { id: 'students', label: 'Quản lý Học sinh', icon: UserPlus },
               ].map((t) => {
@@ -869,6 +919,86 @@ export const TeacherPage: React.FC = () => {
                     })}
                   </div>
 
+                  <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] p-3.5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-black uppercase text-slate-500">
+                          Hoặc chọn bài cụ thể từ Kho bài tập (hệ thống & bài GV soạn)
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-400">
+                          Đã chọn {assignItemIds.length} bài tập riêng lẻ (tùy chọn).
+                        </div>
+                      </div>
+                      {assignItemIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setAssignItemIds([])}
+                          className="text-xs font-black text-rose-500 hover:underline cursor-pointer"
+                        >
+                          Bỏ chọn tất cả ({assignItemIds.length})
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={assignBankUnit}
+                        onChange={(e) => setAssignBankUnit(e.target.value)}
+                        className="rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-1.5 text-xs font-bold"
+                      >
+                        {CURRICULUM_UNITS.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            Unit {u.number}: {u.title}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={assignBankLevel === 'all' ? 'all' : String(assignBankLevel)}
+                        onChange={(e) =>
+                          setAssignBankLevel(e.target.value === 'all' ? 'all' : (Number(e.target.value) as ExerciseLevel))
+                        }
+                        className="rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-1.5 text-xs font-bold"
+                      >
+                        <option value="all">Mọi mức độ (1–5)</option>
+                        <option value="1">Mức 1 • Nhận biết</option>
+                        <option value="2">Mức 2 • Thông hiểu</option>
+                        <option value="3">Mức 3 • Vận dụng</option>
+                        <option value="4">Mức 4 • Nâng cao</option>
+                        <option value="5">Mức 5 • Thử thách</option>
+                      </select>
+                    </div>
+
+                    <div className="max-h-56 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-2 pr-1">
+                      {assignBankCandidates.map((it) => {
+                        const checked = assignItemIds.includes(it.id);
+                        return (
+                          <button
+                            key={it.id}
+                            type="button"
+                            onClick={() =>
+                              setAssignItemIds((prev) =>
+                                checked ? prev.filter((x) => x !== it.id) : [...prev, it.id],
+                              )
+                            }
+                            className={`text-left rounded-xl border-2 px-3 py-2 text-xs transition cursor-pointer ${
+                              checked
+                                ? 'bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-950/50 dark:text-indigo-100'
+                                : 'bg-slate-50/80 border-slate-200 text-slate-700 hover:border-slate-300 dark:bg-[#0B1220] dark:border-slate-700 dark:text-slate-200'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1 mb-0.5">
+                              <span className="font-black text-[10px] uppercase text-indigo-600 dark:text-indigo-400">
+                                Mức {it.level} • {it.exercise.type === 'code_boss' ? 'Code' : 'Trắc nghiệm'}
+                              </span>
+                              <span className="text-[10px] font-bold text-slate-400">{it.source}</span>
+                            </div>
+                            <div className="font-extrabold line-clamp-1">{itemTitle(it.exercise)}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-5 pt-1">
                     <ToggleSwitch
                       checked={assignRequireBoss}
@@ -891,7 +1021,12 @@ export const TeacherPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <DuoButton type="submit" variant="blue" size="md" disabled={busy || assignUnits.length === 0}>
+                  <DuoButton
+                    type="submit"
+                    variant="blue"
+                    size="md"
+                    disabled={busy || (assignUnits.length === 0 && assignItemIds.length === 0)}
+                  >
                     Giao bài cho lớp
                   </DuoButton>
                 </form>
@@ -902,26 +1037,41 @@ export const TeacherPage: React.FC = () => {
                     {dashboard.assignments.map((asg) => (
                       <div
                         key={asg.id}
-                        className="flex items-center justify-between rounded-2xl border-2 border-slate-200 dark:border-slate-800 px-4 py-3 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-slate-200 dark:border-slate-800 px-4 py-3 text-xs"
                       >
                         <div>
                           <div className="font-black text-sm">{asg.title}</div>
                           <div className="text-slate-500 font-semibold">
                             {asg.unitIds.map((id) => id.replace('unit-', 'Unit ')).join(', ')}
+                            {(asg.itemIds?.length ?? 0) > 0
+                              ? `${asg.unitIds.length > 0 ? ' • ' : ''}${asg.itemIds.length} bài Kho`
+                              : ''}
                             {asg.dueAt ? ` • Hạn ${asg.dueAt}` : ''}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!state.teacherSession) return;
-                            await apiClient.teacherDeleteAssignment(state.teacherSession.token, asg.id);
-                            await loadDashboard(dashboard.classroom.id);
-                          }}
-                          className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950 rounded-xl cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        <div className="flex items-center gap-2">
+                          {(asg.itemIds?.length ?? 0) > 0 && (
+                            <DuoButton
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setInspectAssignment(asg)}
+                            >
+                              <Code2 className="h-3.5 w-3.5" /> Kết quả & Code HS
+                            </DuoButton>
+                          )}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!state.teacherSession) return;
+                              await apiClient.teacherDeleteAssignment(state.teacherSession.token, asg.id);
+                              await loadDashboard(dashboard.classroom.id);
+                            }}
+                            className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950 rounded-xl cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1039,6 +1189,17 @@ export const TeacherPage: React.FC = () => {
                   ))}
                 </div>
               </div>
+            )}
+
+            {/* Tab 5: Soạn bài & Kho GV */}
+            {dashTab === 'bank' && state.teacherSession && (
+              <TeacherBankTab
+                token={state.teacherSession.token}
+                onNotice={setNotice}
+                onChanged={() => {
+                  void refreshBankForAssign();
+                }}
+              />
             )}
           </div>
         </div>
@@ -1176,6 +1337,14 @@ export const TeacherPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {inspectAssignment && state.teacherSession && (
+        <AssignmentResultsModal
+          token={state.teacherSession.token}
+          assignment={inspectAssignment}
+          onClose={() => setInspectAssignment(null)}
+        />
       )}
     </div>
   );

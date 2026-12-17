@@ -1,4 +1,5 @@
 import type { CurriculumUnit } from '../../types/curriculum.ts';
+import { bug, card, node, order, out, prog, quiz } from './build.ts';
 
 export const unit1: CurriculumUnit = {
   id: 'unit-1',
@@ -14,9 +15,27 @@ export const unit1: CurriculumUnit = {
   },
   iconName: 'Terminal',
   handbook: [
+    card(
+      'u1-hb-6',
+      '1. Chương trình là gì?',
+      'BẮT ĐẦU',
+      'Chương trình là danh sách các việc giao cho máy tính, viết bằng ngôn ngữ mà máy hiểu được. Python đọc từ trên xuống dưới, làm xong dòng này mới sang dòng kế tiếp. Máy làm đúng những gì bạn viết, không tự đoán ý của bạn.',
+      'print("Đánh răng")\nprint("Ăn sáng")\nprint("Đi học")',
+      'Đánh răng\nĂn sáng\nĐi học',
+      'Thử đổi chỗ hai dòng rồi bấm chạy: thứ tự in ra cũng đổi theo.',
+    ),
+    card(
+      'u1-hb-7',
+      '2. Gõ code và xem kết quả',
+      'BẮT ĐẦU',
+      'Khung tối là nơi gõ code, mỗi lệnh một dòng. Bấm nút chạy, kết quả hiện ngay bên dưới. Python phân biệt chữ hoa với chữ thường và cần đủ dấu ngoặc, dấu nháy. Gõ sai thì máy báo lỗi kèm số dòng, bạn sửa rồi chạy lại.',
+      'print(2 + 3)\nprint("2 + 3")',
+      '5\n2 + 3',
+      'Không có dấu nháy thì Python tính toán. Có dấu nháy thì Python in nguyên văn phần bên trong.',
+    ),
     {
       id: 'u1-hb-1',
-      title: '1. Biến (Variables)',
+      title: '3. Biến (Variables)',
       badge: 'LƯU TRỮ DỮ LIỆU',
       explanation:
         'Biến giống như một chiếc hộp có dán nhãn để lưu giá trị. Dùng một dấu bằng (=) để gán giá trị cho biến, và có thể gán lại giá trị mới bất kỳ lúc nào.',
@@ -27,7 +46,7 @@ export const unit1: CurriculumUnit = {
     },
     {
       id: 'u1-hb-2',
-      title: '2. Lệnh print()',
+      title: '4. Lệnh print()',
       badge: 'HIỂN THỊ KẾT QUẢ',
       explanation:
         'Hàm print() (luôn viết thường) dùng để xuất văn bản hoặc giá trị của biến ra màn hình. Chuỗi chữ đặt trong nháy kép "..." hoặc nháy đơn \'...\', tên biến không đặt trong dấu nháy.',
@@ -38,7 +57,7 @@ export const unit1: CurriculumUnit = {
     },
     {
       id: 'u1-hb-3',
-      title: '3. Tham số sep và end trong print()',
+      title: '5. Tham số sep và end trong print()',
       badge: 'ĐỊNH DẠNG XUẤT',
       explanation:
         'Mặc định print() ngăn cách các mục bằng dấu cách (sep=" ") và tự xuống dòng (end="\\n"). Ta có thể tùy chỉnh sep và end để định dạng dòng xuất.',
@@ -49,7 +68,7 @@ export const unit1: CurriculumUnit = {
     },
     {
       id: 'u1-hb-4',
-      title: '4. Chú thích (#) & Quy tắc đặt tên',
+      title: '6. Chú thích (#) & Quy tắc đặt tên',
       badge: 'CODE SẠCH',
       explanation:
         'Mọi ký tự đứng sau dấu # trên cùng một dòng đều được Python bỏ qua khi chạy — dùng để ghi chú giải thích cho người đọc code.',
@@ -60,7 +79,7 @@ export const unit1: CurriculumUnit = {
     },
     {
       id: 'u1-hb-5',
-      title: '5. Đọc code bằng bảng theo dõi biến',
+      title: '7. Đọc code bằng bảng theo dõi biến',
       badge: 'THEO DÕI BIẾN',
       explanation:
         'Python chạy từng dòng từ trên xuống. Khi đọc code, hãy ghi lại giá trị của mỗi biến sau từng dòng. Lệnh b = a chỉ lấy giá trị của a ngay lúc đó; sau này a đổi thì b vẫn giữ giá trị cũ.',
@@ -79,6 +98,7 @@ export const unit1: CurriculumUnit = {
       subtitle: 'Khởi tạo và cập nhật giá trị biến',
       kind: 'concept',
       xpReward: 20,
+      introCardIds: ['u1-hb-6', 'u1-hb-7', 'u1-hb-2', 'u1-hb-1'],
       exercises: [
         {
           id: 'u1-n1-e1',
@@ -145,6 +165,7 @@ export const unit1: CurriculumUnit = {
       subtitle: 'Luồng chạy từ trên xuống dưới',
       kind: 'practice',
       xpReward: 25,
+      introCardIds: ['u1-hb-3', 'u1-hb-5'],
       exercises: [
         {
           id: 'u1-n2-e1',
@@ -220,6 +241,7 @@ export const unit1: CurriculumUnit = {
       subtitle: 'Sửa lỗi NameError & SyntaxError',
       kind: 'bug_hunter',
       xpReward: 25,
+      introCardIds: ['u1-hb-4'],
       exercises: [
         {
           id: 'u1-n3-e1',
@@ -387,10 +409,41 @@ export const unit1: CurriculumUnit = {
         },
       ],
     },
+    node(1, 6, 'lab', 'Tự tay viết code', 'Ba bài ngắn, có gợi ý từng bước', [], [
+      prog('u1-n6-c1', 'Viết lệnh print()', 'In hai dòng chào', 'Viết chương trình in ra đúng hai dòng: dòng đầu là Xin chào! và dòng sau là Mình học Python.', 'Mỗi lệnh print() in một dòng rồi tự xuống dòng.', {
+        io: [['', 'Xin chào!\nMình học Python.']],
+        reqs: ['Dùng lệnh print().', 'Viết đúng chữ hoa, chữ thường và dấu câu.'],
+        start: '# Dòng 1: in Xin chào!\n\n# Dòng 2: in Mình học Python.\n',
+        sol: 'print("Xin chào!")\nprint("Mình học Python.")',
+        hints: ['Phần chữ cần in phải nằm trong dấu nháy kép.', 'Dòng đầu tiên là: print("Xin chào!")', 'Dòng thứ hai viết tương tự, thay phần chữ bên trong dấu nháy.'],
+      }),
+      prog('u1-n6-c2', 'Khai báo biến rồi in', 'Thẻ học sinh', 'Tạo biến ten có giá trị "Lan" và biến lop có giá trị "10A1". Sau đó dùng hai biến này để in ra: Lan - 10A1', 'Khi in nhiều giá trị, print() chèn dấu cách vào giữa, nên print(ten, "-", lop) cho đúng mẫu.', {
+        io: [['', 'Lan - 10A1']],
+        reqs: ['Khai báo hai biến ten và lop.', 'In bằng tên biến, không gõ lại Lan và 10A1 trong lệnh print().'],
+        start: '# Khai báo biến ten\n\n# Khai báo biến lop\n\n# In ra theo mẫu\n',
+        sol: 'ten = "Lan"\nlop = "10A1"\nprint(ten, "-", lop)',
+        hints: ['Giá trị chữ cần dấu nháy: ten = "Lan"', 'print() nhận nhiều giá trị cách nhau bằng dấu phẩy.', 'Dòng cuối: print(ten, "-", lop)'],
+      }),
+      prog('u1-n6-c3', 'Tính toán với biến', 'Tính tuổi', 'Cho nam_sinh = 2010 và nam_nay = 2026. Tính tuổi, lưu vào biến tuoi rồi in ra: Tuổi: 16', 'Tính trước, lưu vào biến có tên rõ nghĩa, rồi mới in. Cách viết này giúp code dễ đọc và dễ sửa.', {
+        io: [['', 'Tuổi: 16']],
+        reqs: ['Biến tuoi được tính từ hai biến đã cho.', 'In đúng mẫu: Tuổi: 16'],
+        start: 'nam_sinh = 2010\nnam_nay = 2026\n# Tính tuổi và lưu vào biến tuoi\n\n# In kết quả\n',
+        sol: 'nam_sinh = 2010\nnam_nay = 2026\ntuoi = nam_nay - nam_sinh\nprint("Tuổi:", tuoi)',
+        hints: ['Tuổi bằng năm nay trừ năm sinh.', 'Viết tuoi = nam_nay - nam_sinh', 'In chữ và biến cùng lúc: print("Tuổi:", tuoi)'],
+      }),
+    ]),
+    node(1, 7, 'extra', 'Luyện thêm Unit 1', 'Đọc code, theo dõi biến', [], [
+      quiz('u1-n7-e1', 'Chương trình chạy tuần tự', 'Python thực hiện các dòng lệnh theo cách nào?', ['Từ trên xuống dưới, xong dòng này mới sang dòng kế tiếp', 'Tất cả các dòng chạy cùng một lúc', 'Từ dưới lên trên', 'Dòng ngắn chạy trước, dòng dài chạy sau'], 'Vì chạy lần lượt từ trên xuống, một biến phải được gán giá trị ở dòng phía trên thì dòng phía dưới mới dùng được.'),
+      out('u1-n7-e2', 'Dấu nháy và phép tính', 'Một dòng có dấu nháy, một dòng không. Màn hình hiện gì?', 'print("4 + 1")\nprint(4 + 1)', ['4 + 1\n5', '5\n5', '4 + 1\n4 + 1', '5\n4 + 1'], 'Trong dấu nháy là văn bản, in nguyên văn. Ngoài dấu nháy là phép tính, Python tính ra 5 rồi mới in.'),
+      out('u1-n7-e3', 'Cập nhật biến', 'Theo dõi giá trị của x sau từng dòng:', 'x = 3\nx = x + 2\nx = x * 2\nprint(x)', ['10', '7', '5', '12'], 'x lần lượt là 3, rồi 3 + 2 = 5, rồi 5 * 2 = 10.'),
+      quiz('u1-n7-e4', 'Quy tắc đặt tên biến', 'Tên biến nào dưới đây hợp lệ trong Python?', ['diem_thi_2', '2_diem_thi', 'diem thi', 'diem-thi'], 'Tên biến gồm chữ cái, chữ số và dấu gạch dưới, không bắt đầu bằng chữ số. Dấu trừ bị hiểu là phép trừ, dấu cách làm tên bị tách đôi.'),
+      bug('u1-n7-e5', 'Thiếu dấu phẩy giữa các giá trị', 'Dòng 2 thiếu một ký tự nên chương trình không chạy. Chọn dòng sửa đúng:', 'tuoi = 16\nprint("Tuổi" tuoi)', 2, ['SyntaxError: invalid syntax. Perhaps you forgot a comma?', 'Hai giá trị đứng cạnh nhau trong print() mà không có dấu phẩy ngăn cách.'], ['print("Tuổi", tuoi)', 'print("Tuổi" + tuoi)', 'print("Tuổi". tuoi)', 'print "Tuổi", tuoi'], 'Tuổi 16', 'Các giá trị trong print() phải cách nhau bằng dấu phẩy. Không dùng + để nối chữ với số.'),
+      order('u1-n7-e6', 'Tính tiền rồi in', 'Sắp xếp để tính tiền mua 3 quyển vở giá 8000 đồng rồi in kết quả:', 'gia = 8000\nso_luong = 3\ntien = gia * so_luong\nprint(tien)', '24000', 'Phải có gia và so_luong trước thì mới nhân được, và phải tính xong tien mới in được.', { alsoOk: [[2, 1, 3, 4]] }),
+    ]),
     {
       id: 'unit-1-node-5',
       unitId: 'unit-1',
-      index: 5,
+      index: 7,
       title: 'Ải Boss Unit 1: Thẻ Anh Hùng',
       subtitle: 'Viết code Python thật trên trình duyệt',
       kind: 'boss',

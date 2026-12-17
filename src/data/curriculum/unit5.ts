@@ -1,4 +1,5 @@
 import type { CurriculumUnit } from '../../types/curriculum.ts';
+import { bug, card, fill, node, order, out, prog, quiz } from './build.ts';
 
 export const unit5: CurriculumUnit = {
   id: 'unit-5',
@@ -69,6 +70,15 @@ export const unit5: CurriculumUnit = {
       expectedOutput: '5 243',
       tip: 'Trước khi chạy while, tự hỏi: biến trong điều kiện có thay đổi sau mỗi lượt không? Nếu không, vòng lặp sẽ chạy mãi.',
     },
+    card(
+      'u5-hb-6',
+      '6. Lặp cho đến khi dữ liệu hợp lệ',
+      'KIỂM TRA ĐẦU VÀO',
+      'Khi chưa biết người dùng sẽ nhập sai bao nhiêu lần, dùng while. Vòng lặp chạy tiếp khi giá trị còn SAI, và trong thân vòng lặp phải lấy giá trị mới, nếu không sẽ lặp mãi.',
+      'lan_nhap = [15, -2, 8]   # Giả lập ba lần nhập điểm\ni = 0\ndiem = lan_nhap[i]\nwhile diem < 0 or diem > 10:\n    print("Không hợp lệ:", diem)\n    i = i + 1\n    diem = lan_nhap[i]\nprint("Đã nhận điểm", diem)',
+      'Không hợp lệ: 15\nKhông hợp lệ: -2\nĐã nhận điểm 8',
+      'Điều kiện của while là điều kiện để lặp tiếp, tức là trường hợp chưa đạt. Viết ngược là lỗi rất hay gặp.',
+    ),
   ],
   nodes: [
     {
@@ -79,6 +89,7 @@ export const unit5: CurriculumUnit = {
       subtitle: 'Hiểu luồng lặp điều kiện',
       kind: 'concept',
       xpReward: 25,
+      introCardIds: ['u5-hb-1', 'u5-hb-5'],
       exercises: [
         {
           id: 'u5-n1-e1',
@@ -144,6 +155,7 @@ export const unit5: CurriculumUnit = {
       subtitle: 'Điều khiển luồng nhảy trong vòng lặp',
       kind: 'practice',
       xpReward: 30,
+      introCardIds: ['u5-hb-2', 'u5-hb-3', 'u5-hb-6'],
       exercises: [
         {
           id: 'u5-n2-e1',
@@ -327,6 +339,7 @@ export const unit5: CurriculumUnit = {
       subtitle: 'Thuật toán số học với while',
       kind: 'review',
       xpReward: 35,
+      introCardIds: ['u5-hb-4'],
       exercises: [
         {
           id: 'u5-n4-e1',
@@ -398,10 +411,41 @@ export const unit5: CurriculumUnit = {
         },
       ],
     },
+    node(5, 6, 'lab', 'Viết vòng lặp while', 'Lặp khi chưa biết trước số lượt', [], [
+      prog('u5-n6-c1', 'while đếm ngược', 'Đếm ngược phóng tên lửa', 'Đọc số nguyên dương n. In các số từ n về 1, mỗi số một dòng, sau đó in Phóng!', 'Biến n giảm 1 sau mỗi lượt nên chắc chắn có lúc về 0 và vòng lặp dừng.', {
+        io: [['3', '3\n2\n1\nPhóng!'], ['1', '1\nPhóng!'], ['5', '5\n4\n3\n2\n1\nPhóng!', 'Nhớ giảm n trong vòng lặp.']],
+        start: 'n = int(input())\n# Lặp khi n còn lớn hơn 0: in n rồi giảm n đi 1\n\n# In Phóng!\n',
+        sol: 'n = int(input())\nwhile n > 0:\n    print(n)\n    n = n - 1\nprint("Phóng!")',
+        hints: ['Dòng điều kiện: while n > 0:', 'Trong vòng lặp cần hai việc: print(n) rồi n = n - 1.', 'Lệnh print("Phóng!") đặt ngoài vòng lặp, không thụt lề.'],
+        mustUse: ['while'],
+      }),
+      prog('u5-n6-c2', 'Đọc đến khi gặp số 0', 'Tính tổng đến khi gặp 0', 'Đọc lần lượt các số nguyên, mỗi số một dòng. Khi gặp số 0 thì dừng. In ra tổng các số đã đọc.', 'Đọc số đầu tiên trước vòng lặp, rồi đọc số kế tiếp ở CUỐI thân vòng lặp. Mẫu này dùng cho mọi bài đọc đến khi gặp dấu hiệu dừng.', {
+        io: [['5\n3\n2\n0', '10'], ['0', '0'], ['-4\n10\n0', '6', 'Thử với số âm.'], ['7\n0', '7', 'Thử khi chỉ có một số trước số 0.']],
+        start: 'tong = 0\nx = int(input())\n# Khi x khác 0: cộng vào tong rồi đọc số tiếp theo\n\nprint(tong)\n',
+        sol: 'tong = 0\nx = int(input())\nwhile x != 0:\n    tong = tong + x\n    x = int(input())\nprint(tong)',
+        hints: ['Điều kiện lặp tiếp: while x != 0:', 'Trong vòng lặp: cộng x vào tong.', 'Đừng quên đọc số kế tiếp: x = int(input())'],
+        mustUse: ['while'],
+      }),
+      prog('u5-n6-c3', 'Tách chữ số bằng // và %', 'Đếm chữ số chẵn', 'Đọc số nguyên dương n. Đếm xem n có bao nhiêu chữ số chẵn (0, 2, 4, 6, 8) rồi in ra.', 'n % 10 lấy chữ số cuối, n // 10 bỏ chữ số cuối. Lặp đến khi n về 0 là đã xét hết các chữ số.', {
+        io: [['2468', '4'], ['1357', '0'], ['1020', '3', 'Chữ số 0 cũng là chữ số chẵn.'], ['8', '1', 'Thử với số có một chữ số.']],
+        start: 'n = int(input())\ndem = 0\n# Lặp khi n còn lớn hơn 0\n\nprint(dem)\n',
+        sol: 'n = int(input())\ndem = 0\nwhile n > 0:\n    chu_so = n % 10\n    if chu_so % 2 == 0:\n        dem = dem + 1\n    n = n // 10\nprint(dem)',
+        hints: ['Lấy chữ số cuối: chu_so = n % 10', 'Nếu chu_so % 2 == 0 thì tăng dem.', 'Cuối mỗi lượt bỏ chữ số cuối: n = n // 10'],
+        mustUse: ['while'],
+      }),
+    ]),
+    node(5, 7, 'extra', 'Luyện thêm Unit 5', 'while, break và continue', [], [
+      quiz('u5-n7-e1', 'Chọn for hay while', 'Bài toán nào phù hợp với while hơn for?', ['Đọc mật khẩu cho đến khi người dùng gõ đúng', 'In bảng cửu chương 7', 'Tính tổng các số từ 1 đến 100', 'In 10 dấu sao'], 'Ba bài còn lại biết trước số lượt lặp nên dùng for gọn hơn. Riêng việc chờ gõ đúng thì không biết trước số lượt.'),
+      out('u5-n7-e2', 'Theo dõi while', 'Lập bảng theo dõi a và b sau từng lượt:', 'a = 1\nb = 10\nwhile a < b:\n    a = a * 2\n    b = b - 1\nprint(a, b)', ['8 7', '16 6', '4 8', '8 6'], 'Lượt 1: 2 và 9. Lượt 2: 4 và 8. Lượt 3: 8 và 7. Lúc này 8 < 7 sai nên dừng.'),
+      out('u5-n7-e3', 'break trong vòng lặp for', 'Vòng lặp dừng ở đâu?', 'for i in range(1, 10):\n    if i * i > 20:\n        break\nprint(i)', ['5', '4', '9', '10'], 'i = 5 thì 25 > 20 nên gặp break. Biến i vẫn giữ giá trị 5 sau khi thoát vòng lặp.'),
+      fill('u5-n7-e4', 'Điều kiện lặp tiếp', 'Số tiền ban đầu là 100, mỗi năm tăng gấp đôi. Điền phép so sánh để đếm số năm cho đến khi tiền đạt ít nhất 1000:', 'tien = 100\nnam = 0\nwhile tien {{0}} 1000:\n    tien = tien * 2\n    nam = nam + 1\nprint(nam)', ['<', '>', '==', '>='], 'Lặp tiếp khi CHƯA đạt 1000, tức là khi tien < 1000. Tiền lần lượt là 200, 400, 800, 1600, vậy cần 4 năm.'),
+      bug('u5-n7-e5', 'Khởi tạo sai biến đếm', 'Đếm chữ số của 507 phải ra 3, nhưng chương trình in 4. Sửa dòng 2:', 'n = 507\ndem = 1\nwhile n > 0:\n    n = n // 10\n    dem = dem + 1\nprint(dem)', 2, ['Không có thông báo lỗi, nhưng in ra 4 thay vì 3', 'Biến đếm đã có sẵn 1 đơn vị trước khi đếm chữ số nào.'], ['dem = 0', 'dem = -1', 'dem = n', 'dem = 2'], '3', 'Chưa đếm gì thì biến đếm phải bằng 0.'),
+      order('u5-n7-e6', 'Số nhỏ nhất thỏa điều kiện', 'Sắp xếp và thụt lề để tìm số k nhỏ nhất mà 2 ** k lớn hơn 50:', 'k = 0\nwhile 2 ** k <= 50:\n    k = k + 1\nprint(k)', '6', 'Lặp tiếp khi lũy thừa chưa vượt 50. Khi vòng lặp dừng, k là số đầu tiên thỏa mãn vì 2 ** 6 = 64.'),
+    ]),
     {
       id: 'unit-5-node-5',
       unitId: 'unit-5',
-      index: 5,
+      index: 7,
       title: 'Ải Boss Unit 5: Thuật Toán Euclid',
       subtitle: 'Tìm Ước chung lớn nhất bằng while',
       kind: 'boss',

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw } from 'lucide-rea
 import type {
   FillBlankChoiceExercise,
   FixBugExercise,
+  MultipleChoiceExercise,
   ParsonsOrderExercise,
   ParsonsSolutionLine,
   PredictOutputExercise,
@@ -102,7 +103,7 @@ export const FillBlankView: React.FC<{
               >
                 {idx + 1}
               </span>
-              <span className="truncate">{opt}</span>
+              <span className="min-w-0 break-words">{opt}</span>
             </button>
           );
         })}
@@ -111,20 +112,22 @@ export const FillBlankView: React.FC<{
   );
 };
 
-export const PredictOutputView: React.FC<{
-  exercise: PredictOutputExercise;
+/** Chọn một trong các phương án: dự đoán kết quả in ra, hoặc câu hỏi khái niệm */
+export const ChoiceView: React.FC<{
+  exercise: PredictOutputExercise | MultipleChoiceExercise;
   selectedIndex: number | null;
   locked: boolean;
   onSelectIndex: (idx: number) => void;
 }> = ({ exercise, selectedIndex, locked, onSelectIndex }) => {
+  const isOutput = exercise.type === 'predict_output';
   return (
     <div className="space-y-4">
-      <MacCodeWindow filename={exercise.codeFilename || 'output.py'} code={exercise.code} />
+      {exercise.code && <MacCodeWindow filename={exercise.codeFilename || 'main.py'} code={exercise.code} />}
 
       <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-        Chọn kết quả màn hình Console sẽ in ra (phím [1–{exercise.options.length}]):
+        {isOutput ? 'Chọn kết quả màn hình Console sẽ in ra' : 'Chọn một đáp án'} (phím [1–{exercise.options.length}]):
       </div>
-      <SpaceLegend options={exercise.options} />
+      {isOutput && <SpaceLegend options={exercise.options} />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         {exercise.options.map((opt, idx) => {
@@ -135,7 +138,7 @@ export const PredictOutputView: React.FC<{
               type="button"
               disabled={locked}
               onClick={() => onSelectIndex(idx)}
-              className={`flex items-start gap-3.5 px-4 py-3.5 rounded-2xl border-2 text-left font-mono text-sm font-bold transition-all duration-100 ${
+              className={`flex items-start gap-3.5 px-4 py-3.5 rounded-2xl border-2 text-left text-sm font-bold transition-all duration-100 ${isOutput ? 'font-mono' : ''} ${
                 active
                   ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-[0_4px_0_#0284C7] dark:bg-sky-950/60 dark:border-sky-400 dark:text-sky-100 dark:shadow-[0_4px_0_#0369A1]'
                   : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800 shadow-[0_4px_0_#CBD5E1] dark:bg-[#131F2E] dark:hover:bg-slate-800 dark:border-slate-700 dark:text-slate-100 dark:shadow-[0_4px_0_#090F1A]'
@@ -154,7 +157,11 @@ export const PredictOutputView: React.FC<{
               >
                 {idx + 1}
               </span>
-              <CodeOptionText text={opt} />
+              {isOutput ? (
+                <CodeOptionText text={opt} />
+              ) : (
+                <span className="min-w-0 break-words leading-6 pt-0.5">{opt}</span>
+              )}
             </button>
           );
         })}

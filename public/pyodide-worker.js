@@ -26,6 +26,31 @@ async function fetchRuntimeSource() {
   return res.text();
 }
 
+/**
+ * Code chạy ở đây có thể do người khác soạn (bài giáo viên đóng góp), nên sau khi nạp xong
+ * thì cắt đường từ Python ra mạng và ra dữ liệu lưu trên máy học sinh.
+ */
+function lockDownWorker(pyodide) {
+  pyodide.runPython(`
+import sys
+for _name in ('js', 'pyodide_js', 'pyodide', 'pyodide.code', 'pyodide.ffi', 'pyodide.http', '_pyodide', '_pyodide_core'):
+    sys.modules[_name] = None
+del sys, _name
+`);
+  const blocked = ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebTransport', 'EventSource', 'caches', 'indexedDB', 'importScripts', 'Worker', 'BroadcastChannel'];
+  for (const name of blocked) {
+    for (let owner = self; owner; owner = Object.getPrototypeOf(owner)) {
+      if (Object.prototype.hasOwnProperty.call(owner, name)) {
+        try {
+          Object.defineProperty(owner, name, { value: undefined, writable: false, configurable: false });
+        } catch {
+          // Thuộc tính không cho sửa: bỏ qua, các lớp chặn khác vẫn còn
+        }
+      }
+    }
+  }
+}
+
 function initPyodide() {
   if (pyodideReadyPromise) return pyodideReadyPromise;
 
@@ -33,6 +58,7 @@ function initPyodide() {
     self.postMessage({ type: 'status', status: 'loading' });
     const [pyodide, runtimeSource] = await Promise.all([loadFromAnyCdn(), fetchRuntimeSource()]);
     pyodide.runPython(runtimeSource);
+    lockDownWorker(pyodide);
     self.postMessage({ type: 'status', status: 'ready' });
     return pyodide;
   })();
@@ -54,29 +80,32 @@ self.onmessage = async (event) => {
   }
 
   if (msg.type === 'exec') {
-    const { requestId, code, stdin, callExpr, echoPrompt, mustUse } = msg;
+    const { requestId, code, stdin, callExpr, echoPrompt, mustUse, ioFile } = msg;
     try {
       const pyodide = await initPyodide();
       // Báo hiệu bắt đầu thực thi Python để luồng chính bật bộ đếm watchdog
       self.postMessage({ type: 'exec_started', requestId });
       const run = pyodide.globals.get('pyhero_exec');
       const mustUsePy = pyodide.toPy(mustUse || []);
-      const proxy = run(String(code || ''), String(stdin || ''), callExpr || undefined, Boolean(echoPrompt), mustUsePy);
+      const proxy = run(String(code || ''), String(stdin || ''), callExpr || undefined, Boolean(echoPrompt), mustUsePy, ioFile || undefined);
       const result = proxy.toJs({ dict_converter: Object.fromEntries });
       proxy.destroy();
       mustUsePy.destroy();
       run.destroy();
       self.postMessage({ type: 'exec_result', requestId, result });
     } catch (err) {
+      // Lỗi ở tầng này nghĩa là bộ chạy đã hỏng (thường do đệ quy quá sâu), luồng chính sẽ thay Worker mới
+      const raw = String(err && err.message ? err.message : err);
       self.postMessage({
         type: 'exec_result',
         requestId,
+        crashed: true,
         result: {
           ok: false,
           stdout: '',
           stderr: '',
           returnRepr: null,
-          errorRaw: String(err && err.message ? err.message : err),
+          errorRaw: /call stack|recursion/i.test(raw) ? 'RecursionError: maximum recursion depth exceeded' : raw,
           errorLine: null,
           missingConstructs: [],
         },

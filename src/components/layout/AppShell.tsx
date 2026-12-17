@@ -1,5 +1,6 @@
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore.tsx';
 import { StudentAvatarMedallion } from '../icons/HeroAvatars.tsx';
 import {
@@ -8,6 +9,7 @@ import {
   Heart3DIcon,
   Moon3DIcon,
   NavAdmin3DIcon,
+  NavBank3DIcon,
   NavClassroom3DIcon,
   NavMap3DIcon,
   NavPlayground3DIcon,
@@ -20,12 +22,25 @@ import {
 } from '../icons/PyHeroIcons.tsx';
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { state, streakToday, unresolvedMistakeCount, toggleTheme, toggleSound } = useAppStore();
+  const {
+    state,
+    syncStatus,
+    streakToday,
+    unresolvedMistakeCount,
+    toggleTheme,
+    toggleSound,
+    signOutStudent,
+    signOutTeacher,
+  } = useAppStore();
   const location = useLocation();
-  const isWideRoute = location.pathname.startsWith('/teacher') || location.pathname.startsWith('/admin');
+  const isWideRoute =
+    location.pathname.startsWith('/teacher') ||
+    location.pathname.startsWith('/admin') ||
+    location.pathname.startsWith('/bank');
 
   const navItems = [
     { to: '/', label: 'Học tập', Icon: NavMap3DIcon, badge: 0, desktopOnly: false },
+    { to: '/bank', label: 'Kho bài', Icon: NavBank3DIcon, badge: 0, desktopOnly: false },
     {
       to: '/practice',
       label: 'Ôn tập',
@@ -35,7 +50,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     },
     { to: '/playground', label: 'Sân chơi', Icon: NavPlayground3DIcon, badge: 0, desktopOnly: false },
     { to: '/classroom', label: 'Lớp học', Icon: NavClassroom3DIcon, badge: 0, desktopOnly: false },
-    { to: '/teacher', label: 'Giáo viên', Icon: NavTeacher3DIcon, badge: 0, desktopOnly: false },
+    { to: '/teacher', label: 'Giáo viên', Icon: NavTeacher3DIcon, badge: 0, desktopOnly: true },
     { to: '/admin', label: 'Quản trị', Icon: NavAdmin3DIcon, badge: 0, desktopOnly: true },
   ];
 
@@ -86,29 +101,38 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
         {state.studentSession ? (
           <div className="p-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="rounded-2xl bg-sky-50 dark:bg-sky-950/40 border-2 border-sky-200 dark:border-sky-800 p-2.5 text-xs">
+            <div className="rounded-2xl bg-sky-50 dark:bg-sky-950/40 border-2 border-sky-200 dark:border-sky-800 p-2.5 text-xs space-y-2">
               <div className="flex items-center gap-2.5">
                 <StudentAvatarMedallion avatar={state.studentSession.student.avatar} size={32} />
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="font-black text-sky-800 dark:text-sky-200 truncate">
                     {state.studentSession.student.displayName}
                   </div>
                   <div className="text-slate-600 dark:text-slate-400 font-bold truncate">
-                    {state.studentSession.classroom.name} •{' '}
-                    <span className="font-mono">{state.studentSession.classroom.code}</span>
+                    {state.studentSession.classroom.code} •{' '}
+                    <span className={syncStatus === 'error' ? 'text-rose-600' : 'text-emerald-600 dark:text-emerald-400'}>
+                      {syncStatus === 'syncing' ? 'Đang lưu...' : syncStatus === 'error' ? 'Chưa đồng bộ' : 'Đã lưu mây'}
+                    </span>
                   </div>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => void signOutStudent()}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-200 dark:border-sky-800 bg-white/80 dark:bg-[#0E1726] py-1.5 text-[11px] font-black text-slate-600 dark:text-slate-300 hover:text-rose-600 cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Đăng xuất
+              </button>
             </div>
           </div>
         ) : (
           state.teacherSession && (
             <div className="p-3 border-t border-slate-100 dark:border-slate-800">
-              <NavLink
-                to={state.teacherSession.teacher.isAdmin ? '/admin' : '/teacher'}
-                className="block rounded-2xl bg-purple-50 dark:bg-purple-950/40 border-2 border-purple-200 dark:border-purple-800 p-2.5 text-xs hover:border-purple-400 transition"
-              >
-                <div className="flex items-center gap-2.5">
+              <div className="rounded-2xl bg-purple-50 dark:bg-purple-950/40 border-2 border-purple-200 dark:border-purple-800 p-2.5 text-xs space-y-2">
+                <NavLink
+                  to={state.teacherSession.teacher.isAdmin ? '/admin' : '/teacher'}
+                  className="flex items-center gap-2.5 hover:opacity-90 transition"
+                >
                   {state.teacherSession.teacher.isAdmin ? (
                     <NavAdmin3DIcon size={30} className="shrink-0" />
                   ) : (
@@ -123,8 +147,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                       <span className="font-mono">@{state.teacherSession.teacher.username}</span>
                     </div>
                   </div>
-                </div>
-              </NavLink>
+                </NavLink>
+                <button
+                  type="button"
+                  onClick={() => void signOutTeacher()}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-purple-200 dark:border-purple-800 bg-white/80 dark:bg-[#0E1726] py-1.5 text-[11px] font-black text-slate-600 dark:text-slate-300 hover:text-rose-600 cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" /> Đăng xuất
+                </button>
+              </div>
             </div>
           )
         )}
@@ -181,6 +212,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </NavLink>
 
               <NavLink
+                to="/teacher"
+                title="Cổng Giáo viên"
+                aria-label="Cổng Giáo viên"
+                className="md:hidden p-1.5 rounded-2xl border-2 border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/40 shadow-[0_2px_0_#E9D5FF] dark:shadow-[0_2px_0_#581C87] active:translate-y-[1px]"
+              >
+                <NavTeacher3DIcon size={16} />
+              </NavLink>
+
+              <NavLink
                 to="/admin"
                 title="Quản trị hệ thống (Admin)"
                 aria-label="Quản trị hệ thống"
@@ -188,6 +228,16 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               >
                 <NavAdmin3DIcon size={16} />
               </NavLink>
+
+              <button
+                type="button"
+                onClick={() => void (state.studentSession ? signOutStudent() : signOutTeacher())}
+                title="Đăng xuất"
+                aria-label="Đăng xuất"
+                className="md:hidden p-1.5 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300 shadow-[0_2px_0_#CBD5E1] dark:shadow-[0_2px_0_#090F1A] cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
 
               <button
                 type="button"

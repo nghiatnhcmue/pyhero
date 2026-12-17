@@ -1,4 +1,5 @@
 import type { CurriculumUnit } from '../../types/curriculum.ts';
+import { bug, card, fill, node, order, out, prog, quiz } from './build.ts';
 
 export const unit2: CurriculumUnit = {
   id: 'unit-2',
@@ -80,6 +81,15 @@ export const unit2: CurriculumUnit = {
       expectedOutput: '0.30000000000000004\n0.3\n7.7',
       tip: 'Nên tính xong mới làm tròn ở bước cuối. Làm tròn giữa chừng sẽ khiến sai số cộng dồn.',
     },
+    card(
+      'u2-hb-7',
+      '7. Ba bước: nhập, tính, in',
+      'KHUNG CHƯƠNG TRÌNH',
+      'Hầu hết chương trình ngắn đều có ba bước. Bước 1 đọc dữ liệu bằng input() và đổi kiểu ngay. Bước 2 tính toán, lưu kết quả vào biến. Bước 3 in kết quả đúng mẫu đề yêu cầu.',
+      'canh = 5        # Khi làm thật: canh = int(input())\ndien_tich = canh * canh\nprint(dien_tich)',
+      '25',
+      'Khi nộp bài chấm tự động, chỉ in đúng kết quả mà đề yêu cầu, không in thêm lời giới thiệu.',
+    ),
   ],
   nodes: [
     {
@@ -90,6 +100,7 @@ export const unit2: CurriculumUnit = {
       subtitle: 'Phân biệt /, //, % và **',
       kind: 'concept',
       xpReward: 20,
+      introCardIds: ['u2-hb-1', 'u2-hb-2', 'u2-hb-4'],
       exercises: [
         {
           id: 'u2-n1-e1',
@@ -158,6 +169,7 @@ export const unit2: CurriculumUnit = {
       subtitle: 'Chuyển đổi int, float, str an toàn',
       kind: 'practice',
       xpReward: 25,
+      introCardIds: ['u2-hb-3', 'u2-hb-7', 'u2-hb-5'],
       exercises: [
         {
           id: 'u2-n2-e1',
@@ -326,6 +338,7 @@ export const unit2: CurriculumUnit = {
       subtitle: 'Luyện chia nguyên // & chia dư %',
       kind: 'review',
       xpReward: 30,
+      introCardIds: ['u2-hb-6'],
       exercises: [
         {
           id: 'u2-n4-e1',
@@ -383,10 +396,39 @@ export const unit2: CurriculumUnit = {
         },
       ],
     },
+    node(2, 6, 'lab', 'Nhập, tính, in', 'Dùng input(), đổi kiểu và tính toán', [], [
+      prog('u2-n6-c1', 'Đọc số nguyên rồi tính', 'Chu vi hình vuông', 'Đọc vào một số nguyên là độ dài cạnh hình vuông. In ra chu vi của hình vuông đó.', 'input() luôn trả về chữ, nên phải đổi sang số bằng int() trước khi nhân.', {
+        io: [['5', '20'], ['12', '48'], ['1', '4', 'Thử với cạnh bằng 1.'], ['250', '1000', 'Thử với số lớn hơn.']],
+        start: 'canh = int(input())\n# Tính chu vi\n\n# In chu vi\n',
+        sol: 'canh = int(input())\nchu_vi = canh * 4\nprint(chu_vi)',
+        hints: ['Chu vi hình vuông bằng cạnh nhân 4.', 'Viết chu_vi = canh * 4', 'In biến: print(chu_vi)'],
+      }),
+      prog('u2-n6-c2', 'Đọc nhiều dòng dữ liệu', 'Trung bình hai bài kiểm tra', 'Dòng 1 là điểm bài kiểm tra thứ nhất, dòng 2 là điểm bài thứ hai (số thực). In ra điểm trung bình, làm tròn 2 chữ số thập phân.', 'Cần ngoặc tròn để cộng trước rồi mới chia: (a + b) / 2.', {
+        io: [['7\n8', '7.5'], ['9.25\n6', '7.62'], ['10\n10', '10.0', 'Kết quả của phép / luôn là số thực.'], ['0\n5.5', '2.75', 'Thử với điểm 0.']],
+        reqs: ['Đọc số thực bằng float(input()).', 'Dùng round(..., 2) để làm tròn.'],
+        start: 'a = float(input())\n# Đọc điểm bài thứ hai\n\n# Tính trung bình và in ra\n',
+        sol: 'a = float(input())\nb = float(input())\ntb = (a + b) / 2\nprint(round(tb, 2))',
+        hints: ['Mỗi lần gọi input() đọc một dòng, nên cần gọi hai lần.', 'Trung bình là (a + b) / 2, chú ý ngoặc tròn.', 'In kết quả: print(round(tb, 2))'],
+      }),
+      prog('u2-n6-c3', 'Chia lấy nguyên và lấy dư', 'Chia kẹo', 'Dòng 1 là số kẹo, dòng 2 là số bạn. Chia đều kẹo cho các bạn. In trên một dòng hai số: số kẹo mỗi bạn nhận được và số kẹo còn thừa.', 'Phép // cho số kẹo mỗi bạn nhận, phép % cho số kẹo còn thừa. Hai phép này thường đi cùng nhau.', {
+        io: [['17\n5', '3 2'], ['20\n4', '5 0'], ['3\n7', '0 3', 'Thử khi số kẹo ít hơn số bạn.'], ['100\n9', '11 1', 'Kiểm tra lại phép // và %.']],
+        start: 'keo = int(input())\nban = int(input())\n# Tính số kẹo mỗi bạn và số kẹo thừa\n',
+        sol: 'keo = int(input())\nban = int(input())\nmoi_ban = keo // ban\nthua = keo % ban\nprint(moi_ban, thua)',
+        hints: ['Dùng // để chia lấy phần nguyên.', 'Dùng % để lấy phần dư.', 'In hai biến cách nhau dấu phẩy: print(moi_ban, thua)'],
+      }),
+    ]),
+    node(2, 7, 'extra', 'Luyện thêm Unit 2', 'Kiểu dữ liệu và phép toán', [], [
+      quiz('u2-n7-e1', 'Kiểu dữ liệu của input()', 'Người dùng gõ 15 rồi bấm Enter. Sau lệnh n = input(), biến n chứa gì?', ['Xâu "15"', 'Số nguyên 15', 'Số thực 15.0', 'Không có gì'], 'input() luôn trả về xâu. Muốn tính toán phải viết n = int(input()).'),
+      out('u2-n7-e2', 'Nhân xâu với số', 'Một bên là xâu, một bên là số. Kết quả ra sao?', 'a = "7"\nb = 7\nprint(a * 3, b * 3)', ['777 21', '21 21', '777 777', '21 777'], 'Xâu nhân với 3 là lặp lại 3 lần, còn số nhân với 3 là phép tính thông thường.'),
+      out('u2-n7-e3', 'Chữ số hàng chục', 'Chương trình lấy chữ số nào của n?', 'n = 4728\nprint(n // 10 % 10)', ['2', '8', '7', '472'], 'n // 10 bỏ chữ số cuối, còn 472. Lấy 472 % 10 được 2, chính là chữ số hàng chục của n.'),
+      fill('u2-n7-e4', 'Chọn phép toán phù hợp', 'Có 50 học sinh, mỗi xe chở 16 em. Điền phép toán để biết còn lại bao nhiêu em sau khi các xe đầy đã đi:', 'hs = 50\nprint(hs {{0}} 16)', ['%', '//', '/', '-'], '50 chia 16 được 3 xe đầy, còn dư 2 em. Phần dư lấy bằng phép %.'),
+      bug('u2-n7-e5', 'Quên đổi kiểu sau khi nhập', 'Người dùng đã nhập 5 nên biến canh đang là xâu. Sửa dòng 2 để in ra 25:', 'canh = "5"\nprint(canh * canh)', 2, ["TypeError: can't multiply sequence by non-int of type 'str'", 'Đang nhân hai xâu với nhau, Python không làm được.'], ['print(int(canh) * int(canh))', 'print(int(canh * canh))', 'print(str(canh) * canh)', 'print(canh ** 2)'], '25', 'Đổi từng xâu sang số trước khi nhân. Viết int(canh * canh) vẫn sai vì phép nhân xâu chạy trước.'),
+      order('u2-n7-e6', 'Đổi phút sang giờ và phút', 'Sắp xếp để đổi 135 phút thành 2 giờ 15 phút rồi in ra:', 'tong = 135\ngio = tong // 60\nphut = tong % 60\nprint(gio, "giờ", phut, "phút")', '2 giờ 15 phút', 'gio và phut đều tính từ tong, nên tong phải có trước. Hai phép tính ở giữa không phụ thuộc nhau.', { alsoOk: [[1, 3, 2, 4]] }),
+    ]),
     {
       id: 'unit-2-node-5',
       unitId: 'unit-2',
-      index: 5,
+      index: 7,
       title: 'Ải Boss Unit 2: Đồng Hồ Đổi Giây',
       subtitle: 'Thực chiến input(), // và %',
       kind: 'boss',

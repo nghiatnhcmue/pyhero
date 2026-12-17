@@ -102,6 +102,7 @@ export default defineConfig(({ mode }) => {
           manualChunks(id) {
             if (id.includes('node_modules')) return 'vendor';
             if (id.includes('/src/data/curriculum/') || id.includes('\\src\\data\\curriculum\\')) return 'curriculum';
+            if (id.includes('/src/data/bank/') || id.includes('\\src\\data\\bank\\')) return 'bank';
             return undefined;
           },
         },

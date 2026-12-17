@@ -1,5 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { getExerciseById } from '../data/curriculum/index.ts';
 import {
+  ApiHttpError,
   apiClient,
   type AssignmentInfo,
   type ClassroomInfo,
@@ -8,13 +10,19 @@ import {
 import { applyPassiveHeartRegen, HEART_REGEN_MS, MAX_HEARTS } from '../lib/engine/grader.ts';
 import { isMastered, toDateStr } from '../lib/engine/progress.ts';
 import {
+  applyItemAttempt,
   applyNodeCompletion,
   applyXpAward,
+  buildCloudClientState,
   clearLearningProgress,
   creditCorrectReview,
   currentStreak,
-  pickLearningProgress,
-  progressAfterSignIn,
+  fromServerItems,
+  hydrateCloudProgress,
+  markItemsSynced,
+  mergeItemResults,
+  unsyncedItemResults,
+  type ItemAttempt,
   type LearningProgress,
   type ServerProgress,
 } from '../lib/engine/learningState.ts';
@@ -51,65 +59,99 @@ export interface PyHeroPersistedState extends LearningProgress {
   theme: 'light' | 'dark';
   soundEnabled: boolean;
   dailyGoalXp: number;
-  /** Tiến độ của các tài khoản đã đăng xuất trên máy này, để không lẫn giữa các bạn dùng chung máy */
-  archivedProgress: Record<string, LearningProgress>;
   studentSession: StudentSessionState | null;
   teacherSession: TeacherSessionState | null;
 }
 
-const STORAGE_KEY = 'pyhero_state_v1';
+const AUTH_STORAGE_KEY = 'pyhero_auth_v2';
+const LEGACY_STORAGE_KEY = 'pyhero_state_v1';
+const CLOUD_SYNC_DELAY_MS = 1200;
+
+export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+
+interface StoredAuthPrefs {
+  token: string | null;
+  theme: 'light' | 'dark';
+  soundEnabled: boolean;
+}
 
 function todayStr(): string {
   return toDateStr(new Date());
 }
 
-const DEFAULT_STATE: PyHeroPersistedState = {
-  ...clearLearningProgress(),
-  version: 1,
-  theme: 'light',
-  soundEnabled: true,
-  dailyGoalXp: 50,
-  archivedProgress: {},
-  studentSession: null,
-  teacherSession: null,
-};
-
-function loadInitialState(): PyHeroPersistedState {
-  if (typeof window === 'undefined') return DEFAULT_STATE;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_STATE;
-    const {
-      selectedMascot: _m,
-      selectedZodiac: _z,
-      ...parsed
-    } = JSON.parse(raw) as Partial<PyHeroPersistedState> & {
-      selectedMascot?: string;
-      selectedZodiac?: string;
-    };
-    const today = todayStr();
-    const sameDay = parsed.lastActiveDate === today;
-    const regen = applyPassiveHeartRegen(
-      typeof parsed.hearts === 'number' ? parsed.hearts : MAX_HEARTS,
-      parsed.nextHeartAt ?? null,
-    );
-    return {
-      ...DEFAULT_STATE,
-      ...parsed,
-      hearts: regen.hearts,
-      nextHeartAt: regen.nextHeartAt,
-      todayXp: sameDay ? Number(parsed.todayXp || 0) : 0,
-      todayNodesDone: sameDay ? Number(parsed.todayNodesDone || 0) : 0,
-      todayPerfectNodes: sameDay ? Number(parsed.todayPerfectNodes || 0) : 0,
-      todayBossPassed: sameDay ? Number(parsed.todayBossPassed || 0) : 0,
-    };
-  } catch {
-    return DEFAULT_STATE;
+function loadStoredAuthPrefs(): StoredAuthPrefs {
+  if (typeof window === 'undefined') {
+    return { token: null, theme: 'light', soundEnabled: true };
   }
+  try {
+    const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StoredAuthPrefs>;
+      return {
+        token: typeof parsed.token === 'string' && parsed.token ? parsed.token : null,
+        theme: parsed.theme === 'dark' ? 'dark' : 'light',
+        soundEnabled: parsed.soundEnabled !== false,
+      };
+    }
+    const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw) as {
+        theme?: string;
+        soundEnabled?: boolean;
+        studentSession?: { token?: string } | null;
+        teacherSession?: { token?: string } | null;
+      };
+      const migrated: StoredAuthPrefs = {
+        token: legacy.studentSession?.token || legacy.teacherSession?.token || null,
+        theme: legacy.theme === 'dark' ? 'dark' : 'light',
+        soundEnabled: legacy.soundEnabled !== false,
+      };
+      window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(migrated));
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+      return migrated;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { token: null, theme: 'light', soundEnabled: true };
+}
+
+function persistAuthPrefs(prefs: StoredAuthPrefs): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function createInitialState(prefs: StoredAuthPrefs): PyHeroPersistedState {
+  return {
+    ...clearLearningProgress(),
+    version: 1,
+    theme: prefs.theme,
+    soundEnabled: prefs.soundEnabled,
+    dailyGoalXp: 50,
+    studentSession: null,
+    teacherSession: null,
+  };
+}
+
+function resolveExerciseMeta(exerciseId: string) {
+  const found = getExerciseById(exerciseId);
+  if (!found) return undefined;
+  return {
+    unitId: found.unit.id,
+    nodeId: found.node.id,
+    conceptTag: found.exercise.conceptTag,
+  };
 }
 
 interface AppContextValue {
   state: PyHeroPersistedState;
+  authLoading: boolean;
+  isAuthenticated: boolean;
+  syncStatus: CloudSyncStatus;
   allUnlockedUnitIds: string[];
   unresolvedMistakeCount: number;
   /** Streak còn hiệu lực tính đến hôm nay (0 nếu đã bỏ học một ngày) */
@@ -121,23 +163,36 @@ interface AppContextValue {
   recordMistake: (info: { exerciseId: string; unitId: string; nodeId: string; conceptTag: string }) => void;
   markMistakePracticedCorrect: (exerciseId: string) => void;
   completeLessonNode: (info: { nodeId: string; runXp: number; accuracyPct: number; isBoss: boolean }) => void;
+  /** Ghi kết quả một bài trong Kho hoặc một câu trong chặng học */
+  recordItemAttempt: (attempt: ItemAttempt) => void;
   /** Cộng XP cho các phiên luyện tập không gắn với một chặng trên bản đồ */
   awardXp: (amount: number) => void;
   unlockUnitJump: (unitId: string) => void;
   setStudentSession: (session: StudentSessionState, serverProgress?: ServerProgress | null) => void;
-  /** Lưu tiến độ lên lớp, cất riêng theo tài khoản rồi trả máy về trạng thái trống */
   signOutStudent: () => Promise<void>;
   setTeacherSession: (session: TeacherSessionState | null) => void;
+  signOutTeacher: () => Promise<void>;
   syncClassroomNow: () => Promise<void>;
-  exportBackupJson: () => string;
-  importBackupJson: (jsonText: string) => boolean;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<PyHeroPersistedState>(loadInitialState);
+  const initialPrefs = useRef<StoredAuthPrefs | null>(null);
+  if (!initialPrefs.current) {
+    initialPrefs.current = loadStoredAuthPrefs();
+  }
 
+  const [state, setState] = useState<PyHeroPersistedState>(() => createInitialState(initialPrefs.current!));
+  const [authLoading, setAuthLoading] = useState<boolean>(() => Boolean(initialPrefs.current?.token));
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('idle');
+
+  const latestState = useRef(state);
+  latestState.current = state;
+  const syncTimer = useRef<number | null>(null);
+  const pulledItemsFor = useRef<string | null>(null);
+
+  // Đồng bộ class dark và lưu token/giao diện gọn nhẹ
   useEffect(() => {
     const root = document.documentElement;
     if (state.theme === 'dark') {
@@ -145,15 +200,80 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } else {
       root.classList.remove('dark');
     }
-  }, [state.theme]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // ignore quota error
+    const token = state.studentSession?.token || state.teacherSession?.token || null;
+    if (!authLoading) {
+      persistAuthPrefs({ token, theme: state.theme, soundEnabled: state.soundEnabled });
     }
-  }, [state]);
+  }, [state.theme, state.soundEnabled, state.studentSession?.token, state.teacherSession?.token, authLoading]);
+
+  // Khôi phục phiên đăng nhập từ đám mây khi mở web
+  useEffect(() => {
+    const bootToken = initialPrefs.current?.token;
+    if (!bootToken) {
+      setAuthLoading(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const me = await apiClient.authMe(bootToken);
+        if (cancelled) return;
+        if (me.role === 'student' && me.student) {
+          const clsRes = me.classroom
+            ? await apiClient.studentClassroom(bootToken).catch(() => null)
+            : null;
+          if (cancelled) return;
+          const classroom = clsRes?.classroom ?? me.classroom;
+          if (classroom) {
+            const hydrated = hydrateCloudProgress(me.progress ?? null, resolveExerciseMeta, todayStr());
+            pulledItemsFor.current = me.student.id;
+            const cs = me.progress?.clientState;
+            setState((prev) => ({
+              ...prev,
+              ...hydrated,
+              theme: cs?.theme ?? prev.theme,
+              soundEnabled: cs?.soundEnabled ?? prev.soundEnabled,
+              teacherSession: null,
+              studentSession: {
+                token: bootToken,
+                student: me.student!,
+                classroom,
+                assignments: clsRes?.assignments ?? [],
+                leaderboard: clsRes?.leaderboard ?? [],
+              },
+            }));
+            setSyncStatus('synced');
+            return;
+          }
+        } else if ((me.role === 'teacher' || me.role === 'admin') && me.teacher) {
+          setState((prev) => ({
+            ...prev,
+            studentSession: null,
+            teacherSession: { token: bootToken, teacher: me.teacher! },
+          }));
+          return;
+        }
+        persistAuthPrefs({
+          token: null,
+          theme: latestState.current.theme,
+          soundEnabled: latestState.current.soundEnabled,
+        });
+      } catch (err) {
+        if (err instanceof ApiHttpError && (err.status === 401 || err.status === 403)) {
+          persistAuthPrefs({
+            token: null,
+            theme: latestState.current.theme,
+            soundEnabled: latestState.current.soundEnabled,
+          });
+        }
+      } finally {
+        if (!cancelled) setAuthLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Hồi phục tim thụ động mỗi 30s kiểm tra một lần
   useEffect(() => {
@@ -171,10 +291,12 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const syncWithSession = useCallback(async (snapshot: PyHeroPersistedState): Promise<boolean> => {
     const sess = snapshot.studentSession;
     if (!sess) return false;
+    setSyncStatus('syncing');
     const mistakeStats: Record<string, number> = {};
     for (const m of Object.values(snapshot.mistakes)) {
       mistakeStats[m.exerciseId] = m.wrongCount;
     }
+    const itemResults = unsyncedItemResults(snapshot);
     try {
       const res = await apiClient.studentSync(sess.token, {
         xp: snapshot.xp,
@@ -183,9 +305,12 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         avatar: 'bibi',
         completedNodes: snapshot.completedNodes,
         mistakeStats,
+        clientState: buildCloudClientState(snapshot),
+        itemResults,
+        pullItemResults: pulledItemsFor.current !== sess.student.id,
       });
+      pulledItemsFor.current = sess.student.id;
       setState((prev) => {
-        // Phản hồi về muộn, sau khi đã đăng xuất hoặc đổi tài khoản: bỏ qua
         if (prev.studentSession?.student.id !== sess.student.id) return prev;
         return {
           ...prev,
@@ -194,6 +319,10 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ...(res.progress.completedNodes as LearningProgress['completedNodes']),
             ...prev.completedNodes,
           },
+          itemResults: mergeItemResults(
+            markItemsSynced(prev.itemResults, itemResults),
+            fromServerItems(res.progress.itemResults),
+          ),
           studentSession: {
             ...prev.studentSession,
             classroom: res.classroom,
@@ -202,44 +331,96 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           },
         };
       });
+      setSyncStatus('synced');
       return true;
     } catch {
-      // Ngoại tuyến: giữ nguyên dữ liệu cục bộ, đồng bộ lại sau
+      setSyncStatus('error');
       return false;
     }
   }, []);
 
+  const scheduleCloudSync = useCallback(() => {
+    if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
+    syncTimer.current = window.setTimeout(async () => {
+      syncTimer.current = null;
+      const snapshot = latestState.current;
+      if (!snapshot.studentSession) return;
+      const sent = await syncWithSession(snapshot);
+      if (sent && unsyncedItemResults(latestState.current).length > 0) {
+        scheduleCloudSync();
+      }
+    }, CLOUD_SYNC_DELAY_MS);
+  }, [syncWithSession]);
+
+  // Đồng bộ khi vừa có mạng lại hoặc khi sắp rời tab
+  const studentId = state.studentSession?.student.id;
+  useEffect(() => {
+    if (!studentId) return;
+    const onOnline = () => scheduleCloudSync();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden' && latestState.current.studentSession) {
+        void syncWithSession(latestState.current);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
+    };
+  }, [scheduleCloudSync, syncWithSession, studentId]);
+
   const toggleTheme = useCallback(() => {
-    setState((prev) => ({ ...prev, theme: prev.theme === 'light' ? 'dark' : 'light' }));
-  }, []);
+    setState((prev) => {
+      const next = { ...prev, theme: (prev.theme === 'light' ? 'dark' : 'light') as 'light' | 'dark' };
+      if (next.studentSession) scheduleCloudSync();
+      return next;
+    });
+  }, [scheduleCloudSync]);
 
   const toggleSound = useCallback(() => {
-    setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
-  }, []);
+    setState((prev) => {
+      const next = { ...prev, soundEnabled: !prev.soundEnabled };
+      if (next.studentSession) scheduleCloudSync();
+      return next;
+    });
+  }, [scheduleCloudSync]);
 
   const loseHeart = useCallback(() => {
     setState((prev) => {
-      const next = Math.max(0, prev.hearts - 1);
-      return { ...prev, hearts: next, nextHeartAt: prev.nextHeartAt ?? Date.now() + HEART_REGEN_MS };
-    });
-  }, []);
-
-  const gainHeart = useCallback((amount = 1) => {
-    setState((prev) => {
-      const next = Math.min(MAX_HEARTS, prev.hearts + amount);
-      return {
+      const nextHearts = Math.max(0, prev.hearts - 1);
+      const next = {
         ...prev,
-        hearts: next,
-        nextHeartAt: next >= MAX_HEARTS ? null : prev.nextHeartAt ?? Date.now() + HEART_REGEN_MS,
+        hearts: nextHearts,
+        nextHeartAt: prev.nextHeartAt ?? Date.now() + HEART_REGEN_MS,
       };
+      if (next.studentSession) scheduleCloudSync();
+      return next;
     });
-  }, []);
+  }, [scheduleCloudSync]);
+
+  const gainHeart = useCallback(
+    (amount = 1) => {
+      setState((prev) => {
+        const nextHearts = Math.min(MAX_HEARTS, prev.hearts + amount);
+        const next = {
+          ...prev,
+          hearts: nextHearts,
+          nextHeartAt: nextHearts >= MAX_HEARTS ? null : prev.nextHeartAt ?? Date.now() + HEART_REGEN_MS,
+        };
+        if (next.studentSession) scheduleCloudSync();
+        return next;
+      });
+    },
+    [scheduleCloudSync],
+  );
 
   const recordMistake = useCallback(
     (info: { exerciseId: string; unitId: string; nodeId: string; conceptTag: string }) => {
       setState((prev) => {
         const existing = prev.mistakes[info.exerciseId];
-        return {
+        const next = {
           ...prev,
           mistakes: {
             ...prev.mistakes,
@@ -252,14 +433,23 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             },
           },
         };
+        if (next.studentSession) scheduleCloudSync();
+        return next;
       });
     },
-    [],
+    [scheduleCloudSync],
   );
 
-  const markMistakePracticedCorrect = useCallback((exerciseId: string) => {
-    setState((prev) => creditCorrectReview(prev, exerciseId, todayStr()));
-  }, []);
+  const markMistakePracticedCorrect = useCallback(
+    (exerciseId: string) => {
+      setState((prev) => {
+        const next = creditCorrectReview(prev, exerciseId, todayStr());
+        if (next !== prev && next.studentSession) scheduleCloudSync();
+        return next;
+      });
+    },
+    [scheduleCloudSync],
+  );
 
   const completeLessonNode = useCallback(
     (info: { nodeId: string; runXp: number; accuracyPct: number; isBoss: boolean }) => {
@@ -270,6 +460,14 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
     },
     [syncWithSession],
+  );
+
+  const recordItemAttempt = useCallback(
+    (attempt: ItemAttempt) => {
+      setState((prev) => applyItemAttempt(prev, attempt, new Date()));
+      if (latestState.current.studentSession) scheduleCloudSync();
+    },
+    [scheduleCloudSync],
   );
 
   const awardXp = useCallback(
@@ -284,72 +482,98 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [syncWithSession],
   );
 
-  const unlockUnitJump = useCallback((unitId: string) => {
+  const unlockUnitJump = useCallback(
+    (unitId: string) => {
+      setState((prev) => {
+        const next = {
+          ...prev,
+          unlockedUnitJumpIds: [...new Set([...prev.unlockedUnitJumpIds, unitId])],
+        };
+        if (next.studentSession) scheduleCloudSync();
+        return next;
+      });
+    },
+    [scheduleCloudSync],
+  );
+
+  const setStudentSession = useCallback(
+    (session: StudentSessionState, serverProgress?: ServerProgress | null) => {
+      setState((prev) => {
+        if (prev.studentSession?.student.id === session.student.id && !serverProgress) {
+          return { ...prev, studentSession: session };
+        }
+        pulledItemsFor.current = session.student.id;
+        const hydrated = hydrateCloudProgress(serverProgress ?? null, resolveExerciseMeta, todayStr());
+        const cs = serverProgress?.clientState;
+        persistAuthPrefs({
+          token: session.token,
+          theme: cs?.theme ?? prev.theme,
+          soundEnabled: cs?.soundEnabled ?? prev.soundEnabled,
+        });
+        setSyncStatus('synced');
+        return {
+          ...prev,
+          ...hydrated,
+          theme: cs?.theme ?? prev.theme,
+          soundEnabled: cs?.soundEnabled ?? prev.soundEnabled,
+          teacherSession: null,
+          studentSession: session,
+        };
+      });
+    },
+    [],
+  );
+
+  const signOutStudent = useCallback(async () => {
+    const snapshot = latestState.current;
+    const session = snapshot.studentSession;
+    if (!session) return;
+    if (syncTimer.current !== null) {
+      window.clearTimeout(syncTimer.current);
+      syncTimer.current = null;
+    }
+    await syncWithSession(snapshot);
+    await apiClient.logout(session.token).catch(() => {});
+    pulledItemsFor.current = null;
+    persistAuthPrefs({ token: null, theme: snapshot.theme, soundEnabled: snapshot.soundEnabled });
+    setSyncStatus('idle');
     setState((prev) => ({
       ...prev,
-      unlockedUnitJumpIds: [...new Set([...prev.unlockedUnitJumpIds, unitId])],
+      ...clearLearningProgress(),
+      studentSession: null,
     }));
-  }, []);
+  }, [syncWithSession]);
 
-  const setStudentSession = useCallback((session: StudentSessionState, serverProgress?: ServerProgress | null) => {
+  const setTeacherSession = useCallback((session: TeacherSessionState | null) => {
     setState((prev) => {
-      // Làm mới thông tin lớp của tài khoản đang dùng: không đụng tới tiến độ
-      if (prev.studentSession?.student.id === session.student.id) {
-        return { ...prev, studentSession: session };
+      persistAuthPrefs({
+        token: session?.token ?? null,
+        theme: prev.theme,
+        soundEnabled: prev.soundEnabled,
+      });
+      if (!session) {
+        return { ...prev, teacherSession: null };
       }
-      const { [session.student.id]: archived, ...otherArchives } = prev.archivedProgress;
       return {
         ...prev,
-        ...progressAfterSignIn(pickLearningProgress(prev), archived, serverProgress ?? null),
-        archivedProgress: otherArchives,
-        studentSession: session,
+        ...clearLearningProgress(),
+        studentSession: null,
+        teacherSession: session,
       };
     });
   }, []);
 
-  const signOutStudent = useCallback(async () => {
-    const session = state.studentSession;
-    if (!session) return;
-    await syncWithSession(state);
-    await apiClient.logout(session.token).catch(() => {});
-    setState((prev) => ({
-      ...prev,
-      ...clearLearningProgress(),
-      archivedProgress: { ...prev.archivedProgress, [session.student.id]: pickLearningProgress(prev) },
-      studentSession: null,
-    }));
-  }, [state, syncWithSession]);
-
-  const setTeacherSession = useCallback((session: TeacherSessionState | null) => {
-    setState((prev) => ({ ...prev, teacherSession: session }));
-  }, []);
+  const signOutTeacher = useCallback(async () => {
+    const session = latestState.current.teacherSession;
+    if (session) {
+      await apiClient.logout(session.token).catch(() => {});
+    }
+    setTeacherSession(null);
+  }, [setTeacherSession]);
 
   const syncClassroomNow = useCallback(async () => {
-    await syncWithSession(state);
-  }, [state, syncWithSession]);
-
-  const exportBackupJson = useCallback(() => {
-    const clean = { ...state, archivedProgress: {}, studentSession: null, teacherSession: null };
-    return JSON.stringify(clean, null, 2);
-  }, [state]);
-
-  const importBackupJson = useCallback((jsonText: string): boolean => {
-    try {
-      const parsed = JSON.parse(jsonText) as Partial<PyHeroPersistedState>;
-      if (parsed.version !== 1 || typeof parsed.xp !== 'number') return false;
-      setState((prev) => ({
-        ...prev,
-        xp: Math.max(prev.xp, Number(parsed.xp || 0)),
-        streak: Math.max(prev.streak, Number(parsed.streak || 0)),
-        completedNodes: { ...(parsed.completedNodes || {}), ...prev.completedNodes },
-        unlockedUnitJumpIds: [...new Set([...(parsed.unlockedUnitJumpIds || []), ...prev.unlockedUnitJumpIds])],
-        mistakes: { ...(parsed.mistakes || {}), ...prev.mistakes },
-      }));
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
+    await syncWithSession(latestState.current);
+  }, [syncWithSession]);
 
   const allUnlockedUnitIds = [
     ...new Set([...state.unlockedUnitJumpIds, ...(state.studentSession?.classroom.unlockedUnits || [])]),
@@ -357,11 +581,15 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const unresolvedMistakeCount = Object.values(state.mistakes).filter((m) => !isMastered(m)).length;
   const streakToday = currentStreak(state, todayStr());
+  const isAuthenticated = Boolean(state.studentSession || state.teacherSession);
 
   return (
     <AppContext.Provider
       value={{
         state,
+        authLoading,
+        isAuthenticated,
+        syncStatus,
         allUnlockedUnitIds,
         unresolvedMistakeCount,
         streakToday,
@@ -372,14 +600,14 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         recordMistake,
         markMistakePracticedCorrect,
         completeLessonNode,
+        recordItemAttempt,
         awardXp,
         unlockUnitJump,
         setStudentSession,
         signOutStudent,
         setTeacherSession,
+        signOutTeacher,
         syncClassroomNow,
-        exportBackupJson,
-        importBackupJson,
       }}
     >
       {children}

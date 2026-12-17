@@ -2,6 +2,7 @@ import type {
   Exercise,
   FillBlankChoiceExercise,
   FixBugExercise,
+  MultipleChoiceExercise,
   ParsonsOrderExercise,
   ParsonsSolutionLine,
   PredictOutputExercise,
@@ -10,7 +11,7 @@ import type {
 
 export type LessonAnswer =
   | { type: 'fill_blank_choice'; selected: string[] }
-  | { type: 'predict_output'; selectedIndex: number | null }
+  | { type: 'predict_output' | 'multiple_choice'; selectedIndex: number | null }
   | { type: 'parsons_order'; lines: ParsonsSolutionLine[] }
   | { type: 'fix_bug'; selectedFixIndex: number | null }
   | { type: 'token_build'; tokens: string[] };
@@ -34,9 +35,10 @@ export function gradeExercise(exercise: Exercise, answer: LessonAnswer): GradeRe
       };
     }
 
+    case 'multiple_choice':
     case 'predict_output': {
-      const ex = exercise as PredictOutputExercise;
-      const idx = answer.type === 'predict_output' ? answer.selectedIndex : null;
+      const ex = exercise as PredictOutputExercise | MultipleChoiceExercise;
+      const idx = answer.type === ex.type ? answer.selectedIndex : null;
       return {
         correct: idx === ex.correctIndex,
         correctDisplay: ex.options[ex.correctIndex] ?? '',
@@ -140,5 +142,7 @@ export function getHeroRank(xp: number): { title: string; badge: string; nextAt:
   if (xp < 300) return { title: 'Chiến binh Code', badge: '⚔️', nextAt: 300 };
   if (xp < 700) return { title: 'Hiệp sĩ Thuật toán', badge: '🛡️', nextAt: 700 };
   if (xp < 1200) return { title: 'Bậc thầy Logic', badge: '🔮', nextAt: 1200 };
-  return { title: 'Anh hùng PyHero', badge: '👑', nextAt: null };
+  if (xp < 2500) return { title: 'Anh hùng PyHero', badge: '👑', nextAt: 2500 };
+  if (xp < 4500) return { title: 'Kiến trúc sư Thuật toán', badge: '🏛️', nextAt: 4500 };
+  return { title: 'Huyền thoại PyHero', badge: '🌟', nextAt: null };
 }

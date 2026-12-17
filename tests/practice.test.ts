@@ -106,7 +106,7 @@ describe('Chọn câu luyện tập', () => {
       const quiz = pickJumpQuiz(unitId, {}, seeded(5));
       expect(quiz.every((e) => e.type !== 'code_boss')).toBe(true);
       expect(new Set(quiz.map((e) => e.id)).size).toBe(quiz.length);
-      expect(quiz).toHaveLength(unitId === 'unit-2' ? 4 : 6);
+      expect(quiz).toHaveLength(unitId === 'unit-2' ? 5 : 7);
     }
     expect(pickJumpQuiz('unit-1')).toEqual([]);
   });

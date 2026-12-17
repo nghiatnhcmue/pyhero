@@ -6,6 +6,9 @@ export const HEART_PRACTICE_XP = 15;
 export const MISTAKE_DRILL_XP = 20;
 export const JUMP_PASS_XP = 30;
 
+/** XP của bài trong Kho theo mức 1–5, cộng đủ một lần ở lần làm đúng đầu tiên */
+const ITEM_XP = { quick: [4, 5, 6, 8, 10], code: [10, 15, 20, 30, 40] };
+
 const DAY_MS = 86_400_000;
 
 export function toDateStr(d: Date): string {
@@ -28,6 +31,16 @@ export function daysBetween(a: string, b: string): number {
 export function calculateAccuracyPct(firstPassCorrect: number, originalCount: number): number {
   if (originalCount <= 0) return 0;
   return Math.max(0, Math.min(100, Math.round((firstPassCorrect / originalCount) * 100)));
+}
+
+export function itemXp(isCode: boolean, level: 1 | 2 | 3 | 4 | 5): number {
+  return ITEM_XP[isCode ? 'code' : 'quick'][level - 1];
+}
+
+/** Điểm trung bình của một lượt có cả câu nhanh (0 hoặc 100) lẫn bài code (60–100) */
+export function averageScorePct(scores: number[]): number {
+  if (scores.length === 0) return 0;
+  return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
 }
 
 /** Ải Boss: mỗi lần nộp chưa đạt trừ 10%, tối thiểu 60% */

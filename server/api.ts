@@ -1,4 +1,12 @@
 import { BOSS_NODE_IDS, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
+import {
+  deleteAuthorStatements,
+  deleteClassroomStatements,
+  handleBankApi,
+  loadItemResults,
+  sanitizeAssignedItems,
+  saveItemResults,
+} from './bankRoutes.ts';
 import type { D1DatabaseLike, Env } from './d1Types.ts';
 import { verifyGoogleIdToken } from './googleAuth.ts';
 import {
@@ -29,6 +37,8 @@ import { ensureDemoAccounts } from './seed.ts';
 import { getRuntimeSettings, updateRuntimeSettings } from './settings.ts';
 
 const VALID_UNIT_IDS: ReadonlySet<string> = new Set(UNIT_IDS);
+/** Một lượt đồng bộ có thể kèm code của nhiều bài vừa làm */
+const SYNC_BODY_LIMIT = 512 * 1024;
 const SAFE_AVATARS = new Set(['bibi']);
 
 interface TeacherRow {
@@ -73,7 +83,32 @@ interface ProgressRow {
   hearts: number;
   completed_nodes_json: string;
   mistake_stats_json: string;
+  client_state_json?: string;
   updated_at: string;
+}
+
+interface CloudMistakeRecord {
+  exerciseId: string;
+  unitId: string;
+  nodeId: string;
+  conceptTag: string;
+  wrongCount: number;
+  consecutiveCorrect: number;
+  lastWrongAt: string;
+  lastCorrectDate?: string | null;
+}
+
+interface CloudClientState {
+  lastActiveDate?: string | null;
+  todayXp?: number;
+  todayNodesDone?: number;
+  todayPerfectNodes?: number;
+  todayBossPassed?: number;
+  nextHeartAt?: number | null;
+  unlockedUnitJumpIds?: string[];
+  mistakes?: Record<string, CloudMistakeRecord>;
+  theme?: 'light' | 'dark';
+  soundEnabled?: boolean;
 }
 
 interface AssignmentRow {
@@ -81,6 +116,7 @@ interface AssignmentRow {
   classroom_id: string;
   title: string;
   unit_ids_json: string;
+  item_ids_json: string;
   require_boss: number;
   target_xp: number;
   due_at: string | null;
@@ -140,6 +176,7 @@ function serializeAssignment(a: AssignmentRow) {
     classroomId: a.classroom_id,
     title: a.title,
     unitIds: parseJsonSafe<string[]>(a.unit_ids_json, []),
+    itemIds: parseJsonSafe<string[]>(a.item_ids_json, []),
     requireBoss: Number(a.require_boss) === 1,
     targetXp: Number(a.target_xp || 0),
     dueAt: a.due_at || null,
@@ -263,6 +300,147 @@ async function allocateUniqueClassCode(db: D1DatabaseLike, preferred?: string): 
   throw new HttpError(500, 'Không thể tạo mã lớp duy nhất, vui lòng thử lại.');
 }
 
+function sanitizeClientState(raw: unknown): CloudClientState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const obj = raw as Record<string, unknown>;
+  const out: CloudClientState = {};
+  if (obj.lastActiveDate === null || typeof obj.lastActiveDate === 'string') {
+    const d = obj.lastActiveDate ? str(obj.lastActiveDate, 20) : null;
+    if (!d || /^\d{4}-\d{2}-\d{2}$/.test(d)) out.lastActiveDate = d;
+  }
+  if (typeof obj.todayXp === 'number') out.todayXp = Math.max(0, Math.min(100_000, Math.floor(obj.todayXp)));
+  if (typeof obj.todayNodesDone === 'number') out.todayNodesDone = Math.max(0, Math.min(1000, Math.floor(obj.todayNodesDone)));
+  if (typeof obj.todayPerfectNodes === 'number') out.todayPerfectNodes = Math.max(0, Math.min(1000, Math.floor(obj.todayPerfectNodes)));
+  if (typeof obj.todayBossPassed === 'number') out.todayBossPassed = Math.max(0, Math.min(1000, Math.floor(obj.todayBossPassed)));
+  if (obj.nextHeartAt === null) out.nextHeartAt = null;
+  else if (typeof obj.nextHeartAt === 'number' && Number.isFinite(obj.nextHeartAt)) out.nextHeartAt = obj.nextHeartAt;
+  if (Array.isArray(obj.unlockedUnitJumpIds)) out.unlockedUnitJumpIds = sanitizeUnitIds(obj.unlockedUnitJumpIds);
+  if (obj.theme === 'light' || obj.theme === 'dark') out.theme = obj.theme;
+  if (typeof obj.soundEnabled === 'boolean') out.soundEnabled = obj.soundEnabled;
+  if (obj.mistakes && typeof obj.mistakes === 'object' && !Array.isArray(obj.mistakes)) {
+    const mistakes: Record<string, CloudMistakeRecord> = {};
+    for (const [k, v] of Object.entries(obj.mistakes as Record<string, unknown>).slice(0, 500)) {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+      const rec = v as Record<string, unknown>;
+      const exId = str(rec.exerciseId || k, 50);
+      if (!exId) continue;
+      mistakes[exId] = {
+        exerciseId: exId,
+        unitId: str(rec.unitId, 30),
+        nodeId: str(rec.nodeId, 40),
+        conceptTag: str(rec.conceptTag, 80),
+        wrongCount: Math.max(1, Math.min(10_000, Math.floor(Number(rec.wrongCount) || 1))),
+        consecutiveCorrect: Math.max(0, Math.min(100, Math.floor(Number(rec.consecutiveCorrect) || 0))),
+        lastWrongAt: str(rec.lastWrongAt, 40) || new Date().toISOString(),
+        lastCorrectDate: typeof rec.lastCorrectDate === 'string' ? str(rec.lastCorrectDate, 20) : null,
+      };
+    }
+    out.mistakes = mistakes;
+  }
+  return out;
+}
+
+function mergeClientState(prevRaw: CloudClientState, incomingRaw: unknown): CloudClientState {
+  const prev = sanitizeClientState(prevRaw);
+  const inc = sanitizeClientState(incomingRaw);
+  if (Object.keys(inc).length === 0) return prev;
+
+  const prevDate = prev.lastActiveDate || '';
+  const incDate = inc.lastActiveDate || '';
+  let lastActiveDate = prev.lastActiveDate ?? null;
+  let todayXp = prev.todayXp ?? 0;
+  let todayNodesDone = prev.todayNodesDone ?? 0;
+  let todayPerfectNodes = prev.todayPerfectNodes ?? 0;
+  let todayBossPassed = prev.todayBossPassed ?? 0;
+
+  if (incDate > prevDate) {
+    lastActiveDate = inc.lastActiveDate ?? null;
+    todayXp = inc.todayXp ?? 0;
+    todayNodesDone = inc.todayNodesDone ?? 0;
+    todayPerfectNodes = inc.todayPerfectNodes ?? 0;
+    todayBossPassed = inc.todayBossPassed ?? 0;
+  } else if (incDate && incDate === prevDate) {
+    todayXp = Math.max(todayXp, inc.todayXp ?? 0);
+    todayNodesDone = Math.max(todayNodesDone, inc.todayNodesDone ?? 0);
+    todayPerfectNodes = Math.max(todayPerfectNodes, inc.todayPerfectNodes ?? 0);
+    todayBossPassed = Math.max(todayBossPassed, inc.todayBossPassed ?? 0);
+  }
+
+  const mistakes: Record<string, CloudMistakeRecord> = { ...(prev.mistakes || {}) };
+  for (const [id, m] of Object.entries(inc.mistakes || {})) {
+    const old = mistakes[id];
+    if (!old || m.wrongCount > old.wrongCount) {
+      mistakes[id] = m;
+    } else if (m.wrongCount === old.wrongCount) {
+      const mDate = m.lastCorrectDate || '';
+      const oDate = old.lastCorrectDate || '';
+      if (m.consecutiveCorrect > old.consecutiveCorrect || mDate > oDate) {
+        mistakes[id] = m;
+      }
+    }
+  }
+
+  return {
+    lastActiveDate,
+    todayXp,
+    todayNodesDone,
+    todayPerfectNodes,
+    todayBossPassed,
+    nextHeartAt: inc.nextHeartAt !== undefined ? inc.nextHeartAt : (prev.nextHeartAt ?? null),
+    unlockedUnitJumpIds: [...new Set([...(prev.unlockedUnitJumpIds || []), ...(inc.unlockedUnitJumpIds || [])])],
+    mistakes,
+    theme: inc.theme ?? prev.theme,
+    soundEnabled: inc.soundEnabled !== undefined ? inc.soundEnabled : prev.soundEnabled,
+  };
+}
+
+/** Tạo lớp Tự học Đám mây (TUHOC) khi có người học chọn tự học mà chưa vào lớp thầy cô */
+async function ensureSelfStudyClassroom(db: D1DatabaseLike): Promise<ClassroomRow> {
+  const existing = await db.prepare("SELECT * FROM classrooms WHERE code = 'TUHOC'").first<ClassroomRow>();
+  if (existing) return existing;
+  const anyTeacher = await db.prepare('SELECT id FROM teachers ORDER BY is_admin DESC LIMIT 1').first<{ id: string }>();
+  let ownerId = anyTeacher?.id;
+  const now = new Date().toISOString();
+  if (!ownerId) {
+    ownerId = 't_system_self';
+    const { hash, salt } = await hashSecret(randomHex(24));
+    await db
+      .prepare(
+        'INSERT OR IGNORE INTO teachers (id, username, display_name, is_admin, pass_hash, salt, created_at) VALUES (?, ?, ?, 0, ?, ?, ?)',
+      )
+      .bind(ownerId, 'system_self', 'Hệ thống Tự học PyHero', hash, salt, now)
+      .run();
+  }
+  await db
+    .prepare(
+      'INSERT OR IGNORE INTO classrooms (id, code, name, teacher_id, allow_self_join, unlocked_units_json, created_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
+    )
+    .bind('cls_self_study', 'TUHOC', 'Tự học Đám mây PyHero', ownerId, '[]', now)
+    .run();
+  return (await db.prepare("SELECT * FROM classrooms WHERE code = 'TUHOC'").first<ClassroomRow>())!;
+}
+
+async function findClassroomByCode(db: D1DatabaseLike, code: string): Promise<ClassroomRow | null> {
+  if (!code) return null;
+  if (code === 'TUHOC') return ensureSelfStudyClassroom(db);
+  return db.prepare('SELECT * FROM classrooms WHERE code = ?').bind(code).first<ClassroomRow>();
+}
+
+/** Tiến độ đã lưu của học sinh, gửi về máy ngay sau khi đăng nhập */
+async function loadSavedProgress(db: D1DatabaseLike, studentId: string) {
+  const prog = await db.prepare('SELECT * FROM student_progress WHERE student_id = ?').bind(studentId).first<ProgressRow>();
+  if (!prog) return null;
+  return {
+    xp: Number(prog.xp || 0),
+    streak: Number(prog.streak || 0),
+    hearts: Number(prog.hearts ?? 5),
+    completedNodes: parseJsonSafe<Record<string, unknown>>(prog.completed_nodes_json, {}),
+    mistakeStats: parseJsonSafe<Record<string, number>>(prog.mistake_stats_json, {}),
+    clientState: sanitizeClientState(parseJsonSafe<CloudClientState>(prog.client_state_json, {})),
+    itemResults: await loadItemResults(db, studentId),
+  };
+}
+
 async function buildStudentClassroomPayload(db: D1DatabaseLike, student: StudentRow, classroom: ClassroomRow) {
   const [assignmentsRes, rosterRes] = await Promise.all([
     db.prepare('SELECT * FROM assignments WHERE classroom_id = ? ORDER BY created_at DESC').bind(classroom.id).all<AssignmentRow>(),
@@ -356,21 +534,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const st = await db.prepare('SELECT * FROM students WHERE id = ?').bind(s.subjectId).first<StudentRow>();
       if (!st) return json({ success: true, role: null });
       const cls = await db.prepare('SELECT * FROM classrooms WHERE id = ?').bind(st.classroom_id).first<ClassroomRow>();
-      const prog = await db.prepare('SELECT * FROM student_progress WHERE student_id = ?').bind(st.id).first<ProgressRow>();
       return json({
         success: true,
         role: 'student',
         student: serializeStudentPublic(st),
         classroom: cls ? serializeClassroom(cls) : null,
-        progress: prog
-          ? {
-              xp: Number(prog.xp || 0),
-              streak: Number(prog.streak || 0),
-              hearts: Number(prog.hearts ?? 5),
-              completedNodes: parseJsonSafe<Record<string, unknown>>(prog.completed_nodes_json, {}),
-              mistakeStats: parseJsonSafe<Record<string, unknown>>(prog.mistake_stats_json, {}),
-            }
-          : null,
+        progress: await loadSavedProgress(db, st.id),
       });
     }
 
@@ -398,6 +567,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           hearts?: number;
           completedNodes?: Record<string, unknown>;
           mistakeStats?: Record<string, number>;
+          clientState?: unknown;
         };
       }>(request);
 
@@ -465,7 +635,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       // Google Student Flow
       const classCode = str(body.classCode, 12).toUpperCase();
       if (classCode) {
-        const cls = await db.prepare('SELECT * FROM classrooms WHERE code = ?').bind(classCode).first<ClassroomRow>();
+        const cls = await findClassroomByCode(db, classCode);
         if (!cls) throw new HttpError(404, 'Không tìm thấy lớp học với mã này. Hãy hỏi lại thầy/cô nhé.');
         let student = await db
           .prepare('SELECT * FROM students WHERE classroom_id = ? AND (google_sub = ? OR LOWER(email) = ?) LIMIT 1')
@@ -485,6 +655,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           const initHearts = Math.max(0, Math.min(5, Number(body.initialProgress?.hearts ?? 5)));
           const initNodes = JSON.stringify(body.initialProgress?.completedNodes || {});
           const initMistakes = JSON.stringify(body.initialProgress?.mistakeStats || {});
+          const initClientState = JSON.stringify(sanitizeClientState(body.initialProgress?.clientState));
           await db.batch([
             db
               .prepare(
@@ -493,9 +664,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
               .bind(studentId, cls.id, username, profile.name, profile.email, profile.sub, 'bibi', hash, salt, now),
             db
               .prepare(
-                'INSERT INTO student_progress (student_id, xp, streak, hearts, completed_nodes_json, mistake_stats_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO student_progress (student_id, xp, streak, hearts, completed_nodes_json, mistake_stats_json, client_state_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
               )
-              .bind(studentId, initXp, initStreak, initHearts, initNodes, initMistakes, now),
+              .bind(studentId, initXp, initStreak, initHearts, initNodes, initMistakes, initClientState, now),
           ]);
           student = (await db.prepare('SELECT * FROM students WHERE id = ?').bind(studentId).first<StudentRow>())!;
         } else if (student.google_sub !== profile.sub || student.email !== profile.email) {
@@ -508,22 +679,13 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         }
 
         const token = await createSession(db, 'student', student.id);
-        const prog = await db.prepare('SELECT * FROM student_progress WHERE student_id = ?').bind(student.id).first<ProgressRow>();
         const payload = await buildStudentClassroomPayload(db, student, cls);
         return json({
           success: true,
           role: 'student',
           token,
           student: serializeStudentPublic(student),
-          progress: prog
-            ? {
-                xp: Number(prog.xp || 0),
-                streak: Number(prog.streak || 0),
-                hearts: Number(prog.hearts ?? 5),
-                completedNodes: parseJsonSafe<Record<string, unknown>>(prog.completed_nodes_json, {}),
-                mistakeStats: parseJsonSafe<Record<string, number>>(prog.mistake_stats_json, {}),
-              }
-            : null,
+          progress: await loadSavedProgress(db, student.id),
           ...payload,
         });
       }
@@ -550,22 +712,13 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         throw new HttpError(404, 'Lớp học liên kết với tài khoản Google này không còn tồn tại.');
       }
       const token = await createSession(db, 'student', existingStudent.id);
-      const prog = await db.prepare('SELECT * FROM student_progress WHERE student_id = ?').bind(existingStudent.id).first<ProgressRow>();
       const payload = await buildStudentClassroomPayload(db, existingStudent, cls);
       return json({
         success: true,
         role: 'student',
         token,
         student: serializeStudentPublic(existingStudent),
-        progress: prog
-          ? {
-              xp: Number(prog.xp || 0),
-              streak: Number(prog.streak || 0),
-              hearts: Number(prog.hearts ?? 5),
-              completedNodes: parseJsonSafe<Record<string, unknown>>(prog.completed_nodes_json, {}),
-              mistakeStats: parseJsonSafe<Record<string, number>>(prog.mistake_stats_json, {}),
-            }
-          : null,
+        progress: await loadSavedProgress(db, existingStudent.id),
         ...payload,
       });
     }
@@ -771,21 +924,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         .prepare('SELECT id FROM classrooms WHERE teacher_id = ?')
         .bind(targetId)
         .all<{ id: string }>();
-      const stmts = [
+      await db.batch([
+        ...clsRows.results.flatMap((c) => deleteClassroomStatements(db, c.id)),
+        ...deleteAuthorStatements(db, targetId),
         db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(targetId),
         db.prepare('DELETE FROM teachers WHERE id = ?').bind(targetId),
-      ];
-      for (const c of clsRows.results) {
-        stmts.unshift(
-          db.prepare('DELETE FROM boss_submissions WHERE classroom_id = ?').bind(c.id),
-          db.prepare('DELETE FROM student_progress WHERE student_id IN (SELECT id FROM students WHERE classroom_id = ?)').bind(c.id),
-          db.prepare('DELETE FROM sessions WHERE subject_id IN (SELECT id FROM students WHERE classroom_id = ?)').bind(c.id),
-          db.prepare('DELETE FROM students WHERE classroom_id = ?').bind(c.id),
-          db.prepare('DELETE FROM assignments WHERE classroom_id = ?').bind(c.id),
-          db.prepare('DELETE FROM classrooms WHERE id = ?').bind(c.id),
-        );
-      }
-      await db.batch(stmts);
+      ]);
       return json({ success: true });
     }
 
@@ -795,14 +939,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const classId = adminClassMatch[1];
       const cls = await db.prepare('SELECT id FROM classrooms WHERE id = ?').bind(classId).first();
       if (!cls) throw new HttpError(404, 'Không tìm thấy lớp học.');
-      await db.batch([
-        db.prepare('DELETE FROM boss_submissions WHERE classroom_id = ?').bind(classId),
-        db.prepare('DELETE FROM student_progress WHERE student_id IN (SELECT id FROM students WHERE classroom_id = ?)').bind(classId),
-        db.prepare('DELETE FROM sessions WHERE subject_id IN (SELECT id FROM students WHERE classroom_id = ?)').bind(classId),
-        db.prepare('DELETE FROM students WHERE classroom_id = ?').bind(classId),
-        db.prepare('DELETE FROM assignments WHERE classroom_id = ?').bind(classId),
-        db.prepare('DELETE FROM classrooms WHERE id = ?').bind(classId),
-      ]);
+      await db.batch(deleteClassroomStatements(db, classId));
       return json({ success: true });
     }
 
@@ -1053,6 +1190,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       await requireTeacherClassroom(db, s.subjectId, st.classroom_id);
       await db.batch([
         db.prepare('DELETE FROM boss_submissions WHERE student_id = ?').bind(st.id),
+        db.prepare('DELETE FROM item_results WHERE student_id = ?').bind(st.id),
         db.prepare('DELETE FROM student_progress WHERE student_id = ?').bind(st.id),
         db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(st.id),
         db.prepare('DELETE FROM students WHERE id = ?').bind(st.id),
@@ -1067,6 +1205,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const body = await readJson<{
         title?: string;
         unitIds?: string[];
+        itemIds?: string[];
         requireBoss?: boolean;
         targetXp?: number;
         dueAt?: string;
@@ -1075,7 +1214,10 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const title = str(body.title, 120);
       if (title.length < 2) throw new HttpError(400, 'Tiêu đề bài giao cần ít nhất 2 ký tự.');
       const unitIds = sanitizeUnitIds(body.unitIds);
-      if (unitIds.length === 0) throw new HttpError(400, 'Hãy chọn ít nhất 1 chuyên đề (Unit) để giao.');
+      const itemIds = await sanitizeAssignedItems(db, cls.teacher_id, body.itemIds);
+      if (unitIds.length === 0 && itemIds.length === 0) {
+        throw new HttpError(400, 'Hãy chọn ít nhất 1 chuyên đề (Unit) hoặc 1 bài trong Kho để giao.');
+      }
 
       const id = `asg_${randomHex(8)}`;
       const now = new Date().toISOString();
@@ -1086,9 +1228,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const stmts = [
         db
           .prepare(
-            'INSERT INTO assignments (id, classroom_id, title, unit_ids_json, require_boss, target_xp, due_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO assignments (id, classroom_id, title, unit_ids_json, item_ids_json, require_boss, target_xp, due_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
           )
-          .bind(id, cls.id, title, JSON.stringify(unitIds), requireBoss, targetXp, dueAt, now),
+          .bind(id, cls.id, title, JSON.stringify(unitIds), JSON.stringify(itemIds), requireBoss, targetXp, dueAt, now),
       ];
 
       let nextUnlocked = parseJsonSafe<string[]>(cls.unlocked_units_json, []);
@@ -1233,11 +1375,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           hearts?: number;
           completedNodes?: Record<string, unknown>;
           mistakeStats?: Record<string, number>;
+          clientState?: unknown;
         };
       }>(request);
 
       const code = str(body.classCode, 12).toUpperCase();
-      const cls = await db.prepare('SELECT * FROM classrooms WHERE code = ?').bind(code).first<ClassroomRow>();
+      const cls = await findClassroomByCode(db, code);
       if (!cls) throw new HttpError(404, 'Không tìm thấy lớp học với mã này. Hãy hỏi lại thầy/cô nhé.');
       if (Number(cls.allow_self_join) !== 1) {
         throw new HttpError(403, 'Lớp học này đang khóa tự đăng ký. Hãy đăng nhập bằng tài khoản thầy/cô đã cấp.');
@@ -1271,6 +1414,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const initHearts = Math.max(0, Math.min(5, Number(body.initialProgress?.hearts ?? 5)));
       const initNodes = JSON.stringify(body.initialProgress?.completedNodes || {});
       const initMistakes = JSON.stringify(body.initialProgress?.mistakeStats || {});
+      const initClientState = JSON.stringify(sanitizeClientState(body.initialProgress?.clientState));
 
       await db.batch([
         db
@@ -1280,9 +1424,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           .bind(studentId, cls.id, username, displayName, avatar, hash, salt, now),
         db
           .prepare(
-            'INSERT INTO student_progress (student_id, xp, streak, hearts, completed_nodes_json, mistake_stats_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO student_progress (student_id, xp, streak, hearts, completed_nodes_json, mistake_stats_json, client_state_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
           )
-          .bind(studentId, initXp, initStreak, initHearts, initNodes, initMistakes, now),
+          .bind(studentId, initXp, initStreak, initHearts, initNodes, initMistakes, initClientState, now),
       ]);
 
       const token = await createSession(db, 'student', studentId);
@@ -1293,6 +1437,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           success: true,
           token,
           student: serializeStudentPublic(studentRow),
+          progress: await loadSavedProgress(db, studentId),
           ...payload,
         },
         201,
@@ -1303,7 +1448,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const body = await readJson<{ classCode?: string; username?: string; pin?: string }>(request);
       const code = str(body.classCode, 12).toUpperCase();
       const username = str(body.username, 40).toLowerCase();
-      const cls = await db.prepare('SELECT * FROM classrooms WHERE code = ?').bind(code).first<ClassroomRow>();
+      const cls = await findClassroomByCode(db, code);
       const row = cls
         ? await db
             .prepare('SELECT * FROM students WHERE classroom_id = ? AND username = ?')
@@ -1331,22 +1476,13 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }
 
       const token = await createSession(db, 'student', row.id);
-      const prog = await db.prepare('SELECT * FROM student_progress WHERE student_id = ?').bind(row.id).first<ProgressRow>();
       const payload = await buildStudentClassroomPayload(db, row, cls);
 
       return json({
         success: true,
         token,
         student: serializeStudentPublic(row),
-        progress: prog
-          ? {
-              xp: Number(prog.xp || 0),
-              streak: Number(prog.streak || 0),
-              hearts: Number(prog.hearts ?? 5),
-              completedNodes: parseJsonSafe<Record<string, unknown>>(prog.completed_nodes_json, {}),
-              mistakeStats: parseJsonSafe<Record<string, number>>(prog.mistake_stats_json, {}),
-            }
-          : null,
+        progress: await loadSavedProgress(db, row.id),
         ...payload,
       });
     }
@@ -1359,6 +1495,40 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       if (!cls) throw new HttpError(404, 'Lớp học không còn tồn tại.');
       const payload = await buildStudentClassroomPayload(db, st, cls);
       return json({ success: true, ...payload });
+    }
+
+    if (path === '/api/student/switch-class' && method === 'POST') {
+      const s = await requireRole(db, request, 'student');
+      const st = await db.prepare('SELECT * FROM students WHERE id = ?').bind(s.subjectId).first<StudentRow>();
+      if (!st) throw new HttpError(404, 'Không tìm thấy học sinh.');
+
+      const body = await readJson<{ classCode?: string }>(request);
+      const code = str(body.classCode, 12).toUpperCase();
+      const targetCls = await findClassroomByCode(db, code);
+      if (!targetCls) {
+        throw new HttpError(404, 'Không tìm thấy lớp học với mã này. Hãy kiểm tra lại mã lớp nhé.');
+      }
+      if (targetCls.id === st.classroom_id) {
+        const payload = await buildStudentClassroomPayload(db, st, targetCls);
+        return json({ success: true, student: serializeStudentPublic(st), ...payload });
+      }
+      if (Number(targetCls.allow_self_join) !== 1) {
+        throw new HttpError(403, 'Lớp học này đang khóa tự tham gia.');
+      }
+
+      const nextUsername = await allocateUniqueStudentUsername(db, targetCls.id, st.username);
+      await db.batch([
+        db.prepare('UPDATE students SET classroom_id = ?, username = ? WHERE id = ?').bind(targetCls.id, nextUsername, st.id),
+        db.prepare('UPDATE item_results SET classroom_id = ? WHERE student_id = ?').bind(targetCls.id, st.id),
+        db.prepare('UPDATE boss_submissions SET classroom_id = ? WHERE student_id = ?').bind(targetCls.id, st.id),
+      ]);
+      const updatedSt = (await db.prepare('SELECT * FROM students WHERE id = ?').bind(st.id).first<StudentRow>())!;
+      const payload = await buildStudentClassroomPayload(db, updatedSt, targetCls);
+      return json({
+        success: true,
+        student: serializeStudentPublic(updatedSt),
+        ...payload,
+      });
     }
 
     if (path === '/api/student/sync' && method === 'POST') {
@@ -1375,8 +1545,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         avatar?: string;
         completedNodes?: Record<string, { bestAccuracy?: number; xpEarned?: number; completedAt?: string; attempts?: number }>;
         mistakeStats?: Record<string, number>;
-      }>(request);
+        clientState?: unknown;
+        itemResults?: unknown;
+        pullItemResults?: boolean;
+      }>(request, SYNC_BODY_LIMIT);
 
+      await saveItemResults(db, st, body.itemResults);
       if (body.avatar && SAFE_AVATARS.has(str(body.avatar, 16))) {
         const cleanAvatar = str(body.avatar, 16);
         await db.prepare('UPDATE students SET avatar = ? WHERE id = ?').bind(cleanAvatar, st.id).run();
@@ -1389,6 +1563,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         {},
       );
       const prevMistakes = parseJsonSafe<Record<string, number>>(existing?.mistake_stats_json, {});
+      const prevClientState = parseJsonSafe<CloudClientState>(existing?.client_state_json, {});
+      const mergedClientState = mergeClientState(prevClientState, body.clientState);
 
       const mergedNodes = { ...prevNodes };
       if (body.completedNodes && typeof body.completedNodes === 'object') {
@@ -1410,6 +1586,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           mergedMistakes[exId] = Math.max(Number(mergedMistakes[exId] || 0), Number(cnt || 0));
         }
       }
+      for (const [exId, rec] of Object.entries(mergedClientState.mistakes || {})) {
+        mergedMistakes[exId] = Math.max(Number(mergedMistakes[exId] || 0), rec.wrongCount);
+      }
 
       const nextXp = Math.max(Number(existing?.xp || 0), Math.min(1_000_000, Number(body.xp || 0) || 0));
       // Streak phải giảm được khi học sinh bỏ ngày học, nên lấy giá trị mới nhất thay vì giá trị lớn nhất
@@ -1422,17 +1601,27 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
       await db
         .prepare(
-          `INSERT INTO student_progress (student_id, xp, streak, hearts, completed_nodes_json, mistake_stats_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO student_progress (student_id, xp, streak, hearts, completed_nodes_json, mistake_stats_json, client_state_json, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(student_id) DO UPDATE SET
              xp = excluded.xp,
              streak = excluded.streak,
              hearts = excluded.hearts,
              completed_nodes_json = excluded.completed_nodes_json,
              mistake_stats_json = excluded.mistake_stats_json,
+             client_state_json = excluded.client_state_json,
              updated_at = excluded.updated_at`,
         )
-        .bind(st.id, nextXp, nextStreak, nextHearts, JSON.stringify(mergedNodes), JSON.stringify(mergedMistakes), now)
+        .bind(
+          st.id,
+          nextXp,
+          nextStreak,
+          nextHearts,
+          JSON.stringify(mergedNodes),
+          JSON.stringify(mergedMistakes),
+          JSON.stringify(mergedClientState),
+          now,
+        )
         .run();
 
       const payload = await buildStudentClassroomPayload(db, st, cls);
@@ -1444,6 +1633,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           hearts: nextHearts,
           completedNodes: mergedNodes,
           mistakeStats: mergedMistakes,
+          clientState: mergedClientState,
+          ...(body.pullItemResults ? { itemResults: await loadItemResults(db, st.id) } : {}),
         },
         ...payload,
       });
@@ -1483,7 +1674,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       return json({ success: true, id, createdAt: now }, 201);
     }
 
-    return fail(404, 'Không tìm thấy API.');
+    return (await handleBankApi(db, request, path, url)) ?? fail(404, 'Không tìm thấy API.');
   } catch (err) {
     if (err instanceof HttpError) {
       return fail(err.status, err.message, err.extra);

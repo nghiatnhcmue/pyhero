@@ -1,4 +1,5 @@
 import type { CurriculumUnit } from '../../types/curriculum.ts';
+import { bug, card, fill, node, order, out, prog, quiz } from './build.ts';
 
 export const unit7: CurriculumUnit = {
   id: 'unit-7',
@@ -69,6 +70,15 @@ export const unit7: CurriculumUnit = {
       expectedOutput: '4\n-1\n2',
       tip: 'Chỉ cần biết có hay không thì dùng "trinh" in s. Cần biết nằm ở đâu thì dùng find().',
     },
+    card(
+      'u7-hb-6',
+      '6. Duyệt ký tự, ord() và chr()',
+      'TỪNG KÝ TỰ',
+      'for c in s: duyệt từng ký tự của xâu. Mỗi ký tự có một mã số: ord("A") là 65, chr(65) là "A". Các chữ cái tiếng Anh đứng liền nhau trong bảng mã nên có thể cộng trừ mã để tìm chữ kế tiếp. isdigit(), isalpha(), isupper() cho biết loại ký tự.',
+      's = "Tin10"\nfor c in s:\n    if c.isdigit():\n        print(c, "là chữ số")\nprint(ord("A"), chr(ord("A") + 2))',
+      '1 là chữ số\n0 là chữ số\n65 C',
+      'So sánh xâu cũng theo mã ký tự, nên "Z" < "a" là True vì chữ hoa có mã nhỏ hơn chữ thường.',
+    ),
   ],
   nodes: [
     {
@@ -79,6 +89,7 @@ export const unit7: CurriculumUnit = {
       subtitle: 'strip(), lower(), upper(), title()',
       kind: 'concept',
       xpReward: 25,
+      introCardIds: ['u7-hb-1', 'u7-hb-2'],
       exercises: [
         {
           id: 'u7-n1-e1',
@@ -144,6 +155,7 @@ export const unit7: CurriculumUnit = {
       subtitle: 'Biến hóa giữa chuỗi và danh sách từ',
       kind: 'practice',
       xpReward: 30,
+      introCardIds: ['u7-hb-3', 'u7-hb-5'],
       exercises: [
         {
           id: 'u7-n2-e1',
@@ -220,6 +232,7 @@ export const unit7: CurriculumUnit = {
       subtitle: 'Sửa lỗi sửa trực tiếp xâu & cú pháp join()',
       kind: 'bug_hunter',
       xpReward: 30,
+      introCardIds: ['u7-hb-4'],
       exercises: [
         {
           id: 'u7-n3-e1',
@@ -299,6 +312,7 @@ export const unit7: CurriculumUnit = {
       subtitle: 'Thao tác chuỗi tổng hợp',
       kind: 'review',
       xpReward: 35,
+      introCardIds: ['u7-hb-6'],
       exercises: [
         {
           id: 'u7-n4-e1',
@@ -363,10 +377,40 @@ export const unit7: CurriculumUnit = {
         },
       ],
     },
+    node(7, 6, 'lab', 'Viết code xử lí xâu', 'Đếm, tách và biến đổi xâu', [], [
+      prog('u7-n6-c1', 'Đếm ký tự', 'Đếm chữ a', 'Đọc một dòng chữ. Đếm xem có bao nhiêu chữ a, tính cả chữ A viết hoa, rồi in ra.', 'Chuyển hết về chữ thường rồi đếm một loại ký tự là đủ.', {
+        io: [['Banana', '3'], ['An va Anh', '3'], ['Python', '0', 'Thử với xâu không có chữ a.'], ['AAaa', '4', 'Đếm cả chữ hoa lẫn chữ thường.']],
+        start: 's = input()\n# Đếm chữ a, không phân biệt hoa thường\n',
+        sol: 's = input()\nprint(s.lower().count("a"))',
+        hints: ['s.lower() cho bản sao viết thường của s.', 's.count("a") đếm số lần xuất hiện.', 'Gọi nối tiếp được: s.lower().count("a")'],
+      }),
+      prog('u7-n6-c2', 'Tách từ', 'Từ dài nhất', 'Đọc một câu. In ra từ dài nhất trong câu. Nếu có nhiều từ dài bằng nhau, in từ xuất hiện đầu tiên.', 'Tách câu bằng split() rồi tìm từ dài nhất giống như tìm số lớn nhất, chỉ khác là so sánh len().', {
+        io: [['toi hoc lap trinh', 'trinh'], ['Python', 'Python'], ['ban mua hai cai but', 'ban', 'Dài bằng nhau thì lấy từ đầu tiên.'], ['mot   hai   bon', 'mot', 'split() không tham số tự bỏ dấu cách thừa.']],
+        start: 'tu = input().split()\ndai_nhat = tu[0]\n# Duyệt từng từ để tìm từ dài nhất\n\nprint(dai_nhat)\n',
+        sol: 'tu = input().split()\ndai_nhat = tu[0]\nfor t in tu:\n    if len(t) > len(dai_nhat):\n        dai_nhat = t\nprint(dai_nhat)',
+        hints: ['Duyệt bằng for t in tu:', 'So sánh độ dài: len(t) > len(dai_nhat)', 'Dùng dấu > để giữ lại từ đầu tiên khi độ dài bằng nhau.'],
+        mustUse: ['for'],
+      }),
+      prog('u7-n6-c3', 'Mã hóa với ord() và chr()', 'Mật mã dịch chữ', 'Dòng 1 là một từ chỉ gồm chữ cái thường a–z. Dòng 2 là số k (0 đến 25). Dịch mỗi chữ cái đi k vị trí trong bảng chữ cái, quá z thì quay lại a. In từ sau khi dịch.', 'Đổi chữ thành số 0 đến 25, cộng k, lấy dư cho 26 để quay vòng, rồi đổi lại thành chữ.', {
+        io: [['abc\n2', 'cde'], ['xyz\n3', 'abc'], ['python\n0', 'python', 'Thử với k = 0.'], ['zebra\n25', 'ydaqz', 'Nhớ lấy dư cho 26 để quay vòng.']],
+        start: 's = input()\nk = int(input())\nkq = ""\nfor c in s:\n    # Đổi c sang số thứ tự 0..25, dịch k, đổi lại thành chữ\n    pass\nprint(kq)\n',
+        sol: 's = input()\nk = int(input())\nkq = ""\nfor c in s:\n    vt = (ord(c) - ord("a") + k) % 26\n    kq = kq + chr(ord("a") + vt)\nprint(kq)',
+        hints: ['Số thứ tự của c là ord(c) - ord("a").', 'Cộng k rồi lấy % 26 để quay vòng về đầu bảng chữ cái.', 'Đổi ngược lại: chr(ord("a") + vt), rồi nối vào kq.'],
+        mustUse: ['for'],
+      }),
+    ]),
+    node(7, 7, 'extra', 'Luyện thêm Unit 7', 'Xâu trong nhiều tình huống', [], [
+      out('u7-n7-e1', 'Cắt lát xâu', 'Xâu cũng cắt lát được như danh sách. Kết quả là gì?', 's = "LAPTRINH"\nprint(s[:3], s[-4:])', ['LAP RINH', 'LAPT RINH', 'LAP TRIN', 'LA RINH'], 's[:3] lấy ba ký tự đầu, s[-4:] lấy bốn ký tự cuối.'),
+      out('u7-n7-e2', 'Tách xâu theo dấu gạch', 'Danh sách thu được có mấy phần tử?', 's = "2026-12-17"\np = s.split("-")\nprint(p[2], len(p))', ['17 3', '12 3', '17 2', '2026 3'], 'Tách theo dấu gạch được ["2026", "12", "17"], gồm 3 phần tử, p[2] là "17".'),
+      quiz('u7-n7-e3', 'So sánh xâu', 'Biểu thức nào cho kết quả True?', ['"an" < "binh"', '"9" < "10"', '"a" < "Z"', '"Anh" == "anh"'], 'Xâu được so sánh từng ký tự theo mã. "a" đứng trước "b" nên biểu thức đầu đúng. "9" lớn hơn "1", và chữ hoa có mã nhỏ hơn chữ thường.'),
+      fill('u7-n7-e4', 'Lọc chữ số trong xâu', 'Điền phương thức để chỉ giữ lại các chữ số:', 's = "Phòng 203B"\nkq = ""\nfor c in s:\n    if c.{{0}}():\n        kq += c\nprint(kq)', ['isdigit', 'isalpha', 'isupper', 'islower'], 'isdigit() đúng với ký tự là chữ số. Các phương thức kia kiểm tra chữ cái, chữ hoa và chữ thường.'),
+      bug('u7-n7-e5', 'find() trả về -1', 'Cần in Không có khi xâu không chứa "@". Sửa dòng 2:', 's = "an.gmail.com"\nif s.find("@") == 0:\n    print("Không có")\nelse:\n    print("Có")', 2, ['Không có thông báo lỗi, nhưng in ra "Có" thay vì "Không có"', 'Khi không tìm thấy, find() trả về -1 chứ không phải 0.'], ['if s.find("@") == -1:', 'if s.find("@") > 0:', 'if "@" in s:', 'if s.find("@") == None:'], 'Không có', 'Giá trị 0 nghĩa là tìm thấy ngay ở vị trí đầu tiên. Có thể viết rõ hơn: if "@" not in s:'),
+      order('u7-n7-e6', 'Đảo thứ tự các từ', 'Đề cho sẵn s = "tôi học Python". Sắp xếp để đảo thứ tự các từ rồi in ra:', 'tu = s.split()\ntu.reverse()\nkq = " ".join(tu)\nprint(kq)', 'Python học tôi', 'Tách câu thành danh sách từ, đảo danh sách bằng reverse(), rồi ghép lại bằng dấu cách.', { verify: { before: 's = "tôi học Python"' } }),
+    ]),
     {
       id: 'unit-7-node-5',
       unitId: 'unit-7',
-      index: 5,
+      index: 7,
       title: 'Ải Boss Unit 7: Chuẩn Hóa Họ Tên',
       subtitle: 'Xử lý chuỗi thực chiến với split/join/title',
       kind: 'boss',

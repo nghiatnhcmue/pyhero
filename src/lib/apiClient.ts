@@ -1,3 +1,11 @@
+import type {
+  CloudClientState,
+  CompletedNodeRecord,
+  ItemResultRecord,
+  ServerItemResult,
+} from './engine/learningState.ts';
+import type { PublicBankItem, TeacherBankItem } from './bank/itemContent.ts';
+
 export interface ApiResult<T = Record<string, unknown>> {
   success: boolean;
   error?: string;
@@ -108,10 +116,21 @@ export interface AssignmentInfo {
   classroomId: string;
   title: string;
   unitIds: string[];
+  itemIds: string[];
   requireBoss: boolean;
   targetXp: number;
   dueAt: string | null;
   createdAt: string;
+}
+
+export interface CloudStudentProgress {
+  xp: number;
+  streak: number;
+  hearts: number;
+  completedNodes: Record<string, CompletedNodeRecord>;
+  mistakeStats: Record<string, number>;
+  itemResults?: Record<string, ServerItemResult>;
+  clientState?: CloudClientState;
 }
 
 export interface LeaderboardEntry {
@@ -141,6 +160,14 @@ export interface StudentSessionPayload {
 export const apiClient = {
   health: () => apiFetch<{ hasD1: boolean }>('/api/health'),
   authConfig: () => apiFetch<AuthConfigData>('/api/auth/config'),
+  authMe: (token: string) =>
+    apiFetch<{
+      role: 'student' | 'teacher' | 'admin' | null;
+      teacher?: TeacherPublic;
+      student?: StudentSessionPayload['student'];
+      classroom?: ClassroomInfo | null;
+      progress?: CloudStudentProgress | null;
+    }>('/api/auth/me', { method: 'GET' }, token),
   logout: (token: string) => apiFetch('/api/auth/logout', { method: 'POST' }, token),
 
   googleAuth: (payload: {
@@ -157,13 +184,7 @@ export const apiClient = {
       classroom?: ClassroomInfo;
       assignments?: AssignmentInfo[];
       leaderboard?: LeaderboardEntry[];
-      progress?: {
-        xp: number;
-        streak: number;
-        hearts: number;
-        completedNodes: Record<string, unknown>;
-        mistakeStats: Record<string, number>;
-      } | null;
+      progress?: CloudStudentProgress | null;
     }>('/api/auth/google', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Student
@@ -173,9 +194,13 @@ export const apiClient = {
     username: string;
     pin: string;
     avatar: string;
-    initialProgress: unknown;
+    initialProgress?: unknown;
   }) =>
-    apiFetch<StudentSessionPayload>('/api/student/join', {
+    apiFetch<
+      StudentSessionPayload & {
+        progress?: CloudStudentProgress | null;
+      }
+    >('/api/student/join', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -183,18 +208,19 @@ export const apiClient = {
   studentLogin: (payload: { classCode: string; username: string; pin: string }) =>
     apiFetch<
       StudentSessionPayload & {
-        progress?: {
-          xp: number;
-          streak: number;
-          hearts: number;
-          completedNodes: Record<string, unknown>;
-          mistakeStats: Record<string, number>;
-        } | null;
+        progress?: CloudStudentProgress | null;
       }
     >('/api/student/login', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  studentSwitchClass: (token: string, classCode: string) =>
+    apiFetch<StudentSessionPayload>(
+      '/api/student/switch-class',
+      { method: 'POST', body: JSON.stringify({ classCode }) },
+      token,
+    ),
 
   studentClassroom: (token: string) =>
     apiFetch<{ classroom: ClassroomInfo; assignments: AssignmentInfo[]; leaderboard: LeaderboardEntry[] }>(
@@ -212,19 +238,17 @@ export const apiClient = {
       avatar?: string;
       completedNodes: Record<string, unknown>;
       mistakeStats: Record<string, number>;
+      clientState?: CloudClientState;
+      itemResults?: Array<ItemResultRecord & { itemId: string }>;
+      /** Lấy về toàn bộ kết quả đã lưu, chỉ cần một lần mỗi khi mở app */
+      pullItemResults?: boolean;
     },
   ) =>
     apiFetch<{
       classroom: ClassroomInfo;
       assignments: AssignmentInfo[];
       leaderboard: LeaderboardEntry[];
-      progress: {
-        xp: number;
-        streak: number;
-        hearts: number;
-        completedNodes: Record<string, unknown>;
-        mistakeStats: Record<string, number>;
-      };
+      progress: CloudStudentProgress;
     }>('/api/student/sync', { method: 'POST', body: JSON.stringify(payload) }, token),
 
   studentSubmitBoss: (
@@ -341,7 +365,8 @@ export const apiClient = {
     classId: string,
     payload: {
       title: string;
-      unitIds: string[];
+      unitIds?: string[];
+      itemIds?: string[];
       requireBoss?: boolean;
       targetXp?: number;
       dueAt?: string;
@@ -356,6 +381,81 @@ export const apiClient = {
 
   teacherDeleteAssignment: (token: string, assignmentId: string) =>
     apiFetch(`/api/teacher/assignments/${encodeURIComponent(assignmentId)}`, { method: 'DELETE' }, token),
+
+  teacherAssignmentResults: (token: string, assignmentId: string) =>
+    apiFetch<{
+      itemIds: string[];
+      students: Array<{
+        id: string;
+        displayName: string;
+        username: string;
+        results: Record<string, ServerItemResult>;
+      }>;
+    }>(`/api/teacher/assignments/${encodeURIComponent(assignmentId)}/results`, { method: 'GET' }, token),
+
+  teacherAssignmentCode: (token: string, assignmentId: string, studentId: string, itemId: string) =>
+    apiFetch<{ code: string; result: ServerItemResult }>(
+      `/api/teacher/assignments/${encodeURIComponent(assignmentId)}/code?student=${encodeURIComponent(studentId)}&item=${encodeURIComponent(itemId)}`,
+      { method: 'GET' },
+      token,
+    ),
+
+  // Exercise Bank
+  bankPublicItems: (unitId: string) =>
+    apiFetch<{ items: PublicBankItem[] }>(`/api/bank/items?unit=${encodeURIComponent(unitId)}`),
+
+  bankItemsByIds: (ids: string[], token?: string | null) =>
+    apiFetch<{ items: PublicBankItem[] }>(
+      `/api/bank/items?ids=${ids.map((id) => encodeURIComponent(id)).join(',')}`,
+      { method: 'GET' },
+      token,
+    ),
+
+  teacherBankList: (token: string) => apiFetch<{ items: TeacherBankItem[] }>('/api/teacher/bank', { method: 'GET' }, token),
+
+  teacherBankCreate: (
+    token: string,
+    payload: { unitId: string; level: number; content: unknown; submit?: boolean },
+  ) =>
+    apiFetch<{ item: TeacherBankItem }>(
+      '/api/teacher/bank',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token,
+    ),
+
+  teacherBankUpdate: (
+    token: string,
+    itemId: string,
+    payload: { unitId: string; level: number; content: unknown; submit?: boolean },
+  ) =>
+    apiFetch<{ item: TeacherBankItem }>(
+      `/api/teacher/bank/${encodeURIComponent(itemId)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token,
+    ),
+
+  teacherBankDelete: (token: string, itemId: string) =>
+    apiFetch<{ archived: boolean }>(`/api/teacher/bank/${encodeURIComponent(itemId)}`, { method: 'DELETE' }, token),
+
+  adminBankList: (token: string, status: 'pending' | 'published') =>
+    apiFetch<{ items: TeacherBankItem[] }>(`/api/admin/bank?status=${status}`, { method: 'GET' }, token),
+
+  adminBankReview: (
+    token: string,
+    itemId: string,
+    payload: {
+      action: 'approve' | 'reject' | 'unpublish';
+      expectedUpdatedAt?: string;
+      unitId?: string;
+      level?: number;
+      note?: string;
+    },
+  ) =>
+    apiFetch<{ item: TeacherBankItem }>(
+      `/api/admin/bank/${encodeURIComponent(itemId)}/review`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token,
+    ),
 
   teacherDashboard: (token: string, classId: string) =>
     apiFetch<{

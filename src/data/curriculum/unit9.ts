@@ -1,4 +1,5 @@
 import type { CurriculumUnit } from '../../types/curriculum.ts';
+import { bug, card, fill, node, order, out, prog, quiz } from './build.ts';
 
 export const unit9: CurriculumUnit = {
   id: 'unit-9',
@@ -69,6 +70,15 @@ export const unit9: CurriculumUnit = {
       expectedOutput: '5\n9\n6',
       tip: 'Đừng đặt tên tệp của bạn là math.py hay random.py: Python có thể nhập nhầm tệp đó thay cho thư viện.',
     },
+    card(
+      'u9-hb-6',
+      '6. Căn bậc hai nguyên: math.isqrt()',
+      'TÍNH TOÁN CHÍNH XÁC',
+      'math.sqrt() trả về số thực nên chỉ gần đúng khi số rất lớn. math.isqrt(n) trả về phần nguyên của căn bậc hai, luôn chính xác. n là số chính phương khi isqrt(n) bình phương lên bằng đúng n.',
+      'import math\nfor n in [49, 50]:\n    c = math.isqrt(n)\n    print(n, c, c * c == n)',
+      '49 7 True\n50 7 False',
+      'Đừng so sánh hai số thực bằng ==. Khi làm việc với số nguyên, hãy chọn các phép toán trên số nguyên.',
+    ),
   ],
   nodes: [
     {
@@ -79,6 +89,7 @@ export const unit9: CurriculumUnit = {
       subtitle: 'import, math.sqrt(), math.pi',
       kind: 'concept',
       xpReward: 30,
+      introCardIds: ['u9-hb-1', 'u9-hb-2'],
       exercises: [
         {
           id: 'u9-n1-e1',
@@ -145,6 +156,7 @@ export const unit9: CurriculumUnit = {
       subtitle: 'ceil(), floor(), randint(), choice()',
       kind: 'practice',
       xpReward: 30,
+      introCardIds: ['u9-hb-3', 'u9-hb-4'],
       exercises: [
         {
           id: 'u9-n2-e1',
@@ -219,6 +231,7 @@ export const unit9: CurriculumUnit = {
       subtitle: 'Quên import, gọi sai tên',
       kind: 'bug_hunter',
       xpReward: 35,
+      introCardIds: ['u9-hb-5'],
       exercises: [
         {
           id: 'u9-n3-e1',
@@ -312,6 +325,7 @@ export const unit9: CurriculumUnit = {
       subtitle: 'Giải toán với thư viện có sẵn',
       kind: 'review',
       xpReward: 40,
+      introCardIds: ['u9-hb-6'],
       exercises: [
         {
           id: 'u9-n4-e1',
@@ -394,10 +408,41 @@ export const unit9: CurriculumUnit = {
         },
       ],
     },
+    node(9, 6, 'lab', 'Viết code với thư viện', 'math cho bài hình học và số học', [], [
+      prog('u9-n6-c1', 'Dùng math.pi', 'Diện tích hình tròn', 'Đọc bán kính r (số thực). In diện tích hình tròn, làm tròn 2 chữ số thập phân.', 'math.pi chính xác hơn nhiều so với việc tự gõ 3.14.', {
+        io: [['1', '3.14'], ['2.5', '19.63'], ['10', '314.16', 'Dùng math.pi, không dùng 3.14.'], ['0', '0.0', 'Thử với bán kính bằng 0.']],
+        start: 'import math\n\nr = float(input())\n# Tính và in diện tích\n',
+        sol: 'import math\n\nr = float(input())\ns = math.pi * r * r\nprint(round(s, 2))',
+        hints: ['Diện tích bằng pi nhân bình phương bán kính.', 'Hằng số pi viết là math.pi.', 'Làm tròn khi in: round(s, 2)'],
+        mustUse: ['import'],
+      }),
+      prog('u9-n6-c2', 'Dùng math.sqrt()', 'Khoảng cách hai điểm', 'Dòng 1 chứa x1 y1, dòng 2 chứa x2 y2 (số nguyên). In khoảng cách giữa hai điểm, làm tròn 2 chữ số thập phân.', 'Bình phương làm mất dấu âm nên thứ tự trừ không quan trọng.', {
+        io: [['0 0\n3 4', '5.0'], ['1 1\n2 2', '1.41'], ['5 5\n5 5', '0.0', 'Thử khi hai điểm trùng nhau.'], ['-1 -2\n2 2', '5.0', 'Thử với tọa độ âm.']],
+        start: 'import math\n\nx1, y1 = map(int, input().split())\nx2, y2 = map(int, input().split())\n# Tính khoảng cách\n',
+        sol: 'import math\n\nx1, y1 = map(int, input().split())\nx2, y2 = map(int, input().split())\nd = math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2)\nprint(round(d, 2))',
+        hints: ['Dùng định lí Pythagore với hai hiệu x2 - x1 và y2 - y1.', 'Nhớ ngoặc tròn trước khi bình phương: (x2 - x1) ** 2', 'Lấy căn bằng math.sqrt(...) rồi làm tròn 2 chữ số.'],
+        mustUse: ['import'],
+      }),
+      prog('u9-n6-c3', 'Dùng math.gcd()', 'Rút gọn phân số', 'Đọc tử số và mẫu số (số nguyên dương) trên một dòng. In phân số tối giản theo mẫu tu/mau.', 'Chia cả tử và mẫu cho ước chung lớn nhất thì được phân số tối giản.', {
+        io: [['6 8', '3/4'], ['5 7', '5/7'], ['12 4', '3/1', 'Mẫu bằng 1 vẫn in đủ dạng tu/mau.'], ['100 250', '2/5', 'Chia cả tử và mẫu cho ước chung lớn nhất.']],
+        start: 'import math\n\ntu, mau = map(int, input().split())\n# Tìm ước chung lớn nhất rồi rút gọn\n',
+        sol: 'import math\n\ntu, mau = map(int, input().split())\nu = math.gcd(tu, mau)\nprint(f"{tu // u}/{mau // u}")',
+        hints: ['math.gcd(tu, mau) cho ước chung lớn nhất.', 'Dùng // để kết quả là số nguyên.', 'In bằng f-string: print(f"{tu // u}/{mau // u}")'],
+        mustUse: ['import'],
+      }),
+    ]),
+    node(9, 7, 'extra', 'Luyện thêm Unit 9', 'Thư viện trong nhiều tình huống', [], [
+      out('u9-n7-e1', 'Làm tròn số âm', 'Với số âm, floor() và int() khác nhau ra sao?', 'import math\nprint(math.floor(-2.5), math.ceil(-2.5), int(-2.5))', ['-3 -2 -2', '-2 -3 -2', '-3 -2 -3', '-2 -2 -2'], 'floor() làm tròn xuống nên ra -3, ceil() làm tròn lên nên ra -2, còn int() chỉ bỏ phần thập phân nên cũng ra -2.'),
+      quiz('u9-n7-e2', 'Khoảng giá trị của randint()', 'Lệnh nào mô phỏng đúng việc gieo một con xúc xắc 6 mặt?', ['random.randint(1, 6)', 'random.randint(0, 6)', 'random.randint(1, 7)', 'random.randint(6)'], 'randint(a, b) lấy cả hai đầu a và b, khác với range().'),
+      quiz('u9-n7-e3', 'Cách nhập thư viện', 'Sau dòng from math import sqrt, cách gọi nào đúng?', ['sqrt(16)', 'math.sqrt(16)', 'from sqrt(16)', 'math(sqrt, 16)'], 'Đã nhập riêng hàm sqrt thì gọi thẳng tên hàm. Tên math chưa được nhập nên math.sqrt báo NameError.'),
+      fill('u9-n7-e4', 'Số xe cần thuê', 'Có 100 học sinh, mỗi xe chở 45 em. Điền hàm để ra số xe ít nhất cần thuê:', 'import math\nprint(math.{{0}}(100 / 45))', ['ceil', 'floor', 'sqrt', 'trunc'], '100 / 45 khoảng 2.2. Phải làm tròn LÊN thành 3 xe, nếu không sẽ có em không có chỗ.'),
+      bug('u9-n7-e5', 'Góc tính bằng radian', 'sin 30 độ phải bằng 0.5 nhưng kết quả lại sai. Sửa dòng 2:', 'import math\nx = math.sin(30)\nprint(round(x, 2))', 2, ['Không có thông báo lỗi, nhưng in ra -0.99 thay vì 0.5', 'Các hàm lượng giác của math nhận góc theo radian, không nhận độ.'], ['x = math.sin(math.radians(30))', 'x = math.sin(30 * math.pi)', 'x = math.sin(math.degrees(30))', 'x = math.sin("30 độ")'], '0.5', 'math.radians() đổi từ độ sang radian trước khi tính.'),
+      order('u9-n7-e6', 'Đếm số chính phương', 'Đề đã có sẵn dòng import math. Sắp xếp và thụt lề để đếm số chính phương từ 1 đến 100:', 'dem = 0\nfor n in range(1, 101):\n    if math.isqrt(n) ** 2 == n:\n        dem += 1\nprint(dem)', '10', 'Số chính phương là số mà căn bậc hai nguyên bình phương lên bằng chính nó. Từ 1 đến 100 có 10 số.', { verify: { before: 'import math' } }),
+    ]),
     {
       id: 'unit-9-node-5',
       unitId: 'unit-9',
-      index: 5,
+      index: 7,
       title: 'Ải Boss Unit 9: Phương Trình Bậc Hai',
       subtitle: 'Dùng math.sqrt() giải toán thật',
       kind: 'boss',

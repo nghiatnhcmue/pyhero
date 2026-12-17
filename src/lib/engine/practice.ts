@@ -37,7 +37,7 @@ function learnedExercises(completedNodes: Record<string, unknown>): Exercise[] {
   const pool: Exercise[] = [];
   for (const unit of CURRICULUM_UNITS) {
     for (const node of unit.nodes) {
-      if (node.kind !== 'boss' && completedNodes[node.id]) pool.push(...node.exercises);
+      if (completedNodes[node.id]) pool.push(...node.exercises.filter((e) => e.type !== 'code_boss'));
     }
   }
   return pool.length > 0 ? pool : [...CURRICULUM_UNITS[0].nodes[0].exercises];

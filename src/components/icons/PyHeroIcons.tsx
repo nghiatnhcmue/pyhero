@@ -357,3 +357,23 @@ export const NavAdmin3DIcon: React.FC<IconProps> = ({ size = 28, className = '' 
     </svg>
   );
 };
+
+export const NavBank3DIcon: React.FC<IconProps> = ({ size = 28, className = '' }) => {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${uid}-bk`} x1="5" y1="5" x2="31" y2="31" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38BDF8" />
+          <stop offset="100%" stopColor="#2563EB" />
+        </linearGradient>
+      </defs>
+      <rect x="5" y="7" width="26" height="24" rx="5.5" fill="#1E3A8A" />
+      <rect x="5" y="5" width="26" height="24" rx="5.5" fill={`url(#${uid}-bk)`} stroke="#1D4ED8" strokeWidth="1.5" />
+      <rect x="9" y="9" width="18" height="4.5" rx="2" fill="#E0F2FE" />
+      <rect x="9" y="16" width="11" height="4" rx="1.8" fill="#FEF08A" />
+      <rect x="22" y="16" width="5" height="4" rx="1.8" fill="#86EFAC" />
+      <rect x="9" y="22.2" width="18" height="3.2" rx="1.6" fill="#BAE6FD" opacity="0.9" />
+    </svg>
+  );
+};

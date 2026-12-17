@@ -1,10 +1,16 @@
 """Chạy hàng loạt đoạn code bằng đúng bộ chạy của trình duyệt (public/pyhero-runtime.py).
 
-Nhận JSON từ stdin: {"runtime": "<đường dẫn>", "tasks": [{code, stdin, callExpr, mustUse}]}
-In JSON ra stdout: danh sách kết quả cùng thứ tự.
+Nhận JSON từ stdin: {"runtime": "<đường dẫn>", "tasks": [{code, stdin, callExpr, mustUse, ioFile, trusted}]}
+In JSON ra stdout: danh sách kết quả cùng thứ tự, kèm thời gian chạy (ms).
+Việc có trusted (lời giải mẫu) chạy không giới hạn số bước để đo đúng tốc độ.
 """
+import contextlib
+import gc
 import json
+import os
 import sys
+import tempfile
+import time
 
 MAX_STEPS = 20_000
 
@@ -33,6 +39,12 @@ def with_step_limit(run):
         sys.settrace(None)
 
 
+def timed(run, trusted):
+    start = time.perf_counter()
+    result = {**run(), 'halted': False} if trusted else with_step_limit(run)
+    return {**result, 'ms': (time.perf_counter() - start) * 1000}
+
+
 def main():
     sys.stdin.reconfigure(encoding='utf-8')
     sys.stdout.reconfigure(encoding='utf-8')
@@ -42,12 +54,31 @@ def main():
         exec(compile(f.read(), payload['runtime'], 'exec'), runtime)
     execute = runtime['pyhero_exec']
 
-    results = [
-        with_step_limit(lambda t=t: execute(
-            t['code'], t.get('stdin') or '', t.get('callExpr'), t.get('echoPrompt', False), t.get('mustUse')))
-        for t in payload['tasks']
-    ]
+    # Bài có đọc ghi tệp chỉ được tạo tệp trong thư mục tạm
+    home = os.getcwd()
+    # Đoạn code sai có thể bỏ quên tệp đang mở, Windows không cho xóa tệp đó ngay
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workdir:
+        os.chdir(workdir)
+        try:
+            results = run_all(execute, payload['tasks'])
+        finally:
+            os.chdir(home)
+            gc.collect()
     json.dump(results, sys.stdout, ensure_ascii=False)
+
+
+def run_one(execute, t):
+    # Mỗi đoạn code bắt đầu với thư mục trống, không đọc nhầm tệp của đoạn trước
+    for name in os.listdir():
+        with contextlib.suppress(OSError):
+            os.remove(name)
+    return timed(lambda: execute(
+        t['code'], t.get('stdin') or '', t.get('callExpr'), t.get('echoPrompt', False), t.get('mustUse'), t.get('ioFile')),
+        t.get('trusted', False))
+
+
+def run_all(execute, tasks):
+    return [run_one(execute, t) for t in tasks]
 
 
 main()

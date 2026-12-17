@@ -7,6 +7,7 @@ import type {
   Exercise,
   FillBlankChoiceExercise,
   FixBugExercise,
+  MultipleChoiceExercise,
   ParsonsOrderExercise,
   ParsonsSolutionLine,
   PredictOutputExercise,
@@ -14,6 +15,8 @@ import type {
   TokenBuildExercise,
   VerifyContext,
 } from '../src/types/curriculum.ts';
+import { SYSTEM_ITEM_ID } from '../src/data/curriculum/unitIds.ts';
+import { isTestCasePassed } from '../src/lib/pyodide/pythonRunner.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -23,6 +26,9 @@ export interface PythonTask {
   callExpr?: string;
   mustUse?: RequiredConstruct[];
   echoPrompt?: boolean;
+  ioFile?: string;
+  /** Lời giải mẫu: chạy không giới hạn số bước */
+  trusted?: boolean;
 }
 
 export interface PythonTaskResult {
@@ -34,7 +40,11 @@ export interface PythonTaskResult {
   missingConstructs: RequiredConstruct[];
   /** Bị dừng vì chạy quá nhiều bước (vòng lặp vô hạn) */
   halted: boolean;
+  ms: number;
 }
+
+/** Trình duyệt trên máy phòng học chậm hơn máy này nhiều lần, nên lời giải mẫu phải còn dư nhiều thời gian */
+const MAX_SOLUTION_MS = 500;
 
 export function hasPython(): boolean {
   return spawnSync('python', ['--version']).status === 0;
@@ -221,20 +231,13 @@ function checkTokens(ex: TokenBuildExercise): Check {
 }
 
 function checkBoss(ex: CodeBossExercise): Check {
-  const tasksFor = (code: string) =>
-    ex.testCases.map((tc) => ({ code, stdin: tc.stdin, callExpr: tc.callExpr, mustUse: ex.mustUse }));
-  const passes = (r: PythonTaskResult, i: number) => {
-    const tc = ex.testCases[i];
-    return (
-      r.ok &&
-      (tc.expectedStdout === undefined || succeedsWith(r, tc.expectedStdout)) &&
-      (tc.expectedReturnRepr === undefined || r.returnRepr === tc.expectedReturnRepr)
-    );
-  };
+  const tasksFor = (code: string, trusted = false) =>
+    ex.testCases.map((tc) => ({ code, stdin: tc.stdin, callExpr: tc.callExpr, mustUse: ex.mustUse, ioFile: ex.ioFile, trusted }));
+  const passes = (r: PythonTaskResult, i: number) => isTestCasePassed(ex.testCases[i], r);
   const n = ex.testCases.length;
   return {
     id: ex.id,
-    tasks: [...tasksFor(ex.solutionCode), ...tasksFor(ex.starterCode)],
+    tasks: [...tasksFor(ex.solutionCode, true), ...tasksFor(ex.starterCode)],
     evaluate: (results) => {
       const solution = results.slice(0, n);
       const starter = results.slice(n);
@@ -243,6 +246,9 @@ function checkBoss(ex: CodeBossExercise): Check {
           passes(r, i)
             ? []
             : [`lời giải mẫu trượt test ${ex.testCases[i].id}: ${lastLine(r.errorRaw) || r.returnRepr || r.stdout}`],
+        ),
+        ...solution.flatMap((r, i) =>
+          r.ms > MAX_SOLUTION_MS ? [`lời giải mẫu chạy ${Math.round(r.ms)} ms ở test ${ex.testCases[i].id}`] : [],
         ),
         ...(solution[0].missingConstructs.length > 0
           ? [`lời giải mẫu thiếu cấu trúc bắt buộc: ${solution[0].missingConstructs.join(', ')}`]
@@ -255,8 +261,20 @@ function checkBoss(ex: CodeBossExercise): Check {
   };
 }
 
+/** Câu khái niệm không chấm bằng cách chạy code, nhưng đoạn code kèm theo phải đúng cú pháp */
+function checkMultipleChoice(ex: MultipleChoiceExercise): Check | null {
+  if (!ex.code || /lỗi|sai/i.test(ex.prompt)) return null;
+  return {
+    id: ex.id,
+    tasks: [{ code: ex.code }],
+    evaluate: ([r]) => (r.ok || r.halted ? [] : [`code minh họa bị lỗi: ${lastLine(r.errorRaw)}`]),
+  };
+}
+
 function pythonCheckFor(ex: Exercise): Check | null {
   switch (ex.type) {
+    case 'multiple_choice':
+      return checkMultipleChoice(ex);
     case 'predict_output':
       return checkPredict(ex);
     case 'fill_blank_choice':
@@ -276,6 +294,150 @@ function duplicates(list: string[]): string[] {
   return [...new Set(list.filter((x, i) => list.indexOf(x) !== i))];
 }
 
+/** Cách mô tả người học mà web không dùng */
+const UNWANTED_WORDING = /\bHSG\b|học sinh giỏi|chưa biết gì|mất gốc|từ con số 0/i;
+
+/** Kiểm tra một câu, không cần chạy Python. `labels` chỉ dùng cho mã khái niệm kiểu u6-slicing. */
+function findExerciseProblems(ex: Exercise, labels: Record<string, string>): string[] {
+  const problems: string[] = [];
+  const bad = (msg: string) => problems.push(`${ex.id}: ${msg}`);
+  if (!SYSTEM_ITEM_ID.test(ex.id)) bad('mã câu không đúng quy ước trong unitIds.ts');
+  if (/^u\d+-/.test(ex.conceptTag) && !labels[ex.conceptTag]) {
+    bad(`conceptTag "${ex.conceptTag}" chưa có nhãn tiếng Việt`);
+  }
+  if (UNWANTED_WORDING.test(JSON.stringify(ex))) bad('chứa cụm từ không dùng trên web');
+
+  const options = ex.type === 'fix_bug' ? ex.fixOptions : 'options' in ex ? ex.options : null;
+  if (options) {
+    for (const d of duplicates(options)) bad(`lựa chọn bị trùng: "${d}"`);
+    if (options.length !== 4) bad(`cần 4 lựa chọn, đang có ${options.length}`);
+  }
+  if ((ex.type === 'predict_output' || ex.type === 'multiple_choice') && !ex.options[ex.correctIndex]) {
+    bad('correctIndex ngoài phạm vi');
+  }
+  if (ex.type === 'fix_bug') {
+    if (!ex.fixOptions[ex.correctFixIndex]) bad('correctFixIndex ngoài phạm vi');
+    if (!ex.buggyLines[ex.buggyLineNumber - 1]) bad('buggyLineNumber ngoài phạm vi');
+    if (ex.fixedPrograms && ex.fixedPrograms.length !== ex.fixOptions.length) bad('fixedPrograms thiếu phương án');
+  }
+  if (ex.type === 'fill_blank_choice') {
+    if (ex.correctAnswer.length !== ex.blanksCount) bad('số đáp án khác blanksCount');
+    if (!ex.correctAnswer.every((a) => ex.options.includes(a))) bad('đáp án không nằm trong các lựa chọn');
+    for (let b = 0; b < ex.blanksCount; b++) {
+      if (!ex.codeTemplate.includes(`{{${b}}}`)) bad(`thiếu ô trống {{${b}}}`);
+    }
+  }
+  if (ex.type === 'parsons_order') {
+    const pool = ex.linesPool.map((l) => l.id).sort().join();
+    for (const order of [ex.solution, ...(ex.acceptedOrders ?? [])]) {
+      if (order.map((l) => l.id).sort().join() !== pool) bad('đáp án không dùng đúng các dòng trong kho');
+      if (order.some((l) => ![0, 1, 2].includes(l.indent))) bad('chỉ hỗ trợ thụt lề tối đa 8 dấu cách');
+    }
+  }
+  if (ex.type === 'token_build') {
+    for (const answer of [ex.answerTokens, ...(ex.acceptedAnswers ?? [])]) {
+      const bank = [...ex.tokenBank];
+      for (const t of answer) {
+        const at = bank.indexOf(t);
+        if (at < 0) bad(`thẻ "${t}" không có trong kho`);
+        else bank.splice(at, 1);
+      }
+    }
+  }
+  if (ex.type === 'code_boss') {
+    // Bài không có dữ liệu vào chỉ có một kết quả đúng nên một test là đủ
+    const takesInput = ex.testCases.some((t) => t.stdin || t.callExpr);
+    if (takesInput && ex.testCases.length < 3) bad(`cần ít nhất 3 test, đang có ${ex.testCases.length}`);
+    if (ex.testCases.every((t) => t.isHidden)) bad('cần ít nhất một ví dụ hiện trong đề');
+    if (ex.hints.length < 2) bad('cần ít nhất 2 gợi ý');
+    for (const tc of ex.testCases) {
+      if (tc.isHidden && !tc.hintVi) bad(`test ẩn ${tc.id} chưa có hintVi`);
+    }
+  }
+  return problems;
+}
+
+/** Nội dung cần học sinh đọc, dùng để phát hiện hai câu trùng nhau */
+function questionKey(ex: Exercise): string {
+  const body =
+    ex.type === 'fix_bug'
+      ? ex.buggyLines.join('\n')
+      : ex.type === 'parsons_order'
+        ? ex.linesPool.map((l) => l.text).sort().join('\n')
+        : ex.type === 'token_build'
+          ? ex.answerTokens.join(' ')
+          : ex.type === 'fill_blank_choice'
+            ? ex.codeTemplate
+            : ex.type === 'code_boss'
+              ? ex.solutionCode
+              : (ex.code ?? ex.prompt);
+  return `${ex.type}|${body.replace(/\s+/g, ' ')}`;
+}
+
+const BANK_SIZE = { code: 16, quick: 14 };
+
+/** Kho riêng của từng chương: đủ số bài, đủ mức, không trùng với câu đã có */
+export function findBankProblems(
+  banks: Record<string, Exercise[]>,
+  units: CurriculumUnit[],
+  labels: Record<string, string>,
+): string[] {
+  const problems: string[] = [];
+  const all = [...units.flatMap((u) => u.nodes.flatMap((n) => n.exercises)), ...Object.values(banks).flat()];
+  for (const [unitId, list] of Object.entries(banks)) {
+    const number = unitId.replace('unit-', '');
+    const code = list.filter((e) => e.type === 'code_boss').length;
+    if (code !== BANK_SIZE.code || list.length - code !== BANK_SIZE.quick) {
+      problems.push(`${unitId}: kho cần ${BANK_SIZE.code} bài code và ${BANK_SIZE.quick} câu nhanh, đang có ${code} và ${list.length - code}`);
+    }
+    for (const lv of [1, 2, 3, 4, 5]) {
+      if (!list.some((e) => e.level === lv)) problems.push(`${unitId}: kho thiếu bài mức ${lv}`);
+    }
+    for (const ex of list) {
+      if (!ex.id.startsWith(`b${number}-`)) problems.push(`${ex.id}: mã câu không thuộc ${unitId}`);
+      if (!ex.level) problems.push(`${ex.id}: chưa có mức độ`);
+      problems.push(...findExerciseProblems(ex, labels));
+    }
+  }
+  problems.push(...duplicates(Object.values(banks).flat().map((e) => e.id)).map((d) => `ID bị trùng: ${d}`));
+  const byKey = new Map<string, string>();
+  for (const ex of all) {
+    const key = questionKey(ex);
+    const first = byKey.get(key);
+    if (first) problems.push(`${ex.id}: trùng nội dung với ${first}`);
+    else byKey.set(key, ex.id);
+  }
+  return problems;
+}
+
+/**
+ * Bài viết code mức 4, 5 trong kho phải khớp với một lời giải thứ hai viết theo cách khác,
+ * chạy trên dữ liệu ngẫu nhiên (scripts/cross_check). Bài không có dữ liệu vào thì không cần.
+ */
+export function findCrossCheckProblems(items: Exercise[]): { problems: string[]; checked: number } {
+  const tasks = items.flatMap((ex) =>
+    ex.type === 'code_boss' &&
+    (ex.level ?? 0) >= 4 &&
+    (Boolean(ex.ioFile) || ex.testCases.some((t) => t.stdin || t.callExpr))
+      ? [
+          {
+            id: ex.id,
+            solution: ex.solutionCode,
+            fn: ex.testCases[0].callExpr?.match(/^\w+/)?.[0] ?? null,
+            ioFile: ex.ioFile ?? null,
+          },
+        ]
+      : [],
+  );
+  const res = spawnSync('python', [path.join(ROOT, 'scripts', 'cross_check', 'run.py')], {
+    input: JSON.stringify(tasks),
+    encoding: 'utf-8',
+    env: { ...process.env, PYTHONUTF8: '1' },
+  });
+  if (res.error || res.status !== 0) throw new Error(`Không chạy được bộ đối chiếu:\n${res.error?.message ?? res.stderr}`);
+  return { problems: JSON.parse(res.stdout) as string[], checked: tasks.length };
+}
+
 /** Kiểm tra không cần chạy Python */
 export function findStructureProblems(units: CurriculumUnit[], labels: Record<string, string>): string[] {
   const problems: string[] = [];
@@ -283,66 +445,39 @@ export function findStructureProblems(units: CurriculumUnit[], labels: Record<st
   for (const u of units) {
     ids.push(u.id, ...u.handbook.map((h) => h.id));
     if (u.handbook.length < 4) problems.push(`${u.id}: cần ít nhất 4 thẻ sổ tay`);
-    if (u.nodes.length !== 5) problems.push(`${u.id}: cần đúng 5 chặng`);
+    if (UNWANTED_WORDING.test(JSON.stringify({ ...u, nodes: [] }))) problems.push(`${u.id}: chứa cụm từ không dùng trên web`);
+    const cards = new Set(u.handbook.map((h) => h.id));
+    const expectedIds = [1, 2, 3, 4, 5, 6, 7].map((i) => `${u.id}-node-${i}`);
+    if (u.nodes.map((n) => n.id).sort().join() !== expectedIds.sort().join()) {
+      problems.push(`${u.id}: cần đúng 7 chặng có mã từ node-1 đến node-7`);
+    }
+    if (u.nodes.at(-1)?.id !== `${u.id}-node-5`) problems.push(`${u.id}: chặng cuối phải là Boss (node-5)`);
     u.nodes.forEach((n, i) => {
       ids.push(n.id);
-      if (n.id !== `${u.id}-node-${i + 1}` || n.unitId !== u.id || n.index !== i + 1) {
-        problems.push(`${n.id}: id, unitId hoặc index không khớp vị trí`);
+      if (n.unitId !== u.id || n.index !== i + 1) problems.push(`${n.id}: unitId hoặc index không khớp vị trí`);
+      const role = { 'node-5': 'boss', 'node-6': 'lab', 'node-7': 'extra' }[n.id.replace(`${u.id}-`, '')];
+      if (role ? n.kind !== role : ['boss', 'lab', 'extra'].includes(n.kind)) {
+        problems.push(`${n.id}: loại chặng "${n.kind}" không khớp mã chặng`);
       }
-      if ((n.kind === 'boss') !== (i === 4)) problems.push(`${n.id}: Boss phải là chặng thứ 5`);
       if (n.exercises.length === 0) problems.push(`${n.id}: không có câu nào`);
+      for (const card of n.introCardIds ?? []) {
+        if (!cards.has(card)) problems.push(`${n.id}: thẻ lý thuyết "${card}" không có trong sổ tay`);
+      }
       for (const ex of n.exercises) {
         ids.push(ex.id);
-        const bad = (msg: string) => problems.push(`${ex.id}: ${msg}`);
-        if (!labels[ex.conceptTag]) bad(`conceptTag "${ex.conceptTag}" chưa có nhãn tiếng Việt`);
-
-        const options = ex.type === 'fix_bug' ? ex.fixOptions : 'options' in ex ? ex.options : null;
-        if (options) {
-          for (const d of duplicates(options)) bad(`lựa chọn bị trùng: "${d}"`);
-          if (options.length !== 4) bad(`cần 4 lựa chọn, đang có ${options.length}`);
-        }
-        if (ex.type === 'predict_output' && !ex.options[ex.correctIndex]) bad('correctIndex ngoài phạm vi');
-        if (ex.type === 'fix_bug') {
-          if (!ex.fixOptions[ex.correctFixIndex]) bad('correctFixIndex ngoài phạm vi');
-          if (!ex.buggyLines[ex.buggyLineNumber - 1]) bad('buggyLineNumber ngoài phạm vi');
-          if (ex.fixedPrograms && ex.fixedPrograms.length !== ex.fixOptions.length) bad('fixedPrograms thiếu phương án');
-        }
-        if (ex.type === 'fill_blank_choice') {
-          if (ex.correctAnswer.length !== ex.blanksCount) bad('số đáp án khác blanksCount');
-          if (!ex.correctAnswer.every((a) => ex.options.includes(a))) bad('đáp án không nằm trong các lựa chọn');
-          for (let b = 0; b < ex.blanksCount; b++) {
-            if (!ex.codeTemplate.includes(`{{${b}}}`)) bad(`thiếu ô trống {{${b}}}`);
-          }
-        }
-        if (ex.type === 'parsons_order') {
-          const pool = ex.linesPool.map((l) => l.id).sort().join();
-          for (const order of [ex.solution, ...(ex.acceptedOrders ?? [])]) {
-            if (order.map((l) => l.id).sort().join() !== pool) bad('đáp án không dùng đúng các dòng trong kho');
-          }
-        }
-        if (ex.type === 'token_build') {
-          for (const answer of [ex.answerTokens, ...(ex.acceptedAnswers ?? [])]) {
-            const bank = [...ex.tokenBank];
-            for (const t of answer) {
-              const at = bank.indexOf(t);
-              if (at < 0) bad(`thẻ "${t}" không có trong kho`);
-              else bank.splice(at, 1);
-            }
-          }
-        }
-        if (ex.type === 'code_boss') {
-          for (const tc of ex.testCases) {
-            if (tc.isHidden && !tc.hintVi) bad(`test ẩn ${tc.id} chưa có hintVi`);
-          }
-        }
+        problems.push(...findExerciseProblems(ex, labels));
       }
     });
+    const taught = u.nodes.flatMap((n) => n.introCardIds ?? []);
+    for (const card of cards) {
+      if (!taught.includes(card)) problems.push(`${u.id}: thẻ "${card}" chưa được dạy ở chặng nào`);
+    }
   }
   return [...problems, ...duplicates(ids).map((d) => `ID bị trùng: ${d}`)];
 }
 
 /** Chạy toàn bộ code mẫu và mọi phương án bằng Python thật */
-export function findPythonProblems(units: CurriculumUnit[]): { problems: string[]; programs: number } {
+export function findPythonProblems(units: CurriculumUnit[], more: Exercise[] = []): { problems: string[]; programs: number } {
   const checks: Check[] = units.flatMap((u) => [
     ...u.handbook.map(
       (h): Check => ({
@@ -354,6 +489,7 @@ export function findPythonProblems(units: CurriculumUnit[]): { problems: string[
     ),
     ...u.nodes.flatMap((n) => n.exercises.map(pythonCheckFor).filter((c): c is Check => c !== null)),
   ]);
+  checks.push(...more.map(pythonCheckFor).filter((c): c is Check => c !== null));
   const results = runPythonBatch(checks.flatMap((c) => c.tasks));
   let offset = 0;
   const problems = checks.flatMap((c) => {

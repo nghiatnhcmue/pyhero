@@ -1,4 +1,5 @@
 import type { CurriculumUnit } from '../../types/curriculum.ts';
+import { bug, card, fill, node, order, out, prog, quiz } from './build.ts';
 
 export const unit4: CurriculumUnit = {
   id: 'unit-4',
@@ -69,6 +70,15 @@ export const unit4: CurriculumUnit = {
       expectedOutput: 'i = 1 tong = 1\ni = 2 tong = 3\ni = 3 tong = 6',
       tip: 'Hiểu xong thì nhớ xóa lệnh print() dùng để theo dõi, nếu không bài nộp sẽ in thừa dòng.',
     },
+    card(
+      'u4-hb-6',
+      '6. Vòng lặp lồng nhau',
+      'LẶP TRONG LẶP',
+      'Đặt một vòng lặp bên trong vòng lặp khác khi cần xử lí theo hàng và cột, hoặc xét mọi cặp số. Mỗi lượt của vòng ngoài, vòng trong chạy lại từ đầu. Vòng ngoài 3 lượt, vòng trong 4 lượt thì phần thân bên trong chạy 12 lần.',
+      'for hang in range(1, 4):\n    for cot in range(1, 4):\n        print(hang * cot, end=" ")\n    print()',
+      '1 2 3 \n2 4 6 \n3 6 9',
+      'Lệnh print() trống ở cuối mỗi hàng dùng để xuống dòng. Nó thụt lề bằng vòng for bên trong, không nằm trong vòng đó.',
+    ),
   ],
   nodes: [
     {
@@ -79,6 +89,7 @@ export const unit4: CurriculumUnit = {
       subtitle: 'Nắm chắc cận trên stop - 1',
       kind: 'concept',
       xpReward: 25,
+      introCardIds: ['u4-hb-1', 'u4-hb-2'],
       exercises: [
         {
           id: 'u4-n1-e1',
@@ -147,6 +158,7 @@ export const unit4: CurriculumUnit = {
       subtitle: 'Sắp xếp vòng lặp tính tổng',
       kind: 'practice',
       xpReward: 30,
+      introCardIds: ['u4-hb-3', 'u4-hb-5'],
       exercises: [
         {
           id: 'u4-n2-e1',
@@ -221,6 +233,7 @@ export const unit4: CurriculumUnit = {
       subtitle: 'Lỗi reset tổng, thụt lề 2 cấp & range',
       kind: 'bug_hunter',
       xpReward: 30,
+      introCardIds: ['u4-hb-4'],
       exercises: [
         {
           id: 'u4-n3-e1',
@@ -322,6 +335,7 @@ export const unit4: CurriculumUnit = {
       subtitle: 'Phối hợp for và điều kiện',
       kind: 'review',
       xpReward: 35,
+      introCardIds: ['u4-hb-6'],
       exercises: [
         {
           id: 'u4-n4-e1',
@@ -379,10 +393,41 @@ export const unit4: CurriculumUnit = {
         },
       ],
     },
+    node(4, 6, 'lab', 'Viết vòng lặp for', 'Đếm, cộng dồn và in hình', [], [
+      prog('u4-n6-c1', 'Lặp và in', 'Đếm từ 1 đến n', 'Đọc số nguyên dương n. In các số từ 1 đến n, mỗi số một dòng.', 'range(1, n + 1) dừng trước n + 1 nên số cuối cùng in ra là n.', {
+        io: [['3', '1\n2\n3'], ['1', '1'], ['7', '1\n2\n3\n4\n5\n6\n7', 'Số cuối cùng phải là n.']],
+        start: 'n = int(input())\n# Dùng vòng lặp for để in từ 1 đến n\n',
+        sol: 'n = int(input())\nfor i in range(1, n + 1):\n    print(i)',
+        hints: ['Vòng lặp có dạng: for i in range(..., ...):', 'range() không lấy số cuối, nên cần viết n + 1.', 'Trong thân vòng lặp chỉ cần print(i).'],
+        mustUse: ['for'],
+      }),
+      prog('u4-n6-c2', 'Cộng dồn có điều kiện', 'Tổng các số lẻ', 'Đọc số nguyên dương n. Tính tổng các số lẻ từ 1 đến n (tính cả n nếu n lẻ) rồi in ra.', 'Biến tổng khởi tạo bằng 0 trước vòng lặp, và lệnh in nằm ngoài vòng lặp để chỉ in một lần.', {
+        io: [['5', '9'], ['6', '9'], ['1', '1', 'Thử với n nhỏ nhất.'], ['100', '2500', 'Thử với n lớn hơn.']],
+        start: 'n = int(input())\ntong = 0\n# Cộng dồn các số lẻ vào tong\n\nprint(tong)\n',
+        sol: 'n = int(input())\ntong = 0\nfor i in range(1, n + 1):\n    if i % 2 == 1:\n        tong = tong + i\nprint(tong)',
+        hints: ['Duyệt i từ 1 đến n bằng for.', 'Chỉ cộng khi i % 2 == 1.', 'Có thể viết gọn hơn: for i in range(1, n + 1, 2): rồi cộng thẳng.'],
+        mustUse: ['for'],
+      }),
+      prog('u4-n6-c3', 'In hình bằng vòng lặp', 'Tam giác sao', 'Đọc số nguyên dương n. In tam giác gồm n dòng, dòng thứ i có đúng i dấu sao *.', 'Xâu nhân với số sẽ lặp lại xâu, nên "*" * i là i dấu sao. Cũng có thể dùng vòng lặp thứ hai để in từng dấu sao.', {
+        io: [['3', '*\n**\n***'], ['1', '*'], ['5', '*\n**\n***\n****\n*****', 'Kiểm tra số dấu sao ở dòng đầu và dòng cuối.']],
+        start: 'n = int(input())\n# Dòng thứ i in i dấu sao\n',
+        sol: 'n = int(input())\nfor i in range(1, n + 1):\n    print("*" * i)',
+        hints: ['Cho i chạy từ 1 đến n, mỗi lượt in một dòng.', 'Biểu thức "*" * i tạo ra i dấu sao liền nhau.', 'Dòng trong thân vòng lặp: print("*" * i)'],
+        mustUse: ['for'],
+      }),
+    ]),
+    node(4, 7, 'extra', 'Luyện thêm Unit 4', 'range(), cộng dồn, lặp lồng nhau', [], [
+      quiz('u4-n7-e1', 'Đếm số lượt lặp', 'Vòng lặp for i in range(2, 20, 3): chạy bao nhiêu lượt?', ['6', '7', '18', '5'], 'Các giá trị của i là 2, 5, 8, 11, 14, 17. Số tiếp theo là 20, không được lấy.'),
+      out('u4-n7-e2', 'Lặp lồng nhau', 'Đếm xem chữ x được in bao nhiêu lần:', 'for i in range(3):\n    for j in range(i):\n        print("x", end="")', ['xxx', 'xx', 'xxxxxx', 'xxxxxxxxx'], 'Khi i = 0 vòng trong không chạy, i = 1 chạy 1 lần, i = 2 chạy 2 lần. Tổng cộng 3 lần.'),
+      out('u4-n7-e3', 'Ghép xâu trong vòng lặp', 'Biến s thay đổi thế nào qua từng lượt?', 's = ""\nfor i in range(1, 5):\n    s = str(i) + s\nprint(s)', ['4321', '1234', '10', '5432'], 'Mỗi lượt đặt số mới vào TRƯỚC phần đã có: 1, 21, 321, 4321.'),
+      fill('u4-n7-e4', 'Chọn khoảng cho range()', 'Điền vào hai ô để in các số 10 8 6 4 (đếm lùi, mỗi bước 2):', 'for i in range(10, {{0}}, {{1}}):\n    print(i, end=" ")', ['3', '-2', '4', '-1'], 'Đếm lùi thì bước là số âm. Cận dừng không được lấy, nên muốn in cả 4 thì cận phải nhỏ hơn 4.'),
+      bug('u4-n7-e5', 'Lệnh in nằm nhầm trong vòng lặp', 'Cần in tổng một lần, nhưng chương trình in ra ba dòng. Sửa dòng 4:', 'tong = 0\nfor i in range(1, 4):\n    tong = tong + i\n    print(tong)', 4, ['Không có thông báo lỗi, nhưng in ra 1, 3, 6 thay vì chỉ 6', 'Lệnh print() đang thụt lề nên thuộc về vòng lặp, chạy lại ở mỗi lượt.'], ['print(tong)', '        print(tong)', '    print(i)', '    print(tong, end="")'], '6', 'Bỏ thụt lề để lệnh print() đứng sau vòng lặp và chỉ chạy một lần.'),
+      order('u4-n7-e6', 'Đếm ước của một số', 'Đề cho sẵn n = 12. Sắp xếp và thụt lề để đếm số ước của n:', 'dem = 0\nfor i in range(1, n + 1):\n    if n % i == 0:\n        dem = dem + 1\nprint(dem)', '6', 'Biến đếm bắt đầu từ 0 trước vòng lặp, tăng thêm 1 mỗi khi gặp một ước, và in sau khi lặp xong.', { verify: { before: 'n = 12' } }),
+    ]),
     {
       id: 'unit-4-node-5',
       unitId: 'unit-4',
-      index: 5,
+      index: 7,
       title: 'Ải Boss Unit 4: Kho Báu Bội Số 3',
       subtitle: 'Viết hàm dùng for và range()',
       kind: 'boss',

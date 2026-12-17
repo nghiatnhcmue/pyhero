@@ -307,4 +307,96 @@ describe('PyHero Roles (Admin, GV, HS) & Google OAuth', () => {
     });
     expect(okReg.status).toBe(201);
   });
+
+  it('persists full clientState in D1 across /api/auth/me and supports TUHOC self-study + switch-class', async () => {
+    const db = createSqliteD1(':memory:');
+
+    // 1. Register directly in self-study TUHOC cloud classroom
+    const joined = await apiCall(db, '/api/student/join', {
+      method: 'POST',
+      body: {
+        classCode: 'TUHOC',
+        displayName: 'Bạn Tự Học',
+        username: 'tuhoc_01',
+        pin: '2026',
+        avatar: 'bibi',
+      },
+    });
+    expect(joined.status).toBe(201);
+    expect((joined.data.classroom as { code: string }).code).toBe('TUHOC');
+    const stToken = joined.data.token as string;
+
+    // 2. Sync full clientState + itemResults to cloud
+    const clientState = {
+      lastActiveDate: '2026-12-17',
+      todayXp: 65,
+      todayNodesDone: 2,
+      todayPerfectNodes: 1,
+      todayBossPassed: 0,
+      nextHeartAt: null,
+      unlockedUnitJumpIds: ['unit-3'],
+      mistakes: {
+        'u1-n1-e1': {
+          exerciseId: 'u1-n1-e1',
+          unitId: 'unit-1',
+          nodeId: 'unit-1-node-1',
+          conceptTag: 'u1-assignment',
+          wrongCount: 2,
+          consecutiveCorrect: 1,
+          lastWrongAt: '2026-12-16T08:00:00.000Z',
+          lastCorrectDate: '2026-12-17',
+        },
+      },
+      theme: 'dark',
+      soundEnabled: false,
+    };
+    const synced = await apiCall(db, '/api/student/sync', {
+      method: 'POST',
+      token: stToken,
+      body: {
+        xp: 125,
+        streak: 3,
+        hearts: 4,
+        completedNodes: {
+          'unit-1-node-1': { bestAccuracy: 95, xpEarned: 35, completedAt: '2026-12-17T08:00:00.000Z', attempts: 1 },
+        },
+        mistakeStats: { 'u1-n1-e1': 2 },
+        clientState,
+        itemResults: [{ itemId: 'b1-01', passed: true, firstTry: true, attempts: 1, passedTests: 1, totalTests: 1 }],
+      },
+    });
+    expect(synced.status).toBe(200);
+
+    // 3. Reload from another device via /api/auth/me
+    const me = await apiCall(db, '/api/auth/me', { token: stToken });
+    expect(me.status).toBe(200);
+    expect(me.data.role).toBe('student');
+    expect((me.data.progress as { xp: number; hearts: number; clientState: typeof clientState }).xp).toBe(125);
+    expect((me.data.progress as { hearts: number }).hearts).toBe(4);
+    expect((me.data.progress as { clientState: typeof clientState }).clientState).toMatchObject({
+      todayXp: 65,
+      unlockedUnitJumpIds: ['unit-3'],
+      theme: 'dark',
+      soundEnabled: false,
+    });
+    expect(
+      (me.data.progress as { clientState: { mistakes: Record<string, { consecutiveCorrect: number }> } }).clientState.mistakes[
+        'u1-n1-e1'
+      ].consecutiveCorrect,
+    ).toBe(1);
+
+    // 4. Switch from TUHOC to DEMO10 while preserving progress and item_results
+    const switched = await apiCall(db, '/api/student/switch-class', {
+      method: 'POST',
+      token: stToken,
+      body: { classCode: 'DEMO10' },
+    });
+    expect(switched.status).toBe(200);
+    expect((switched.data.classroom as { code: string }).code).toBe('DEMO10');
+    const meAfterSwitch = await apiCall(db, '/api/auth/me', { token: stToken });
+    expect((meAfterSwitch.data.classroom as { code: string }).code).toBe('DEMO10');
+    expect((meAfterSwitch.data.progress as { itemResults: Record<string, { passed: boolean }> }).itemResults['b1-01'].passed).toBe(
+      true,
+    );
+  });
 });

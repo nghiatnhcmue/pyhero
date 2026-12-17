@@ -1,4 +1,5 @@
 import type { CurriculumUnit } from '../../types/curriculum.ts';
+import { bug, card, fill, node, out, prog, quiz, tokens } from './build.ts';
 
 export const unit10: CurriculumUnit = {
   id: 'unit-10',
@@ -69,6 +70,15 @@ export const unit10: CurriculumUnit = {
       expectedOutput: 'Đạt mọi test',
       tip: 'Vượt qua mọi test chưa chắc chương trình đã đúng hoàn toàn. Nó chỉ cho biết các trường hợp đã thử đều đúng.',
     },
+    card(
+      'u10-hb-6',
+      '6. Quy trình gỡ lỗi bốn bước',
+      'CÁCH LÀM VIỆC',
+      'Bước 1: tìm một dữ liệu vào cho kết quả sai, càng nhỏ càng tốt. Bước 2: tự tính bằng tay kết quả đúng. Bước 3: in biến trung gian để tìm dòng đầu tiên có giá trị khác với tính tay. Bước 4: sửa đúng chỗ đó rồi chạy lại TẤT CẢ các test cũ.',
+      'def tong_chan(n):\n    s = 0\n    for i in range(n):          # Sai: thiếu số n\n        if i % 2 == 0:\n            s += i\n    return s\n\nprint(tong_chan(4), "nhưng phải là", 2 + 4)',
+      '2 nhưng phải là 6',
+      'Mỗi lần chỉ sửa một chỗ. Sửa nhiều chỗ cùng lúc thì không biết thay đổi nào có tác dụng.',
+    ),
   ],
   nodes: [
     {
@@ -79,6 +89,7 @@ export const unit10: CurriculumUnit = {
       subtitle: 'Cú pháp, ngoại lệ và lôgic',
       kind: 'concept',
       xpReward: 30,
+      introCardIds: ['u10-hb-1'],
       exercises: [
         {
           id: 'u10-n1-e1',
@@ -139,6 +150,7 @@ export const unit10: CurriculumUnit = {
       subtitle: 'Tên lỗi, số dòng, nguyên nhân',
       kind: 'practice',
       xpReward: 30,
+      introCardIds: ['u10-hb-2'],
       exercises: [
         {
           id: 'u10-n2-e1',
@@ -209,6 +221,7 @@ export const unit10: CurriculumUnit = {
       subtitle: 'In biến trung gian, lần theo từng lượt',
       kind: 'bug_hunter',
       xpReward: 35,
+      introCardIds: ['u10-hb-3', 'u10-hb-6'],
       exercises: [
         {
           id: 'u10-n3-e1',
@@ -290,6 +303,7 @@ export const unit10: CurriculumUnit = {
       subtitle: 'Giá trị thường, biên và đặc biệt',
       kind: 'review',
       xpReward: 40,
+      introCardIds: ['u10-hb-4', 'u10-hb-5'],
       exercises: [
         {
           id: 'u10-n4-e1',
@@ -351,10 +365,39 @@ export const unit10: CurriculumUnit = {
         },
       ],
     },
+    node(10, 6, 'lab', 'Sửa và kiểm thử', 'Mỗi bài có sẵn code cần sửa', [], [
+      prog('u10-n6-c1', 'Sửa lỗi cú pháp và kiểu', 'Sửa chương trình tính tiền điện', 'Chương trình đọc số kWh (số nguyên) rồi in số tiền, mỗi kWh giá 2000 đồng. Code đang có hai lỗi. Hãy sửa để chương trình chạy đúng.', 'Một lỗi cú pháp làm chương trình không chạy được dòng nào. Sửa xong mới lộ ra lỗi thứ hai về kiểu dữ liệu.', {
+        io: [['10', '20000'], ['0', '0'], ['125', '250000', 'Nhớ đổi dữ liệu nhập sang số.']],
+        start: 'kwh = input()\ntien = kwh * 2000\nprint(tien\n',
+        sol: 'kwh = int(input())\ntien = kwh * 2000\nprint(tien)',
+        hints: ['Đếm số dấu ngoặc mở và đóng ở dòng cuối.', 'input() trả về xâu, nhân xâu với 2000 sẽ lặp lại xâu đó.', 'Dòng đầu: kwh = int(input())'],
+      }),
+      prog('u10-n6-c2', 'Sửa lỗi lôgic', 'Sửa hàm tìm số nhỏ nhất', 'Hàm nho_nhat(ds) phải trả về số nhỏ nhất của danh sách (danh sách có ít nhất một phần tử). Hàm đang sai với một số dữ liệu. Hãy tìm và sửa.', 'Khởi tạo bằng 0 chỉ đúng khi danh sách có số âm. Luôn khởi tạo bằng phần tử đầu tiên.', {
+        fn: [['nho_nhat([5, 2, 9])', '2'], ['nho_nhat([-1, -8, 3])', '-8'], ['nho_nhat([7])', '7', 'Thử với danh sách một phần tử.'], ['nho_nhat([4, 4])', '4', 'Thử với các số bằng nhau và đều dương.']],
+        start: 'def nho_nhat(ds):\n    m = 0\n    for x in ds:\n        if x < m:\n            m = x\n    return m\n',
+        sol: 'def nho_nhat(ds):\n    m = ds[0]\n    for x in ds:\n        if x < m:\n            m = x\n    return m',
+        hints: ['Tự tính tay với danh sách [5, 2, 9] và theo dõi biến m.', 'Biến m bắt đầu bằng 0 thì không số dương nào nhỏ hơn nó.', 'Khởi tạo m = ds[0].'],
+      }),
+      prog('u10-n6-c3', 'Xử lí trường hợp đặc biệt', 'Trung bình an toàn', 'Viết hàm tb(ds) trả về trung bình cộng của danh sách số, làm tròn 2 chữ số thập phân. Danh sách rỗng thì trả về None.', 'Trường hợp rỗng phải xử lí trước, vì chia cho len(ds) = 0 sẽ gây ZeroDivisionError.', {
+        fn: [['tb([7, 8])', '7.5'], ['tb([1, 1, 2])', '1.33'], ['tb([])', 'None', 'Danh sách rỗng cần được xử lí riêng.'], ['tb([0, 0])', '0.0', 'Danh sách toàn số 0 vẫn có trung bình là 0.0.']],
+        start: 'def tb(ds):\n    # Xử lí danh sách rỗng trước\n\n    return 0\n',
+        sol: 'def tb(ds):\n    if len(ds) == 0:\n        return None\n    return round(sum(ds) / len(ds), 2)',
+        hints: ['Kiểm tra if len(ds) == 0: ở đầu hàm.', 'Trung bình là sum(ds) / len(ds), làm tròn bằng round(..., 2).'],
+        mustUse: ['return'],
+      }),
+    ]),
+    node(10, 7, 'extra', 'Luyện thêm Unit 10', 'Đọc lỗi và chọn test', [], [
+      quiz('u10-n7-e1', 'Phân loại lỗi', 'Chương trình chạy xong, không có thông báo nào, nhưng kết quả sai. Đó là loại lỗi nào?', ['Lỗi lôgic', 'Lỗi cú pháp', 'Lỗi ngoại lệ', 'Lỗi trình duyệt'], 'Lỗi cú pháp và ngoại lệ đều có thông báo. Lỗi lôgic thì không, nên phải tự kiểm tra kết quả bằng bộ test.'),
+      quiz('u10-n7-e2', 'Chọn bộ test tốt', 'Hàm kiểm tra điểm hợp lệ trong đoạn từ 0 đến 10. Bộ test nào kiểm tra kĩ nhất?', ['-1, 0, 5, 10, 11', '1, 2, 3, 4, 5', '5, 5, 5, 5, 5', '0, 10, 20, 30, 40'], 'Bộ test tốt có giá trị ở hai mốc 0 và 10, ngay ngoài mốc là -1 và 11, và một giá trị bình thường.'),
+      out('u10-n7-e3', 'assert không đạt', 'Khi điều kiện của assert sai thì chuyện gì xảy ra?', 'x = 3\nassert x > 0\nprint("A")\nassert x > 5\nprint("B")', ['A\nLỗi AssertionError', 'A\nB', 'Lỗi AssertionError', 'B'], 'Điều kiện đầu đúng nên chương trình đi tiếp và in A. Điều kiện sau sai nên dừng với AssertionError.'),
+      fill('u10-n7-e4', 'In biến để dò lỗi', 'Điền biểu thức cần in thêm ở mỗi lượt để thấy tổng thay đổi ra sao:', 'tong = 0\nfor x in [2, 5]:\n    tong += x\n    print("tong =", {{0}})', ['tong', 'x', '"tong"', 'len'], 'Dò lỗi cộng dồn thì phải xem chính biến đang cộng dồn. Đặt trong dấu nháy thì chỉ in ra chữ.'),
+      bug('u10-n7-e5', 'Vòng lặp thiếu phần tử cuối', 'Tổng của [4, 6, 5] phải là 15 nhưng chương trình in 10. Sửa dòng 3:', 'a = [4, 6, 5]\ns = 0\nfor i in range(len(a) - 1):\n    s += a[i]\nprint(s)', 3, ['Không có thông báo lỗi, nhưng in ra 10 thay vì 15', 'range(len(a) - 1) chỉ chạy đến vị trí 1, bỏ sót phần tử cuối.'], ['for i in range(len(a)):', 'for i in range(1, len(a)):', 'for i in range(len(a) + 1):', 'for i in range(0, 2):'], '15', 'range() đã tự bỏ cận trên, trừ thêm 1 là thừa.'),
+      tokens('u10-n7-e6', 'Viết assert cho một hàm', 'Ghép thành câu lệnh kiểm tra rằng tong(2, 3) trả về 5:', ['assert', 'tong(2, 3)', '==', '5'], ['=', 'print', 'if'], 'assert đi với một biểu thức đúng hoặc sai, nên phải dùng == để so sánh.', [['assert', '5', '==', 'tong(2, 3)']]),
+    ]),
     {
       id: 'unit-10-node-5',
       unitId: 'unit-10',
-      index: 5,
+      index: 7,
       title: 'Ải Boss Cuối: Bác Sĩ Gỡ Lỗi',
       subtitle: 'Tìm và sửa hết lỗi lôgic trong một hàm',
       kind: 'boss',
@@ -412,7 +455,7 @@ export const unit10: CurriculumUnit = {
             },
           ],
           explanationVi:
-            'Chúc mừng Anh hùng PyHero! Bạn đã vượt Ải Boss cuối cùng. Biết đọc thông báo lỗi, dò lỗi và tự kiểm thử là kỹ năng sẽ theo bạn trong mọi chương trình sau này.',
+            'Bạn đã đi hết phần Lập trình Python. Biết đọc thông báo lỗi, dò lỗi và tự kiểm thử là kỹ năng sẽ theo bạn trong mọi chương trình sau này.',
         },
       ],
     },

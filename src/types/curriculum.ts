@@ -4,7 +4,11 @@ export type ExerciseType =
   | 'parsons_order'
   | 'fix_bug'
   | 'token_build'
+  | 'multiple_choice'
   | 'code_boss';
+
+/** Mức độ trong phạm vi một chương, dùng để lọc và giao bài */
+export type ExerciseLevel = 1 | 2 | 3 | 4 | 5;
 
 export interface HandbookCard {
   id: string;
@@ -33,9 +37,12 @@ export interface VerifyContext {
 export interface BaseExercise {
   id: string;
   type: ExerciseType;
+  /** Mã khái niệm có nhãn trong conceptLabels.ts, hoặc ghi thẳng tên khái niệm bằng tiếng Việt */
   conceptTag: string;
   prompt: string;
   explanationVi: string;
+  /** Bỏ trống thì suy ra từ loại chặng chứa câu này */
+  level?: ExerciseLevel;
 }
 
 export interface FillBlankChoiceExercise extends BaseExercise {
@@ -55,6 +62,15 @@ export interface PredictOutputExercise extends BaseExercise {
   type: 'predict_output';
   codeFilename?: string;
   code: string;
+  options: string[];
+  correctIndex: number;
+}
+
+/** Câu hỏi khái niệm, có thể kèm một đoạn code để đọc */
+export interface MultipleChoiceExercise extends BaseExercise {
+  type: 'multiple_choice';
+  codeFilename?: string;
+  code?: string;
   options: string[];
   correctIndex: number;
 }
@@ -118,20 +134,25 @@ export interface BossTestCase {
   isHidden?: boolean;
   /** Với test ẩn: gợi ý hướng kiểm tra lại, không tiết lộ dữ liệu test */
   hintVi?: string;
+  /** Dữ liệu lớn: quá thời gian ở đây nghĩa là thuật toán chậm, không phải lặp vô hạn */
+  isLarge?: boolean;
 }
 
 /** Cấu trúc bắt buộc xuất hiện trong bài làm, kiểm bằng cây cú pháp (ast) của Python */
 export type RequiredConstruct = 'for' | 'while' | 'if' | 'try' | 'return' | 'import';
 
+/** Bài viết code chấm tự động: dùng cho Ải Boss, chặng Thực hành và Kho bài tập */
 export interface CodeBossExercise extends BaseExercise {
   type: 'code_boss';
   title: string;
   requirements: string[];
   starterCode: string;
   solutionCode: string;
-  hints: [string, string];
+  hints: string[];
   testCases: BossTestCase[];
   mustUse?: RequiredConstruct[];
+  /** Vào ra bằng tệp: BAI1 nghĩa là đọc BAI1.INP và ghi BAI1.OUT. stdin của test là nội dung tệp vào. */
+  ioFile?: string;
 }
 
 export type Exercise =
@@ -140,9 +161,11 @@ export type Exercise =
   | ParsonsOrderExercise
   | FixBugExercise
   | TokenBuildExercise
+  | MultipleChoiceExercise
   | CodeBossExercise;
 
-export type NodeKind = 'concept' | 'practice' | 'bug_hunter' | 'review' | 'boss';
+/** lab: viết code có hướng dẫn. extra: luyện thêm. Hai loại này không bắt buộc để mở Boss. */
+export type NodeKind = 'concept' | 'practice' | 'bug_hunter' | 'review' | 'lab' | 'extra' | 'boss';
 
 export interface LessonNode {
   id: string;
@@ -152,6 +175,8 @@ export interface LessonNode {
   subtitle: string;
   kind: NodeKind;
   xpReward: number;
+  /** Thẻ sổ tay học trước khi vào câu hỏi */
+  introCardIds?: string[];
   exercises: Exercise[];
 }
 
@@ -172,5 +197,6 @@ export interface CurriculumUnit {
   iconName: string;
   /** Ít nhất 4 thẻ */
   handbook: HandbookCard[];
-  nodes: [LessonNode, LessonNode, LessonNode, LessonNode, LessonNode];
+  /** Theo thứ tự trên bản đồ, chặng cuối luôn là Boss */
+  nodes: LessonNode[];
 }

@@ -39,13 +39,15 @@ export const RankCrestIcon: React.FC<{ xp: number; size?: number; className?: st
   className = '',
 }) => {
   const uid = useId().replace(/:/g, '');
-  const tier = xp < 100 ? 1 : xp < 300 ? 2 : xp < 700 ? 3 : xp < 1200 ? 4 : 5;
+  const tier = xp < 100 ? 1 : xp < 300 ? 2 : xp < 700 ? 3 : xp < 1200 ? 4 : xp < 2500 ? 5 : xp < 4500 ? 6 : 7;
   const palettes = {
     1: { rim: '#86EFAC', fill: '#22C55E', dark: '#15803D' },
     2: { rim: '#7DD3FC', fill: '#0EA5E9', dark: '#0369A1' },
     3: { rim: '#FDE047', fill: '#10B981', dark: '#047857' },
     4: { rim: '#E9D5FF', fill: '#9333EA', dark: '#581C87' },
     5: { rim: '#FEF08A', fill: '#F59E0B', dark: '#92400E' },
+    6: { rim: '#A5F3FC', fill: '#0891B2', dark: '#164E63' },
+    7: { rim: '#FECDD3', fill: '#E11D48', dark: '#881337' },
   }[tier];
 
   return (
@@ -62,7 +64,7 @@ export const RankCrestIcon: React.FC<{ xp: number; size?: number; className?: st
       {tier === 2 && <path d="M21 34L35 20M21 20L35 34" stroke="#FEF08A" strokeWidth="3.2" strokeLinecap="round" />}
       {tier === 3 && <path d="M28 17L32 24L38 25L33 30L34 36L28 33L22 36L23 30L18 25L24 24L28 17Z" fill="#FEF08A" />}
       {tier === 4 && <path d="M28 16L36 27L28 38L20 27L28 16Z" fill="#FDE047" stroke="#FFFFFF" strokeWidth="1.5" />}
-      {tier === 5 && <path d="M18 21L23 27L28 17L33 27L38 21L36 33H20L18 21Z" fill="#FEF08A" stroke="#78350F" strokeWidth="1.4" strokeLinejoin="round" />}
+      {tier >= 5 && <path d="M18 21L23 27L28 17L33 27L38 21L36 33H20L18 21Z" fill="#FEF08A" stroke="#78350F" strokeWidth="1.4" strokeLinejoin="round" />}
     </svg>
   );
 };

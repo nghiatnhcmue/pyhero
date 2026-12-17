@@ -23,11 +23,13 @@ export const ClassroomPage: React.FC = () => {
     useAppStore();
   const [tab, setTab] = useState<'join' | 'login'>('join');
   const [classCode, setClassCode] = useState('');
+  const [switchCode, setSwitchCode] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [classNotice, setClassNotice] = useState<string | null>(null);
   const [needsClassCodeForGoogle, setNeedsClassCodeForGoogle] = useState(false);
   const classCodeInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -206,8 +208,33 @@ export const ClassroomPage: React.FC = () => {
     setBusy(false);
   };
 
+  const handleSwitchClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!state.studentSession || !switchCode.trim()) return;
+    setError(null);
+    setClassNotice(null);
+    setBusy(true);
+    try {
+      const res = await apiClient.studentSwitchClass(state.studentSession.token, switchCode.trim().toUpperCase());
+      setStudentSession({
+        token: state.studentSession.token,
+        student: res.student,
+        classroom: res.classroom,
+        assignments: res.assignments,
+        leaderboard: res.leaderboard,
+      });
+      setSwitchCode('');
+      setClassNotice(`Đã chuyển sang lớp ${res.classroom.name} (${res.classroom.code}) và giữ nguyên toàn bộ tiến độ!`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể chuyển lớp học.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (state.studentSession) {
     const { student, classroom, assignments, leaderboard } = state.studentSession;
+    const isSelfStudy = classroom.code === 'TUHOC';
     const top3 = leaderboard.slice(0, 3);
     const podiumOrder = [top3[1], top3[0], top3[2]];
 
@@ -220,7 +247,7 @@ export const ClassroomPage: React.FC = () => {
               <StudentAvatarMedallion avatar={student.avatar} size={60} />
               <div>
                 <div className="text-xs font-black uppercase tracking-wider opacity-90">
-                  Lớp học trực tuyến • Mã lớp:{' '}
+                  {isSelfStudy ? 'Tự học Đám mây' : 'Lớp học trực tuyến'} • Mã lớp:{' '}
                   <span className="font-mono bg-white/20 px-2.5 py-0.5 rounded-lg">{classroom.code}</span>
                 </div>
                 <h1 className="text-2xl font-black mt-1">{classroom.name}</h1>
@@ -242,7 +269,7 @@ export const ClassroomPage: React.FC = () => {
                 <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /> Đồng bộ ngay
               </DuoButton>
               <DuoButton variant="red" size="sm" disabled={busy} onClick={handleLogout}>
-                <LogOut className="h-4 w-4" /> Rời phiên lớp
+                <LogOut className="h-4 w-4" /> Đăng xuất
               </DuoButton>
             </div>
           </div>
@@ -258,6 +285,41 @@ export const ClassroomPage: React.FC = () => {
           )}
         </div>
 
+        {/* Tham gia / Chuyển lớp bằng Mã lớp 6 ký tự */}
+        <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-4 sm:p-5 space-y-3 shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-black text-slate-900 dark:text-white">
+                {isSelfStudy ? 'Vào lớp học của Thầy/Cô' : 'Chuyển sang lớp học khác'}
+              </h2>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                Nhập Mã lớp từ thầy/cô — toàn bộ XP, Streak, Kho lỗi sai và bài đã làm được giữ nguyên 100%.
+              </p>
+            </div>
+            <form onSubmit={handleSwitchClass} className="flex items-center gap-2 flex-wrap">
+              <input
+                value={switchCode}
+                onChange={(e) => setSwitchCode(e.target.value.toUpperCase())}
+                placeholder="VD: DEMO10"
+                className="w-36 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs font-black uppercase focus:outline-none focus:border-sky-500"
+              />
+              <DuoButton type="submit" variant="blue" size="sm" disabled={busy || !switchCode.trim()}>
+                Chuyển lớp
+              </DuoButton>
+            </form>
+          </div>
+          {error && (
+            <div className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-200">
+              {error}
+            </div>
+          )}
+          {classNotice && (
+            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-200">
+              {classNotice}
+            </div>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Bài tập được giao */}
           <div className="lg:col-span-5 rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-5 space-y-4 shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]">
@@ -267,11 +329,13 @@ export const ClassroomPage: React.FC = () => {
 
             {assignments.length === 0 ? (
               <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-                Hiện chưa có bài giao mới. Bạn cứ luyện tập tự do trên Bản đồ học nhé!
+                Hiện chưa có bài giao mới. Bạn cứ luyện tập trên Bản đồ học hoặc Kho bài tập nhé!
               </p>
             ) : (
               <div className="space-y-3">
                 {assignments.map((asg) => {
+                  const hasItems = (asg.itemIds?.length ?? 0) > 0;
+                  const doneItems = (asg.itemIds ?? []).filter((id) => Boolean(state.itemResults[id]?.passed)).length;
                   const totalTargetNodes = asg.unitIds.reduce((sum, uid) => {
                     const u = CURRICULUM_UNITS.find((x) => x.id === uid);
                     return sum + (u ? u.nodes.length : 0);
@@ -280,7 +344,11 @@ export const ClassroomPage: React.FC = () => {
                     const u = CURRICULUM_UNITS.find((x) => x.id === uid);
                     return sum + (u ? u.nodes.filter((n) => Boolean(state.completedNodes[n.id])).length : 0);
                   }, 0);
-                  const pct = totalTargetNodes > 0 ? Math.round((doneNodes / totalTargetNodes) * 100) : 0;
+                  const pct = hasItems
+                    ? Math.round((doneItems / asg.itemIds.length) * 100)
+                    : totalTargetNodes > 0
+                      ? Math.round((doneNodes / totalTargetNodes) * 100)
+                      : 0;
 
                   return (
                     <div
@@ -291,8 +359,10 @@ export const ClassroomPage: React.FC = () => {
                         <div>
                           <h3 className="font-black text-base text-slate-900 dark:text-white">{asg.title}</h3>
                           <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                            {asg.unitIds.map((u) => u.replace('unit-', 'Unit ')).join(', ')}
-                            {asg.requireBoss ? ' • Bắt buộc vượt Ải Boss' : ''}
+                            {hasItems
+                              ? `Kho bài tập: ${doneItems}/${asg.itemIds.length} bài`
+                              : asg.unitIds.map((u) => u.replace('unit-', 'Unit ')).join(', ')}
+                            {asg.requireBoss && !hasItems ? ' • Bắt buộc vượt Ải Boss' : ''}
                             {asg.dueAt ? ` • Hạn: ${asg.dueAt}` : ''}
                           </div>
                         </div>
@@ -303,8 +373,20 @@ export const ClassroomPage: React.FC = () => {
                       <div className="h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden p-0.5">
                         <div className="h-full bg-[#58CC02] rounded-full" style={{ width: `${Math.max(4, pct)}%` }} />
                       </div>
-                      <DuoButton variant="green" size="sm" onClick={() => navigate(asg.unitIds[0] ? `/#${asg.unitIds[0]}` : '/')}>
-                        Vào học ngay
+                      <DuoButton
+                        variant="green"
+                        size="sm"
+                        onClick={() =>
+                          navigate(
+                            hasItems
+                              ? `/assignment/${asg.id}`
+                              : asg.unitIds[0]
+                                ? `/#${asg.unitIds[0]}`
+                                : '/',
+                          )
+                        }
+                      >
+                        {hasItems ? 'Làm bài giao ngay' : 'Vào học ngay'}
                       </DuoButton>
                     </div>
                   );

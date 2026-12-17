@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   applyNodeCompletion,
   applyXpAward,
+  buildCloudClientState,
   clearLearningProgress,
   creditCorrectReview,
   currentStreak,
+  hydrateCloudProgress,
   progressAfterSignIn,
   type LearningProgress,
   type MistakeRecord,
@@ -91,7 +93,7 @@ describe('Ôn cách quãng', () => {
   });
 });
 
-describe('Hai học sinh dùng chung một máy', () => {
+describe('Đồng bộ Đám mây giữa các thiết bị', () => {
   const studentA = complete(clearLearningProgress(), 200, day(1), 'unit-3-node-1');
   const serverB = {
     xp: 40,
@@ -101,27 +103,55 @@ describe('Hai học sinh dùng chung một máy', () => {
     },
   };
 
-  it('B đăng nhập sau khi A đăng xuất chỉ thấy tiến độ của B', () => {
-    const b = progressAfterSignIn(clearLearningProgress(), undefined, serverB);
+  it('B đăng nhập trên máy mới chỉ nhận tiến độ đám mây của B', () => {
+    const b = hydrateCloudProgress(serverB, undefined, '2026-12-01');
     expect(b.xp).toBe(40);
     expect(Object.keys(b.completedNodes)).toEqual(['unit-1-node-1']);
     expect(b.streak).toBe(2);
   });
 
-  it('A quay lại thì nhận đủ phần đã cất, gồm cả Kho lỗi sai và Unit đã mở vượt', () => {
-    const archivedA: LearningProgress = {
+  it('A đăng nhập lại trên máy khác nhận đủ Kho lỗi sai, Unit mở vượt và bộ đếm ngày hôm nay từ clientState', () => {
+    const stateA: LearningProgress & { theme: 'dark'; soundEnabled: boolean } = {
       ...studentA,
       mistakes: { 'u1-n1-e1': mistake() },
       unlockedUnitJumpIds: ['unit-3'],
+      theme: 'dark',
+      soundEnabled: false,
     };
-    const a = progressAfterSignIn(clearLearningProgress(), archivedA, { xp: 200, streak: 1, completedNodes: studentA.completedNodes });
-    expect(a).toMatchObject({ xp: 200, unlockedUnitJumpIds: ['unit-3'] });
-    expect(Object.keys(a.mistakes)).toEqual(['u1-n1-e1']);
+    const hydrated = hydrateCloudProgress(
+      {
+        xp: stateA.xp,
+        streak: stateA.streak,
+        hearts: 4,
+        completedNodes: stateA.completedNodes,
+        clientState: buildCloudClientState(stateA),
+      },
+      undefined,
+      '2026-12-01',
+    );
+    expect(hydrated).toMatchObject({
+      xp: 200,
+      todayXp: 200,
+      hearts: 4,
+      unlockedUnitJumpIds: ['unit-3'],
+    });
+    expect(Object.keys(hydrated.mistakes)).toEqual(['u1-n1-e1']);
   });
 
-  it('tiến độ học trước khi có tài khoản được giữ lại', () => {
-    const joined = progressAfterSignIn(studentA, undefined, { xp: 0, streak: 0, completedNodes: {} });
-    expect(joined.xp).toBe(200);
-    expect(Object.keys(joined.completedNodes)).toEqual(['unit-3-node-1']);
+  it('tự động làm mới bộ đếm trong ngày khi sang ngày mới trên đám mây', () => {
+    const hydrated = hydrateCloudProgress(
+      {
+        xp: 200,
+        streak: 1,
+        hearts: 5,
+        completedNodes: studentA.completedNodes,
+        clientState: buildCloudClientState(studentA),
+      },
+      undefined,
+      '2026-12-05',
+    );
+    expect(hydrated.xp).toBe(200);
+    expect(hydrated.todayXp).toBe(0);
+    expect(progressAfterSignIn(clearLearningProgress(), undefined, serverB).xp).toBe(40);
   });
 });

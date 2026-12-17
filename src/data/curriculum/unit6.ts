@@ -1,4 +1,5 @@
 import type { CurriculumUnit } from '../../types/curriculum.ts';
+import { bug, card, fill, node, order, out, prog, quiz } from './build.ts';
 
 export const unit6: CurriculumUnit = {
   id: 'unit-6',
@@ -80,6 +81,24 @@ export const unit6: CurriculumUnit = {
       expectedOutput: '[1, 2, 3]\n[1, 2]',
       tip: 'Hàm nhận vào một danh sách cũng thao tác trên chính danh sách gốc. Nếu đề yêu cầu giữ nguyên dữ liệu, hãy tạo danh sách mới.',
     },
+    card(
+      'u6-hb-7',
+      '7. Sắp xếp với sorted() và sort()',
+      'SẮP XẾP',
+      'sorted(ds) trả về một danh sách MỚI đã sắp xếp, danh sách gốc giữ nguyên. ds.sort() sắp xếp ngay trên danh sách đó và trả về None. Thêm reverse=True để xếp giảm dần.',
+      'diem = [7, 10, 5]\nprint(sorted(diem))\nprint(diem)\ndiem.sort(reverse=True)\nprint(diem)',
+      '[5, 7, 10]\n[7, 10, 5]\n[10, 7, 5]',
+      'Đừng viết diem = diem.sort(), vì khi đó diem trở thành None.',
+    ),
+    card(
+      'u6-hb-8',
+      '8. Đọc cả dãy số từ một dòng',
+      'NHẬP DÃY SỐ',
+      'input().split() tách một dòng thành danh sách các xâu. map(int, ...) đổi từng xâu sang số nguyên, list(...) gom lại thành danh sách. Một dòng này dùng được cho hầu hết bài nhập dãy số.',
+      'dong = "4 8 15 16"      # Khi làm thật: dong = input()\na = list(map(int, dong.split()))\nprint(a)\nprint(len(a), sum(a))',
+      '[4, 8, 15, 16]\n4 43',
+      'Nếu quên map(int, ...), a sẽ là danh sách các xâu và sum(a) báo TypeError.',
+    ),
   ],
   nodes: [
     {
@@ -90,6 +109,7 @@ export const unit6: CurriculumUnit = {
       subtitle: 'Truy cập phần tử đầu, cuối và đoạn con',
       kind: 'concept',
       xpReward: 25,
+      introCardIds: ['u6-hb-1', 'u6-hb-3'],
       exercises: [
         {
           id: 'u6-n1-e1',
@@ -156,6 +176,7 @@ export const unit6: CurriculumUnit = {
       subtitle: 'Lọc phần tử & xây dựng list mới',
       kind: 'practice',
       xpReward: 30,
+      introCardIds: ['u6-hb-2', 'u6-hb-4', 'u6-hb-5'],
       exercises: [
         {
           id: 'u6-n2-e1',
@@ -234,6 +255,7 @@ export const unit6: CurriculumUnit = {
       subtitle: 'Tránh IndexError & bẫy tham chiếu',
       kind: 'bug_hunter',
       xpReward: 30,
+      introCardIds: ['u6-hb-6', 'u6-hb-7'],
       exercises: [
         {
           id: 'u6-n3-e1',
@@ -313,6 +335,7 @@ export const unit6: CurriculumUnit = {
       subtitle: 'Tìm Max & Đếm theo điều kiện trên list',
       kind: 'review',
       xpReward: 35,
+      introCardIds: ['u6-hb-8'],
       exercises: [
         {
           id: 'u6-n4-e1',
@@ -380,10 +403,40 @@ export const unit6: CurriculumUnit = {
         },
       ],
     },
+    node(6, 6, 'lab', 'Viết code với danh sách', 'Đọc dãy số và xử lí từng phần tử', [], [
+      prog('u6-n6-c1', 'Đọc dãy số', 'Tổng và số lớn nhất', 'Một dòng chứa các số nguyên cách nhau dấu cách. In trên một dòng: tổng của dãy và số lớn nhất.', 'Đọc dãy bằng list(map(int, input().split())) rồi dùng sum() và max().', {
+        io: [['3 9 2', '14 9'], ['5', '5 5'], ['-4 -1 -7', '-12 -1', 'Thử với dãy toàn số âm.'], ['10 20 30 40', '100 40', 'Thử với dãy dài hơn.']],
+        start: 'a = list(map(int, input().split()))\n# In tổng và số lớn nhất\n',
+        sol: 'a = list(map(int, input().split()))\nprint(sum(a), max(a))',
+        hints: ['Python có sẵn hàm sum() và max() cho danh sách.', 'In hai giá trị trên một dòng: print(sum(a), max(a))'],
+      }),
+      prog('u6-n6-c2', 'Đếm theo điều kiện', 'Trên điểm trung bình', 'Một dòng chứa điểm của các học sinh (số thực, cách nhau dấu cách). Đếm số học sinh có điểm LỚN HƠN điểm trung bình của cả lớp.', 'Phải tính xong trung bình rồi mới duyệt lại danh sách để đếm.', {
+        io: [['5 7 9', '1'], ['8 8 8', '0'], ['10 0 0 0', '1', 'Một điểm cao có thể kéo trung bình lên.'], ['6 7 8 9', '2', 'Dùng dấu > chứ không phải >=.']],
+        start: 'diem = list(map(float, input().split()))\ntb = sum(diem) / len(diem)\ndem = 0\n# Duyệt từng điểm và đếm\n\nprint(dem)\n',
+        sol: 'diem = list(map(float, input().split()))\ntb = sum(diem) / len(diem)\ndem = 0\nfor d in diem:\n    if d > tb:\n        dem = dem + 1\nprint(dem)',
+        hints: ['Duyệt bằng for d in diem:', 'So sánh d > tb, đúng thì tăng dem.'],
+        mustUse: ['for'],
+      }),
+      prog('u6-n6-c3', 'Duyệt theo vị trí', 'Vị trí số lớn nhất', 'Một dòng chứa các số nguyên. In ra VỊ TRÍ (tính từ 0) của số lớn nhất. Nếu có nhiều số cùng lớn nhất, in vị trí đầu tiên.', 'Lưu lại vị trí thay vì giá trị. Dùng dấu > nên khi gặp số bằng nhau, vị trí đầu tiên vẫn được giữ.', {
+        io: [['3 9 2', '1'], ['7 7 7', '0'], ['-5 -2 -9', '1', 'Thử với dãy toàn số âm.'], ['1 4 2 4', '1', 'Có hai số lớn nhất thì lấy vị trí đầu tiên.']],
+        start: 'a = list(map(int, input().split()))\nvt = 0\n# Duyệt i từ 1 đến cuối danh sách\n\nprint(vt)\n',
+        sol: 'a = list(map(int, input().split()))\nvt = 0\nfor i in range(1, len(a)):\n    if a[i] > a[vt]:\n        vt = i\nprint(vt)',
+        hints: ['vt là vị trí của số lớn nhất đã gặp, ban đầu là 0.', 'Duyệt i trong range(1, len(a)).', 'Nếu a[i] > a[vt] thì gán vt = i.'],
+        mustUse: ['for'],
+      }),
+    ]),
+    node(6, 7, 'extra', 'Luyện thêm Unit 6', 'Danh sách trong nhiều tình huống', [], [
+      out('u6-n7-e1', 'Cắt lát có bước nhảy', 'a[::2] lấy những phần tử nào?', 'a = [1, 2, 3, 4, 5, 6]\nprint(a[::2], a[1::2])', ['[1, 3, 5] [2, 4, 6]', '[2, 4, 6] [1, 3, 5]', '[1, 2] [3, 4]', '[1, 3] [2, 4]'], 'Bước nhảy 2: bắt đầu từ vị trí 0 được các phần tử ở vị trí chẵn, bắt đầu từ 1 được vị trí lẻ.'),
+      quiz('u6-n7-e2', 'sort() và sorted()', 'Sau hai lệnh a = [3, 1, 2] và b = sorted(a), phát biểu nào đúng?', ['a vẫn là [3, 1, 2], b là [1, 2, 3]', 'Cả a và b đều là [1, 2, 3]', 'a là [1, 2, 3], b là None', 'a là None, b là [1, 2, 3]'], 'sorted() tạo danh sách mới và không đụng vào danh sách gốc. Chỉ a.sort() mới sửa a.'),
+      out('u6-n7-e3', 'Tạo danh sách viết gọn', 'Cách viết gọn này gom kết quả của vòng lặp for vào một danh sách. Kết quả là gì?', 'b = [x * x for x in range(5) if x % 2 == 0]\nprint(b)', ['[0, 4, 16]', '[0, 2, 4]', '[1, 9]', '[0, 1, 4, 9, 16]'], 'Lấy x chẵn từ 0 đến 4 là 0, 2, 4, rồi bình phương từng số.'),
+      fill('u6-n7-e4', 'So sánh hai phần tử kề nhau', 'Điền cận cho range() để đếm số lần phần tử sau lớn hơn phần tử đứng ngay trước:', 'a = [1, 3, 2, 5, 6]\ndem = 0\nfor i in range({{0}}, len(a)):\n    if a[i] > a[i - 1]:\n        dem += 1\nprint(dem)', ['1', '2', '3', 'len(a)'], 'Phần tử đầu tiên không có phần tử đứng trước, nên bắt đầu từ vị trí 1. Có 3 lần tăng: 1 lên 3, 2 lên 5, 5 lên 6.'),
+      bug('u6-n7-e5', 'Gán kết quả của sort()', 'Cần in danh sách đã sắp xếp nhưng chương trình in None. Sửa dòng 2:', 'a = [4, 1, 3]\na = a.sort()\nprint(a)', 2, ['Không có thông báo lỗi, nhưng in ra None thay vì [1, 3, 4]', 'sort() sắp xếp ngay trên a và trả về None, phép gán đã ghi đè None lên a.'], ['a.sort()', 'a = sort(a)', 'a = a.sorted()', 'a.sort(reverse=True)'], '[1, 3, 4]', 'Gọi a.sort() không cần gán, hoặc viết a = sorted(a).'),
+      order('u6-n7-e6', 'Đảo ngược danh sách', 'Đề cho sẵn a = [1, 2, 3]. Sắp xếp và thụt lề để tạo b là danh sách a viết ngược lại:', 'b = []\nfor x in a:\n    b.insert(0, x)\nprint(b)', '[3, 2, 1]', 'Mỗi phần tử mới được chèn vào đầu b, nên phần tử đọc sau lại đứng trước.', { verify: { before: 'a = [1, 2, 3]' } }),
+    ]),
     {
       id: 'unit-6-node-5',
       unitId: 'unit-6',
-      index: 5,
+      index: 7,
       title: 'Ải Boss Unit 6: Lọc Điểm Giỏi',
       subtitle: 'Xử lý danh sách điểm thực tế',
       kind: 'boss',

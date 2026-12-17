@@ -1,4 +1,5 @@
 import type { CurriculumUnit } from '../../types/curriculum.ts';
+import { bug, card, fill, node, order, out, prog, quiz } from './build.ts';
 
 export const unit3: CurriculumUnit = {
   id: 'unit-3',
@@ -69,6 +70,15 @@ export const unit3: CurriculumUnit = {
       expectedOutput: 'False\nTrue',
       tip: 'Viết xong một điều kiện, hãy thử ba giá trị: ngay dưới mốc, đúng mốc và ngay trên mốc.',
     },
+    card(
+      'u3-hb-6',
+      '6. if lồng nhau và so sánh gộp',
+      'NHIỀU ĐIỀU KIỆN',
+      'Có thể đặt một if bên trong một if khác, phần bên trong thụt thêm 4 dấu cách. Khi cần kiểm tra x nằm giữa hai mốc, Python cho viết gọn 5 <= x < 8 thay cho x >= 5 and x < 8.',
+      'tuoi = 16\nif 15 <= tuoi <= 17:\n    if tuoi == 15:\n        print("Lớp 10")\n    else:\n        print("Lớp 11 hoặc 12")\nelse:\n    print("Cấp học khác")',
+      'Lớp 11 hoặc 12',
+      'Nếu if lồng quá hai tầng, hãy thử gộp điều kiện bằng and hoặc chuyển sang elif cho dễ đọc.',
+    ),
   ],
   nodes: [
     {
@@ -79,6 +89,7 @@ export const unit3: CurriculumUnit = {
       subtitle: 'So sánh & dấu hai chấm',
       kind: 'concept',
       xpReward: 25,
+      introCardIds: ['u3-hb-3', 'u3-hb-1'],
       exercises: [
         {
           id: 'u3-n1-e1',
@@ -146,6 +157,7 @@ export const unit3: CurriculumUnit = {
       subtitle: 'Luyện Parsons có thụt lề',
       kind: 'practice',
       xpReward: 30,
+      introCardIds: ['u3-hb-2', 'u3-hb-5'],
       exercises: [
         {
           id: 'u3-n2-e1',
@@ -224,6 +236,7 @@ export const unit3: CurriculumUnit = {
       subtitle: 'Trị dứt điểm IndentationError',
       kind: 'bug_hunter',
       xpReward: 30,
+      introCardIds: ['u3-hb-4'],
       exercises: [
         {
           id: 'u3-n3-e1',
@@ -311,6 +324,7 @@ export const unit3: CurriculumUnit = {
       subtitle: 'Rẽ nhánh lồng nhau & Biểu thức',
       kind: 'review',
       xpReward: 30,
+      introCardIds: ['u3-hb-6'],
       exercises: [
         {
           id: 'u3-n4-e1',
@@ -382,10 +396,42 @@ export const unit3: CurriculumUnit = {
         },
       ],
     },
+    node(3, 6, 'lab', 'Viết chương trình rẽ nhánh', 'if, elif, else với dữ liệu nhập vào', [], [
+      prog('u3-n6-c1', 'if else cơ bản', 'Chẵn hay lẻ', 'Đọc vào một số nguyên. In Chẵn nếu số đó chia hết cho 2, ngược lại in Lẻ.', 'Số chẵn chia 2 dư 0, nên điều kiện là n % 2 == 0. Cách này đúng cả với số 0 và số âm.', {
+        io: [['8', 'Chẵn'], ['7', 'Lẻ'], ['0', 'Chẵn', 'Số 0 là số chẵn.'], ['-3', 'Lẻ', 'Thử với số âm.']],
+        start: 'n = int(input())\n# Nếu n chia hết cho 2 thì in Chẵn, ngược lại in Lẻ\n',
+        sol: 'n = int(input())\nif n % 2 == 0:\n    print("Chẵn")\nelse:\n    print("Lẻ")',
+        hints: ['Dùng n % 2 để lấy số dư khi chia cho 2.', 'Dòng điều kiện: if n % 2 == 0: (đừng quên dấu hai chấm).', 'Lệnh print() bên trong if và else phải thụt vào 4 dấu cách.'],
+        mustUse: ['if'],
+      }),
+      prog('u3-n6-c2', 'Nhiều nhánh với elif', 'Giá vé theo tuổi', 'Đọc vào tuổi (số nguyên). Dưới 6 tuổi được miễn phí, in 0. Từ 6 đến 17 tuổi giá vé 30000. Từ 18 tuổi trở lên giá vé 50000. In ra giá vé.', 'Khi đã tới nhánh elif, chắc chắn tuổi không dưới 6, nên chỉ cần kiểm tra tuổi dưới 18.', {
+        io: [['5', '0'], ['17', '30000'], ['6', '30000', 'Kiểm tra đúng mốc 6 tuổi.'], ['18', '50000', 'Kiểm tra đúng mốc 18 tuổi.'], ['60', '50000', 'Thử với người lớn.']],
+        start: 'tuoi = int(input())\nif tuoi < 6:\n    print(0)\n# Viết tiếp hai nhánh còn lại\n',
+        sol: 'tuoi = int(input())\nif tuoi < 6:\n    print(0)\nelif tuoi < 18:\n    print(30000)\nelse:\n    print(50000)',
+        hints: ['Nhánh thứ hai dùng elif, nhánh cuối dùng else.', 'elif tuoi < 18: là đủ, vì các tuổi dưới 6 đã được xử lí ở trên.', 'else không cần điều kiện.'],
+        mustUse: ['if'],
+      }),
+      prog('u3-n6-c3', 'Kết hợp điều kiện với and', 'Kiểm tra tam giác', 'Đọc ba số nguyên dương a, b, c, mỗi số một dòng. In Có nếu ba số đó là độ dài ba cạnh của một tam giác, ngược lại in Không.', 'Cả ba bất đẳng thức phải cùng đúng, nên nối bằng and. Chỉ kiểm tra một cặp cạnh là chưa đủ.', {
+        io: [['3\n4\n5', 'Có'], ['1\n2\n3', 'Không'], ['10\n2\n3', 'Không', 'Cạnh dài có thể là số nhập đầu tiên.'], ['2\n10\n3', 'Không', 'Cạnh dài có thể là số ở giữa.'], ['5\n5\n5', 'Có', 'Thử tam giác đều.']],
+        reqs: ['Tổng hai cạnh bất kì phải lớn hơn cạnh còn lại.'],
+        start: 'a = int(input())\nb = int(input())\nc = int(input())\n# Kiểm tra cả ba điều kiện\n',
+        sol: 'a = int(input())\nb = int(input())\nc = int(input())\nif a + b > c and a + c > b and b + c > a:\n    print("Có")\nelse:\n    print("Không")',
+        hints: ['Có ba điều kiện: a + b > c, a + c > b và b + c > a.', 'Nối ba điều kiện bằng and trong cùng một lệnh if.', 'Dùng dấu > chứ không phải >=, vì 1 + 2 = 3 không tạo thành tam giác.'],
+        mustUse: ['if'],
+      }),
+    ]),
+    node(3, 7, 'extra', 'Luyện thêm Unit 3', 'Điều kiện và mốc biên', [], [
+      out('u3-n7-e1', 'Chỉ một nhánh được chạy', 'Cả hai điều kiện đầu đều đúng. Chương trình in gì?', 'x = 12\nif x > 5:\n    print("A")\nelif x > 10:\n    print("B")\nelse:\n    print("C")', ['A', 'B', 'A\nB', 'C'], 'Trong chuỗi if, elif, else, chỉ nhánh đúng đầu tiên được chạy. x > 5 đúng nên in A rồi thoát.'),
+      quiz('u3-n7-e2', 'Viết điều kiện từ lời nói', 'Điều kiện nào diễn tả đúng "x nằm ngoài đoạn từ 1 đến 10"?', ['x < 1 or x > 10', 'x < 1 and x > 10', 'x > 1 or x < 10', 'not (x < 1 or x > 10)'], 'Nằm ngoài nghĩa là nhỏ hơn 1 hoặc lớn hơn 10. Dùng and thì không số nào thỏa mãn cả hai.'),
+      out('u3-n7-e3', 'Giá trị của biểu thức so sánh', 'Phép so sánh cũng cho ra giá trị. Kết quả in ra là gì?', 'a = 5\nb = 8\nprint(a < b, a == b, a != b)', ['True False True', 'True True False', '5 8 5', 'False False True'], '5 < 8 đúng, 5 == 8 sai, 5 != 8 đúng.'),
+      fill('u3-n7-e4', 'Chia hết cho ít nhất một số', 'Điền từ để in OK khi n chia hết cho 3 hoặc chia hết cho 5 (hay cả hai):', 'n = 10\nif n % 3 == 0 {{0}} n % 5 == 0:\n    print("OK")\nelse:\n    print("Không")', ['or', 'and', '==', '>'], 'or đúng khi có ít nhất một vế đúng. Với n = 10, vế thứ hai đúng là đủ.'),
+      bug('u3-n7-e5', 'Đặt sai mốc biên', 'Quy định: từ 5 điểm trở lên là đạt. Học sinh được đúng 5 điểm lại bị báo trượt. Sửa dòng 2:', 'diem = 5\nif diem > 5:\n    print("Đạt")\nelse:\n    print("Trượt")', 2, ['Không có thông báo lỗi, nhưng in ra "Trượt" thay vì "Đạt"', 'Dấu > không nhận giá trị đúng bằng 5.'], ['if diem >= 5:', 'if diem == 4:', 'if diem > 6:', 'if 5 > diem:'], 'Đạt', '"Từ 5 trở lên" bao gồm cả 5, nên dùng >=. Luôn thử chương trình với đúng giá trị ở mốc.'),
+      order('u3-n7-e6', 'Lời chào theo giờ', 'Đề cho sẵn gio = 14. Trước 12 giờ là buổi sáng, trước 18 giờ là buổi chiều, còn lại là buổi tối. Sắp xếp và thụt lề cho đúng:', 'if gio < 12:\n    print("Buổi sáng")\nelif gio < 18:\n    print("Buổi chiều")\nelse: print("Buổi tối")', 'Buổi chiều', 'Đi từ mốc nhỏ đến mốc lớn. Khi tới elif, chắc chắn giờ không còn dưới 12, nên chỉ cần so với 18.', { verify: { before: 'gio = 14' } }),
+    ]),
     {
       id: 'unit-3-node-5',
       unitId: 'unit-3',
-      index: 5,
+      index: 7,
       title: 'Ải Boss Unit 3: Phân Loại Học Lực',
       subtitle: 'Viết hàm xep_loai(diem) chạy thật',
       kind: 'boss',

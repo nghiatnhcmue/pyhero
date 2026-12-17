@@ -121,7 +121,7 @@ function explain(type: string, message: string): ErrorInfo {
   switch (type) {
     case 'TimeoutError':
       return {
-        titleVi: '⏱️ Chương trình chạy quá thời gian (3.5 giây)',
+        titleVi: '⏱️ Chương trình chạy quá thời gian cho phép',
         explanationVi: 'Code của bạn có thể đang rơi vào vòng lặp vô hạn nên không thể tự kết thúc.',
         suggestionVi:
           'Kiểm tra lại điều kiện vòng lặp while và chắc chắn biến đếm đã được tăng/giảm đúng hướng hoặc có lệnh break.',
@@ -230,8 +230,20 @@ function explain(type: string, message: string): ErrorInfo {
     case 'RecursionError':
       return {
         titleVi: '🌀 Hàm tự gọi lại mãi (RecursionError)',
-        explanationVi: 'Một hàm gọi lại chính nó quá nhiều lần mà không có điểm dừng.',
-        suggestionVi: 'Kiểm tra xem bạn có vô tình gọi hàm ngay trong thân của chính nó không.',
+        explanationVi: 'Một hàm gọi lại chính nó quá nhiều lần: thiếu điều kiện dừng, hoặc dữ liệu cần quá nhiều tầng gọi.',
+        suggestionVi: 'Kiểm tra điều kiện dừng và tham số có tiến dần về nó không. Nếu đã đúng, hãy đổi sang vòng lặp với ngăn xếp.',
+      };
+    case 'FileNotFoundError':
+      return {
+        titleVi: '📂 Không tìm thấy tệp (FileNotFoundError)',
+        explanationVi: 'Chương trình mở một tệp không tồn tại.',
+        suggestionVi: 'Kiểm tra tên tệp đúng như đề bài, kể cả chữ hoa và phần mở rộng, ví dụ BAI1.INP.',
+      };
+    case 'OutputFileError':
+      return {
+        titleVi: '📂 Chưa có tệp kết quả',
+        explanationVi: `Bài này chấm nội dung tệp kết quả. ${message}.`,
+        suggestionVi: 'Mở tệp kết quả bằng open(tên tệp, "w") rồi ghi bằng write() hoặc print(..., file=f).',
       };
     case 'AssertionError':
       return {

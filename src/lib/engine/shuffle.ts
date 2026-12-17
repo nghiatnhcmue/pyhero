@@ -39,6 +39,7 @@ export function shuffleExercise(exercise: Exercise, rng: Rng = Math.random): Exe
     case 'fill_blank_choice':
       return { ...exercise, options: shuffled(exercise.options, rng) };
 
+    case 'multiple_choice':
     case 'predict_output': {
       const order = shuffled(exercise.options.map((_, i) => i), rng);
       return {

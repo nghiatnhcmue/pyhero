@@ -7,6 +7,8 @@ import ast
 import builtins
 import contextlib
 import io
+import os
+import sys
 import traceback
 
 USER_FILE = 'main.py'
@@ -56,6 +58,8 @@ def describe_error(exc, user_code):
     """Trả về (traceback gọn chỉ gồm code của học sinh, số dòng lỗi)."""
     if isinstance(exc, OutputLimitReached):
         return 'OutputLimitError: Chương trình in ra quá nhiều dữ liệu', None
+    if isinstance(exc, MissingOutputFile):
+        return f'OutputFileError: {exc}', None
 
     summary = ''.join(traceback.TracebackException.from_exception(exc).format_exception_only()).rstrip()
     if isinstance(exc, SyntaxError) and exc.filename == USER_FILE:
@@ -81,28 +85,46 @@ def describe_error(exc, user_code):
     return '\n'.join(parts), frames[-1].lineno
 
 
-def pyhero_exec(user_code, stdin_text='', call_expr=None, echo_prompt=False, must_use=None):
-    stdin_lines = iter((stdin_text or '').splitlines())
+class MissingOutputFile(Exception):
+    """Đề yêu cầu ghi ra tệp nhưng chương trình không tạo tệp đó."""
+
+
+def pyhero_exec(user_code, stdin_text='', call_expr=None, echo_prompt=False, must_use=None, io_file=None):
+    """Chạy code của học sinh.
+
+    io_file là tên bài (ví dụ 'BAI1') khi đề yêu cầu vào ra bằng tệp: dữ liệu vào nằm trong
+    BAI1.INP, kết quả lấy từ BAI1.OUT. Nếu không có thì dùng bàn phím và màn hình.
+    """
     out_buf = LimitedOutput()
     err_buf = io.StringIO()
 
     def fake_input(prompt=''):
         if echo_prompt:
             out_buf.write(str(prompt))
-        try:
-            value = next(stdin_lines)
-        except StopIteration:
-            raise EOFError('EOF when reading a line') from None
+        # Đọc qua sys.stdin để dùng được cả khi bài làm gán sys.stdin = open('BAI1.INP')
+        line = sys.stdin.readline()
+        if not line:
+            raise EOFError('EOF when reading a line')
+        value = line.rstrip('\n')
         if echo_prompt:
             out_buf.write(value + '\n')
         return value
+
+    if io_file:
+        with open(io_file + '.INP', 'w', encoding='utf-8') as f:
+            f.write(stdin_text or '')
+        if os.path.exists(io_file + '.OUT'):
+            os.remove(io_file + '.OUT')
 
     namespace = {'__name__': '__main__'}
     return_repr = None
     error_text = ''
     error_line = None
-    old_input = builtins.input
+    file_output = None
+    old_input, old_stdin, old_limit = builtins.input, sys.stdin, sys.getrecursionlimit()
+    old_path = sys.path[:]
     builtins.input = fake_input
+    sys.stdin = io.StringIO('' if io_file else (stdin_text or ''), newline=None)
     try:
         with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
             try:
@@ -112,14 +134,24 @@ def pyhero_exec(user_code, stdin_text='', call_expr=None, echo_prompt=False, mus
                 pass
             if call_expr:
                 return_repr = repr(eval(call_expr, namespace))
+        if io_file:
+            # Giải phóng biến để tệp quên đóng vẫn được ghi xong, giống khi chương trình kết thúc
+            namespace.clear()
+            if not os.path.exists(io_file + '.OUT'):
+                raise MissingOutputFile(f'Chưa tạo tệp {io_file}.OUT')
+            with open(io_file + '.OUT', encoding='utf-8') as f:
+                file_output = f.read(MAX_OUTPUT_CHARS)
     except (Exception, SystemExit, OutputLimitReached) as exc:
         error_text, error_line = describe_error(exc, user_code)
     finally:
         builtins.input = old_input
+        sys.stdin = old_stdin
+        sys.path = old_path
+        sys.setrecursionlimit(old_limit)
 
     return {
         'ok': not error_text,
-        'stdout': out_buf.getvalue(),
+        'stdout': out_buf.getvalue() if file_output is None else file_output,
         'stderr': err_buf.getvalue(),
         'returnRepr': return_repr,
         'errorRaw': error_text,

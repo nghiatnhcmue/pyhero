@@ -1,4 +1,5 @@
 import type { CurriculumUnit } from '../../types/curriculum.ts';
+import { bug, card, fill, node, order, out, prog, quiz } from './build.ts';
 
 export const unit8: CurriculumUnit = {
   id: 'unit-8',
@@ -80,6 +81,15 @@ export const unit8: CurriculumUnit = {
       expectedOutput: '2',
       tip: 'Thiếu dòng global, lệnh dem += 1 sẽ báo UnboundLocalError. Nếu được, nên dùng tham số và return thay cho global.',
     },
+    card(
+      'u8-hb-7',
+      '7. Chia bài toán thành nhiều hàm',
+      'TỔ CHỨC CHƯƠNG TRÌNH',
+      'Bài toán lớn nên tách thành vài hàm nhỏ, mỗi hàm làm một việc và có tên nói rõ việc đó. Hàm này gọi hàm kia. Khi có lỗi, ta thử từng hàm riêng nên tìm ra chỗ sai nhanh hơn.',
+      'def la_chan(n):\n    return n % 2 == 0\n\ndef dem_chan(ds):\n    dem = 0\n    for x in ds:\n        if la_chan(x):\n            dem += 1\n    return dem\n\nprint(dem_chan([1, 2, 4, 7]))',
+      '2',
+      'Nếu phải dùng chữ "và" để mô tả việc của một hàm, có lẽ nên tách nó thành hai hàm.',
+    ),
   ],
   nodes: [
     {
@@ -90,6 +100,7 @@ export const unit8: CurriculumUnit = {
       subtitle: 'Phân biệt return và print()',
       kind: 'concept',
       xpReward: 30,
+      introCardIds: ['u8-hb-1', 'u8-hb-5'],
       exercises: [
         {
           id: 'u8-n1-e1',
@@ -156,6 +167,7 @@ export const unit8: CurriculumUnit = {
       subtitle: 'Viết hàm an toàn không sập',
       kind: 'practice',
       xpReward: 30,
+      introCardIds: ['u8-hb-2', 'u8-hb-6', 'u8-hb-3'],
       exercises: [
         {
           id: 'u8-n2-e1',
@@ -237,6 +249,7 @@ export const unit8: CurriculumUnit = {
       subtitle: 'Sửa lỗi biến cục bộ & gọi hàm thiếu ()',
       kind: 'bug_hunter',
       xpReward: 35,
+      introCardIds: ['u8-hb-4'],
       exercises: [
         {
           id: 'u8-n3-e1',
@@ -327,6 +340,7 @@ export const unit8: CurriculumUnit = {
       subtitle: 'Ôn tập trước khi gặp Boss',
       kind: 'review',
       xpReward: 40,
+      introCardIds: ['u8-hb-7'],
       exercises: [
         {
           id: 'u8-n4-e1',
@@ -395,10 +409,42 @@ export const unit8: CurriculumUnit = {
         },
       ],
     },
+    node(8, 6, 'lab', 'Viết hàm của riêng bạn', 'return, tham số và try except', [], [
+      prog('u8-n6-c1', 'Viết hàm có return', 'Diện tích hình thang', 'Viết hàm dien_tich(a, b, h) trả về diện tích hình thang có hai đáy a, b và chiều cao h.', 'Hàm trả về kết quả bằng return để nơi gọi dùng tiếp được. Nếu in ra trong hàm thì nơi gọi chỉ nhận None.', {
+        fn: [['dien_tich(3, 5, 4)', '16.0'], ['dien_tich(2, 2, 5)', '10.0'], ['dien_tich(1, 2, 1)', '1.5', 'Kết quả có thể là số lẻ.'], ['dien_tich(0, 6, 3)', '9.0', 'Thử khi một đáy bằng 0.']],
+        reqs: ['Dùng return, không dùng print().'],
+        start: 'def dien_tich(a, b, h):\n    # Trả về diện tích\n    return 0\n',
+        sol: 'def dien_tich(a, b, h):\n    return (a + b) * h / 2',
+        hints: ['Diện tích hình thang bằng tổng hai đáy nhân chiều cao, chia đôi.', 'Cần ngoặc tròn cho a + b.', 'return (a + b) * h / 2'],
+        mustUse: ['return'],
+      }),
+      prog('u8-n6-c2', 'Hàm kiểm tra điều kiện', 'Mật khẩu hợp lệ', 'Viết hàm hop_le(mk) trả về True nếu xâu mk có ít nhất 8 ký tự và chứa ít nhất một chữ số, ngược lại trả về False.', 'Chỉ return False sau khi đã duyệt hết các ký tự. Đặt return False trong vòng lặp thì hàm dừng ngay ở ký tự đầu tiên.', {
+        fn: [['hop_le("python10")', 'True'], ['hop_le("python")', 'False'], ['hop_le("abcdefgh")', 'False', 'Đủ dài nhưng thiếu chữ số.'], ['hop_le("1234567")', 'False', 'Có chữ số nhưng mới 7 ký tự.'], ['hop_le("a2345678")', 'True', 'Chữ số có thể ở bất kì vị trí nào.']],
+        start: 'def hop_le(mk):\n    # Kiểm tra độ dài trước\n\n    # Tìm ít nhất một chữ số\n    return False\n',
+        sol: 'def hop_le(mk):\n    if len(mk) < 8:\n        return False\n    for c in mk:\n        if c.isdigit():\n            return True\n    return False',
+        hints: ['Nếu len(mk) < 8 thì return False ngay.', 'Duyệt từng ký tự, gặp c.isdigit() thì return True.', 'return False cuối cùng nằm ngoài vòng lặp.'],
+        mustUse: ['return'],
+      }),
+      prog('u8-n6-c3', 'try except trong hàm', 'Tổng các số hợp lệ', 'Viết hàm tong_hop_le(ds) nhận danh sách các xâu. Trả về tổng của những xâu đổi được sang số nguyên, bỏ qua những xâu không đổi được.', 'Đặt try except BÊN TRONG vòng lặp, một phần tử hỏng chỉ bị bỏ qua chứ không làm dừng cả hàm.', {
+        fn: [["tong_hop_le(['3', 'x', '5'])", '8'], ["tong_hop_le(['a', 'b'])", '0'], ['tong_hop_le([])', '0', 'Thử với danh sách rỗng.'], ["tong_hop_le(['-2', '2.5', '10'])", '8', 'Xâu "2.5" không đổi được bằng int().']],
+        start: 'def tong_hop_le(ds):\n    tong = 0\n    for s in ds:\n        # Thử đổi s sang số nguyên\n        pass\n    return tong\n',
+        sol: 'def tong_hop_le(ds):\n    tong = 0\n    for s in ds:\n        try:\n            tong = tong + int(s)\n        except ValueError:\n            pass\n    return tong',
+        hints: ['int(s) gây ValueError khi s không phải số nguyên.', 'Đặt try: trong vòng lặp, bên trong là tong = tong + int(s).', 'except ValueError: chỉ cần pass để bỏ qua.'],
+        mustUse: ['try', 'return'],
+      }),
+    ]),
+    node(8, 7, 'extra', 'Luyện thêm Unit 8', 'Hàm, phạm vi biến và ngoại lệ', [], [
+      out('u8-n7-e1', 'Lệnh sau return', 'Dòng nào không bao giờ được chạy?', 'def f(x):\n    if x > 0:\n        return "dương"\n        print("xong")\n    return "không dương"\n\nprint(f(5))', ['dương', 'dương\nxong', 'xong\ndương', 'không dương'], 'return kết thúc hàm ngay, nên lệnh print("xong") đứng sau nó không bao giờ chạy.'),
+      out('u8-n7-e2', 'Hàm sửa danh sách truyền vào', 'Danh sách truyền vào hàm có bị thay đổi không?', 'def them(ds):\n    ds.append(0)\n\na = [1, 2]\nthem(a)\nthem(a)\nprint(a)', ['[1, 2, 0, 0]', '[1, 2]', '[1, 2, 0]', 'None'], 'Hàm nhận chính danh sách a chứ không phải bản sao, nên append() trong hàm làm a thay đổi.'),
+      quiz('u8-n7-e3', 'Giá trị trả về mặc định', 'Một hàm không có lệnh return nào. Khi gọi, nó trả về gì?', ['None', '0', 'Xâu rỗng ""', 'Báo lỗi vì thiếu return'], 'Hàm không có return vẫn chạy bình thường và trả về None.'),
+      fill('u8-n7-e4', 'Trả về hai giá trị', 'Điền hai hàm để nhận về số nhỏ nhất và số lớn nhất, theo đúng thứ tự:', 'def hai_dau(ds):\n    return {{0}}(ds), {{1}}(ds)\n\nnho, lon = hai_dau([4, 9, 1])\nprint(nho, lon)', ['min', 'max', 'sum', 'len'], 'Hàm trả về nhiều giá trị cách nhau dấu phẩy, nơi gọi nhận vào nhiều biến theo đúng thứ tự đó.'),
+      bug('u8-n7-e5', 'Quên nhận giá trị trả về', 'Hàm tính đúng nhưng kết quả không được lưu lại. Sửa dòng 5:', 'def gap_doi(x):\n    return x * 2\n\nn = 7\ngap_doi(n)\nprint(n)', 5, ['Không có thông báo lỗi, nhưng in ra 7 thay vì 14', 'Hàm trả về 14 nhưng không ai nhận giá trị đó, biến n vẫn giữ nguyên.'], ['n = gap_doi(n)', 'return gap_doi(n)', 'gap_doi(n) = n', 'n = gap_doi'], '14', 'Giá trị trả về phải được gán vào một biến hoặc dùng ngay trong biểu thức.'),
+      order('u8-n7-e6', 'Hàm đếm số lần xuất hiện', 'Sắp xếp và thụt lề để được hàm đếm số lần x xuất hiện trong danh sách ds:', 'def dem(ds, x):\n    d = 0\n    for y in ds:\n        if y == x: d += 1\n    return d', '2', 'return nằm cùng mức với for, nghĩa là duyệt hết danh sách rồi mới trả về.', { verify: { after: 'print(dem([3, 1, 3], 3))' } }),
+    ]),
     {
       id: 'unit-8-node-5',
       unitId: 'unit-8',
-      index: 5,
+      index: 7,
       title: 'Ải Boss Unit 8: Phép Chia Bất Tử',
       subtitle: 'Kết hợp def + try/except + round()',
       kind: 'boss',

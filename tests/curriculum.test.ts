@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  findBankProblems,
+  findCrossCheckProblems,
   findPythonProblems,
   findStructureProblems,
   hasPython,
   runPythonBatch,
 } from '../scripts/curriculumChecks.ts';
+import { ALL_SYSTEM_BANK_ITEMS, SYSTEM_BANK_BY_UNIT } from '../src/data/bank/index.ts';
 import { CONCEPT_LABELS } from '../src/data/curriculum/conceptLabels.ts';
 import { CURRICULUM_UNITS, getExerciseById } from '../src/data/curriculum/index.ts';
 import { BOSS_NODE_IDS, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
@@ -15,17 +18,25 @@ import type { CodeBossExercise, CurriculumUnit, PredictOutputExercise } from '..
 describe('Học liệu', () => {
   it('danh sách Unit và Boss khớp với danh sách máy chủ dùng', () => {
     expect(CURRICULUM_UNITS.map((u) => u.id)).toEqual([...UNIT_IDS]);
-    expect(new Set(CURRICULUM_UNITS.map((u) => u.nodes[4].id))).toEqual(new Set(BOSS_NODE_IDS));
+    expect(new Set(CURRICULUM_UNITS.map((u) => u.nodes.at(-1)!.id))).toEqual(new Set(BOSS_NODE_IDS));
   });
 
   it('đúng cấu trúc, không trùng mã, đủ nhãn tiếng Việt', () => {
     expect(findStructureProblems(CURRICULUM_UNITS, CONCEPT_LABELS)).toEqual([]);
   });
+
+  it('kho bài tập đủ 23 Unit × 30 bài, đủ 5 mức và không trùng lặp', () => {
+    expect(findBankProblems(SYSTEM_BANK_BY_UNIT, CURRICULUM_UNITS, CONCEPT_LABELS)).toEqual([]);
+  });
 });
 
 describe.skipIf(!hasPython())('Học liệu chạy bằng Python thật', () => {
-  it('mọi đáp án đúng, mọi phương án nhiễu đều sai', { timeout: 120_000 }, () => {
-    expect(findPythonProblems(CURRICULUM_UNITS).problems).toEqual([]);
+  it('mọi đáp án đúng, mọi phương án nhiễu đều sai', { timeout: 180_000 }, () => {
+    expect(findPythonProblems(CURRICULUM_UNITS, ALL_SYSTEM_BANK_ITEMS).problems).toEqual([]);
+  });
+
+  it('bài code mức 4–5 trong kho khớp lời giải độc lập trên dữ liệu ngẫu nhiên', { timeout: 120_000 }, () => {
+    expect(findCrossCheckProblems(ALL_SYSTEM_BANK_ITEMS).problems).toEqual([]);
   });
 
   it('bộ kiểm định phát hiện được đáp án sai và phương án trùng kết quả', () => {
@@ -97,7 +108,7 @@ describe('Chấm Ải Boss', () => {
 
   it('dừng ngay khi gặp vòng lặp vô hạn, không chạy lại cho từng test', async () => {
     let calls = 0;
-    const report = await gradeBossCode('while True: pass', boss('u5-n5-boss').testCases, ['while'], async () => {
+    const report = await gradeBossCode('while True: pass', boss('u5-n5-boss'), async () => {
       calls++;
       return result({ ok: false, timedOut: true, errorRaw: 'TimeoutError: quá thời gian' });
     });
@@ -109,7 +120,7 @@ describe('Chấm Ải Boss', () => {
     const ex = boss('u5-n5-boss');
     const answers = new Map(ex.testCases.map((t) => [t.callExpr, t.expectedReturnRepr ?? null]));
     const grade = (missing: PythonExecResult['missingConstructs']) =>
-      gradeBossCode('...', ex.testCases, ex.mustUse, async (_code, o) =>
+      gradeBossCode('...', ex, async (_code, o) =>
         result({ returnRepr: answers.get(o?.callExpr) ?? null, missingConstructs: missing }),
       );
     expect((await grade(['while'])).allPassed).toBe(false);

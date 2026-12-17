@@ -176,8 +176,8 @@ describe('PyHero Classroom API (D1/SQLite)', () => {
         body: { nodeId, code: 'pass', passedTests: 1, totalTests: 4, passed: false },
       });
     for (const nodeId of BOSS_NODE_IDS) expect((await submit(nodeId)).status, nodeId).toBe(201);
-    expect((await submit('unit-11-node-5')).status).toBe(400);
-    expect((await submit('unit-9-node-1')).status).toBe(400);
+    expect((await submit('unit-24-node-5')).status).toBe(400);
+    expect((await submit('unit-9-node-6')).status).toBe(400);
   });
 
   it('enforces rate-limit on repeated wrong student PINs', async () => {

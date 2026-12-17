@@ -169,6 +169,7 @@ export const SCHEMA_SQL = [
     hearts INTEGER NOT NULL DEFAULT 5,
     completed_nodes_json TEXT NOT NULL DEFAULT '{}',
     mistake_stats_json TEXT NOT NULL DEFAULT '{}',
+    client_state_json TEXT NOT NULL DEFAULT '{}',
     updated_at TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS assignments (
@@ -179,7 +180,8 @@ export const SCHEMA_SQL = [
     require_boss INTEGER NOT NULL DEFAULT 0,
     target_xp INTEGER NOT NULL DEFAULT 0,
     due_at TEXT,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    item_ids_json TEXT NOT NULL DEFAULT '[]'
   )`,
   `CREATE INDEX IF NOT EXISTS idx_assignments_class ON assignments(classroom_id)`,
   `CREATE TABLE IF NOT EXISTS boss_submissions (
@@ -194,6 +196,36 @@ export const SCHEMA_SQL = [
     created_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_boss_class_student ON boss_submissions(classroom_id, student_id)`,
+  `CREATE TABLE IF NOT EXISTS bank_items (
+    id TEXT PRIMARY KEY,
+    author_id TEXT NOT NULL,
+    author_name TEXT NOT NULL,
+    unit_id TEXT NOT NULL,
+    level INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'private',
+    content_json TEXT NOT NULL,
+    published_json TEXT,
+    review_note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_bank_items_author ON bank_items(author_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_bank_items_status ON bank_items(status)`,
+  `CREATE TABLE IF NOT EXISTS item_results (
+    student_id TEXT NOT NULL,
+    classroom_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    passed INTEGER NOT NULL,
+    first_try_passed INTEGER NOT NULL,
+    attempts INTEGER NOT NULL,
+    passed_tests INTEGER NOT NULL,
+    total_tests INTEGER NOT NULL,
+    code TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (student_id, item_id)
+  )`,
   `CREATE TABLE IF NOT EXISTS login_attempts (
     key TEXT PRIMARY KEY,
     count INTEGER NOT NULL,
@@ -212,6 +244,8 @@ const MIGRATION_ALTERS = [
   'ALTER TABLE teachers ADD COLUMN google_sub TEXT',
   'ALTER TABLE students ADD COLUMN email TEXT',
   'ALTER TABLE students ADD COLUMN google_sub TEXT',
+  "ALTER TABLE assignments ADD COLUMN item_ids_json TEXT NOT NULL DEFAULT '[]'",
+  "ALTER TABLE student_progress ADD COLUMN client_state_json TEXT NOT NULL DEFAULT '{}'",
 ];
 
 const POST_MIGRATION_INDEXES = [

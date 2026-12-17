@@ -1,4 +1,4 @@
-import type { BossTestCase, RequiredConstruct } from '../../types/curriculum.ts';
+import type { BossTestCase, CodeBossExercise, RequiredConstruct } from '../../types/curriculum.ts';
 import { translateTracebackVi, type TranslatedTraceback } from './translateTracebackVi.ts';
 
 export type PyodideRuntimeStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -21,6 +21,9 @@ export interface PythonRunOptions {
   /** Hiện lời nhắc của input() và giá trị đã nhập, giống cửa sổ dòng lệnh thật */
   echoPrompt?: boolean;
   mustUse?: RequiredConstruct[];
+  /** Tên bài khi đề yêu cầu vào ra bằng tệp, ví dụ BAI1 cho BAI1.INP và BAI1.OUT */
+  ioFile?: string;
+  timeoutMs?: number;
 }
 
 export interface BossTestResult {
@@ -28,6 +31,8 @@ export interface BossTestResult {
   passed: boolean;
   /** Không chạy vì một test trước đó đã bị treo */
   skipped?: boolean;
+  /** Đúng hướng nhưng không kịp xử lí dữ liệu lớn */
+  tooSlow?: boolean;
   actualStdout: string;
   actualReturnRepr: string | null;
   errorRaw?: string;
@@ -42,6 +47,8 @@ export interface BossGradeReport {
 }
 
 const TIMEOUT_MS = 3500;
+/** Máy phòng học yếu hơn nhiều so với máy soạn đề, nên test dữ liệu lớn được chờ lâu hơn */
+const LARGE_TEST_TIMEOUT_MS = 6000;
 /** Lần đầu phải tải khoảng 10 MB, nên chờ lâu hơn nhiều so với thời gian chạy code */
 const LOAD_TIMEOUT_MS = 90_000;
 
@@ -63,6 +70,7 @@ export function subscribePyodideStatus(fn: (s: PyodideRuntimeStatus) => void): (
 interface PendingJob {
   resolve: (res: PythonExecResult) => void;
   timerId: number;
+  timeoutMs: number;
 }
 
 const pendingJobs = new Map<string, PendingJob>();
@@ -103,10 +111,13 @@ function getWorker(): Worker {
       if (!job) return;
       window.clearTimeout(job.timerId);
       job.timerId = window.setTimeout(() => {
-        // Ngắt ngay Worker nếu vòng lặp vô hạn quá 3.5 giây
-        settleJob(msg.requestId, failedResult('TimeoutError: Chương trình chạy quá 3.5 giây', true));
+        // Vòng lặp vô hạn chiếm trọn Worker, chỉ dừng được bằng cách tắt Worker
+        settleJob(
+          msg.requestId,
+          failedResult(`TimeoutError: Chương trình chạy quá ${job.timeoutMs / 1000} giây`, true),
+        );
         terminateAndResetWorker('idle');
-      }, TIMEOUT_MS);
+      }, job.timeoutMs);
       return;
     }
     if (msg.type === 'exec_result') {
@@ -115,6 +126,7 @@ function getWorker(): Worker {
         res.translatedError = translateTracebackVi(res.errorRaw, res.errorLine);
       }
       settleJob(msg.requestId, res);
+      if (msg.crashed) terminateAndResetWorker(/EngineLoadError/.test(res.errorRaw) ? 'error' : 'idle');
     }
   };
   w.onerror = () => terminateAndResetWorker('error');
@@ -153,7 +165,7 @@ export function runPythonCode(code: string, options: PythonRunOptions = {}): Pro
       settleJob(requestId, failedResult('EngineLoadError: Tải bộ chạy Python quá lâu.'));
       terminateAndResetWorker('error');
     }, LOAD_TIMEOUT_MS);
-    pendingJobs.set(requestId, { resolve, timerId });
+    pendingJobs.set(requestId, { resolve, timerId, timeoutMs: options.timeoutMs ?? TIMEOUT_MS });
     w.postMessage({
       type: 'exec',
       requestId,
@@ -162,8 +174,18 @@ export function runPythonCode(code: string, options: PythonRunOptions = {}): Pro
       callExpr: options.callExpr || null,
       echoPrompt: Boolean(options.echoPrompt),
       mustUse: options.mustUse || [],
+      ioFile: options.ioFile || null,
     });
   });
+}
+
+/** Dấu cách thừa ở cuối dòng và dòng trống ở cuối bài không làm sai kết quả */
+export function normalizeOutput(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .trimEnd();
 }
 
 export function isTestCasePassed(
@@ -171,15 +193,15 @@ export function isTestCasePassed(
   res: Pick<PythonExecResult, 'ok' | 'stdout' | 'returnRepr'>,
 ): boolean {
   if (!res.ok) return false;
-  const stdoutOk = tc.expectedStdout === undefined || res.stdout.trimEnd() === tc.expectedStdout.trimEnd();
+  const stdoutOk =
+    tc.expectedStdout === undefined || normalizeOutput(res.stdout) === normalizeOutput(tc.expectedStdout);
   const returnOk = tc.expectedReturnRepr === undefined || res.returnRepr === tc.expectedReturnRepr;
   return stdoutOk && returnOk;
 }
 
 export async function gradeBossCode(
   code: string,
-  testCases: BossTestCase[],
-  mustUse: RequiredConstruct[] = [],
+  { testCases, mustUse = [], ioFile }: Pick<CodeBossExercise, 'testCases' | 'mustUse' | 'ioFile'>,
   run: typeof runPythonCode = runPythonCode,
 ): Promise<BossGradeReport> {
   const results: BossTestResult[] = [];
@@ -191,11 +213,18 @@ export async function gradeBossCode(
       results.push({ testCase: tc, passed: false, skipped: true, actualStdout: '', actualReturnRepr: null });
       continue;
     }
-    const res = await run(code, { stdin: tc.stdin, callExpr: tc.callExpr, mustUse });
+    const res = await run(code, {
+      stdin: tc.stdin,
+      callExpr: tc.callExpr,
+      mustUse,
+      ioFile,
+      timeoutMs: tc.isLarge ? LARGE_TEST_TIMEOUT_MS : undefined,
+    });
     missingConstructs = res.missingConstructs;
     results.push({
       testCase: tc,
       passed: isTestCasePassed(tc, res),
+      tooSlow: Boolean(res.timedOut && tc.isLarge),
       actualStdout: res.stdout.trimEnd(),
       actualReturnRepr: res.returnRepr,
       errorRaw: res.errorRaw || undefined,
