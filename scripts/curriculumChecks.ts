@@ -374,7 +374,7 @@ function questionKey(ex: Exercise): string {
   return `${ex.type}|${body.replace(/\s+/g, ' ')}`;
 }
 
-const BANK_SIZE = { code: 16, quick: 14 };
+const BANK_SIZE = { code: 39, quick: 21 };
 
 /** Kho riêng của từng chương: đủ số bài, đủ mức, không trùng với câu đã có */
 export function findBankProblems(

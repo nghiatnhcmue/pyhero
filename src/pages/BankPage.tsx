@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Code2, Filter, Layers, Play } from 'lucide-react';
-import { getSystemBankForUnit, findSystemItemById } from '../data/bank/index.ts';
+import {
+  getCachedSystemBankForUnit,
+  loadSystemBankForUnit,
+  loadSystemItemsByIds,
+  type ResolvedBankItem,
+} from '../data/bank/loader.ts';
 import { CURRICULUM_UNITS } from '../data/curriculum/index.ts';
 import { apiClient } from '../lib/apiClient.ts';
 import type { PublicBankItem } from '../lib/bank/itemContent.ts';
@@ -41,10 +46,32 @@ export const BankPage: React.FC = () => {
   const [kindFilter, setKindFilter] = useState<'all' | 'code' | 'quick'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'done'>('all');
   const [publicItems, setPublicItems] = useState<PublicBankItem[]>([]);
+  const [systemItems, setSystemItems] = useState<ResolvedBankItem[]>(
+    () => getCachedSystemBankForUnit(selectedUnitId) ?? [],
+  );
+  const [loadingSystem, setLoadingSystem] = useState(() => !getCachedSystemBankForUnit(selectedUnitId));
   const [loadingPublic, setLoadingPublic] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    const cached = getCachedSystemBankForUnit(selectedUnitId);
+    if (cached) {
+      setSystemItems(cached);
+      setLoadingSystem(false);
+    } else {
+      setLoadingSystem(true);
+      void loadSystemBankForUnit(selectedUnitId)
+        .then((items) => {
+          if (!cancelled) setSystemItems(items);
+        })
+        .catch(() => {
+          if (!cancelled) setSystemItems([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingSystem(false);
+        });
+    }
+
     setLoadingPublic(true);
     void apiClient
       .bankPublicItems(selectedUnitId)
@@ -65,7 +92,6 @@ export const BankPage: React.FC = () => {
   const unit = CURRICULUM_UNITS.find((u) => u.id === selectedUnitId) ?? CURRICULUM_UNITS[0];
 
   const allItems = useMemo(() => {
-    const sys = getSystemBankForUnit(selectedUnitId);
     const teacher = publicItems.map((it) => ({
       id: it.id,
       unitId: it.unitId,
@@ -74,8 +100,8 @@ export const BankPage: React.FC = () => {
       isSystem: false,
       exercise: it.exercise,
     }));
-    return [...sys, ...teacher];
-  }, [selectedUnitId, publicItems]);
+    return [...systemItems, ...teacher];
+  }, [systemItems, publicItems]);
 
   const filteredItems = useMemo(() => {
     return allItems.filter((item) => {
@@ -122,7 +148,7 @@ export const BankPage: React.FC = () => {
               </h1>
               <p className="text-xs sm:text-sm font-bold opacity-90 mt-0.5">
                 Đã vượt {solvedCount}/{allItems.length} bài trong chuyên đề này
-                {loadingPublic ? ' • Đang tải bài đóng góp...' : ''}
+                {loadingSystem ? ' • Đang tải kho bài Unit...' : loadingPublic ? ' • Đang tải bài đóng góp...' : ''}
               </p>
             </div>
           </div>
@@ -248,7 +274,15 @@ export const BankPage: React.FC = () => {
       </div>
 
       {/* Danh sách bài tập */}
-      {filteredItems.length === 0 ? (
+      {loadingSystem && systemItems.length === 0 ? (
+        <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-6">
+          <BibiMascot
+            mood="thinking"
+            size={84}
+            bubbleText={`Đang tải ${unit.title} (60 bài tập hệ thống)...`}
+          />
+        </div>
+      ) : filteredItems.length === 0 ? (
         <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-6">
           <BibiMascot
             mood="happy"
@@ -374,20 +408,20 @@ export const SetPlayPage: React.FC<{ assignmentMode?: boolean }> = ({ assignment
       }
 
       const teacherIds = rawIds.filter((id) => id.startsWith('tb_'));
+      const [teacherRes, systemMap] = await Promise.all([
+        teacherIds.length > 0
+          ? apiClient.bankItemsByIds(teacherIds, state.studentSession?.token || state.teacherSession?.token).catch(() => ({
+              items: [] as PublicBankItem[],
+            }))
+          : Promise.resolve({ items: [] as PublicBankItem[] }),
+        loadSystemItemsByIds(rawIds),
+      ]);
       const teacherMap = new Map<string, PublicBankItem>();
-      if (teacherIds.length > 0) {
-        try {
-          const token = state.studentSession?.token || state.teacherSession?.token;
-          const res = await apiClient.bankItemsByIds(teacherIds, token);
-          for (const it of res.items || []) teacherMap.set(it.id, it);
-        } catch {
-          // ignore
-        }
-      }
+      for (const it of teacherRes.items || []) teacherMap.set(it.id, it);
 
       const resolved: Array<{ exercise: Exercise; level: ExerciseLevel }> = [];
       for (const id of rawIds) {
-        const sys = findSystemItemById(id);
+        const sys = systemMap.get(id);
         if (sys) {
           resolved.push({ exercise: sys.exercise, level: sys.level });
           continue;

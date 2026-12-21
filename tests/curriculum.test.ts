@@ -7,7 +7,7 @@ import {
   hasPython,
   runPythonBatch,
 } from '../scripts/curriculumChecks.ts';
-import { ALL_SYSTEM_BANK_ITEMS, SYSTEM_BANK_BY_UNIT } from '../src/data/bank/index.ts';
+import { SYSTEM_BANK_BY_UNIT } from '../src/data/bank/index.ts';
 import { CONCEPT_LABELS } from '../src/data/curriculum/conceptLabels.ts';
 import { CURRICULUM_UNITS, getExerciseById } from '../src/data/curriculum/index.ts';
 import { BOSS_NODE_IDS, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
@@ -25,18 +25,44 @@ describe('Học liệu', () => {
     expect(findStructureProblems(CURRICULUM_UNITS, CONCEPT_LABELS)).toEqual([]);
   });
 
-  it('kho bài tập đủ 23 Unit × 30 bài, đủ 5 mức và không trùng lặp', () => {
+  it('kho bài tập đủ 23 Unit × 60 bài, đủ 5 mức và không trùng lặp', () => {
     expect(findBankProblems(SYSTEM_BANK_BY_UNIT, CURRICULUM_UNITS, CONCEPT_LABELS)).toEqual([]);
   });
 });
 
 describe.skipIf(!hasPython())('Học liệu chạy bằng Python thật', () => {
-  it('mọi đáp án đúng, mọi phương án nhiễu đều sai', { timeout: 180_000 }, () => {
-    expect(findPythonProblems(CURRICULUM_UNITS, ALL_SYSTEM_BANK_ITEMS).problems).toEqual([]);
+  const firstHalfBank = Object.entries(SYSTEM_BANK_BY_UNIT)
+    .slice(0, 12)
+    .flatMap(([, list]) => list);
+  const secondHalfBank = Object.entries(SYSTEM_BANK_BY_UNIT)
+    .slice(12)
+    .flatMap(([, list]) => list);
+
+  const yieldLoop = () => new Promise<void>((r) => setTimeout(r, 50));
+
+  it('lộ trình 23 Unit: mọi đáp án đúng, mọi phương án nhiễu đều sai', { timeout: 120_000 }, async () => {
+    expect(findPythonProblems(CURRICULUM_UNITS).problems).toEqual([]);
+    await yieldLoop();
   });
 
-  it('bài code mức 4–5 trong kho khớp lời giải độc lập trên dữ liệu ngẫu nhiên', { timeout: 120_000 }, () => {
-    expect(findCrossCheckProblems(ALL_SYSTEM_BANK_ITEMS).problems).toEqual([]);
+  it('kho bài Unit 1–12: mọi đáp án đúng, mọi phương án nhiễu đều sai', { timeout: 120_000 }, async () => {
+    expect(findPythonProblems([], firstHalfBank).problems).toEqual([]);
+    await yieldLoop();
+  });
+
+  it('kho bài Unit 13–23: mọi đáp án đúng, mọi phương án nhiễu đều sai', { timeout: 120_000 }, async () => {
+    expect(findPythonProblems([], secondHalfBank).problems).toEqual([]);
+    await yieldLoop();
+  });
+
+  it('bài code mức 4–5 (Unit 1–12) khớp lời giải độc lập trên dữ liệu ngẫu nhiên', { timeout: 120_000 }, async () => {
+    expect(findCrossCheckProblems(firstHalfBank).problems).toEqual([]);
+    await yieldLoop();
+  });
+
+  it('bài code mức 4–5 (Unit 13–23) khớp lời giải độc lập trên dữ liệu ngẫu nhiên', { timeout: 120_000 }, async () => {
+    expect(findCrossCheckProblems(secondHalfBank).problems).toEqual([]);
+    await yieldLoop();
   });
 
   it('bộ kiểm định phát hiện được đáp án sai và phương án trùng kết quả', () => {

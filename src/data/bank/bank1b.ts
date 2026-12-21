@@ -1,0 +1,495 @@
+import type { Exercise } from '../../types/curriculum.ts';
+import { bug, fill, level, order, out, prog, quiz } from '../curriculum/build.ts';
+
+export const bank1b: Exercise[] = [
+  ...level<Exercise>(1, [
+    quiz(
+      'b1-31',
+      'Ký tự thoát trong chuỗi',
+      'Trong lệnh print(), ký tự thoát nào dùng để xuống dòng ngay bên trong một chuỗi?',
+      ['\\n', '\\t', '\\\\', '/n'],
+      'Ký tự thoát \\n (newline) tạo một dấu xuống dòng bên trong chuỗi. Còn \\t là phím tab và \\\\ là một dấu gạch chéo ngược.',
+    ),
+    prog(
+      'b1-32',
+      'Dấu nháy trong chuỗi',
+      'Khẩu hiệu lớp học',
+      'In ra đúng một dòng có chứa dấu nháy kép như sau: Lớp 10A2: "Đoàn kết - Tự tin"',
+      'Có thể bao ngoài chuỗi bằng nháy đơn \'...\' hoặc viết \\" ở bên trong chuỗi nháy kép.',
+      {
+        io: [['', 'Lớp 10A2: "Đoàn kết - Tự tin"']],
+        reqs: ['Giữ nguyên cặp dấu nháy kép bao quanh cụm Đoàn kết - Tự tin.'],
+        start: '# In khẩu hiệu có cả dấu nháy kép\n',
+        sol: 'print(\'Lớp 10A2: "Đoàn kết - Tự tin"\')',
+        hints: [
+          'Nếu bên trong chuỗi có dấu nháy kép ", hãy bao toàn bộ chuỗi bằng nháy đơn \'.',
+          'Hoặc dùng nháy kép bên ngoài và viết \\" trước mỗi dấu nháy kép cần in ra.',
+        ],
+      },
+    ),
+  ]),
+  ...level<Exercise>(2, [
+    out(
+      'b1-33',
+      'Chuỗi định dạng f-string',
+      'Đoạn code dùng f-string dưới đây in ra kết quả nào?',
+      'a = 6\nb = 4\nprint(f"{a} + {b} = {a + b}")',
+      ['6 + 4 = 10', '{a} + {b} = {a + b}', '6 + 4 = 64', 'a + b = 10'],
+      'Trong f-string, mọi biểu thức nằm trong cặp ngoặc nhọn { } đều được Python tính giá trị rồi chèn vào chuỗi.',
+    ),
+    fill(
+      'b1-34',
+      'Chuỗi định dạng f-string',
+      'Điền tiền tố trước dấu nháy để in ra đúng dòng: Mai: 9 điểm',
+      'ten = "Mai"\ndiem = 9\nprint({{0}}"{ten}: {diem} điểm")',
+      ['f', 'r', 's', 'p'],
+      'Chữ f đặt ngay trước dấu nháy biến chuỗi thành f-string, giúp thay thế {ten} và {diem} bằng giá trị của biến.',
+    ),
+    prog(
+      'b1-35',
+      'Lặp chuỗi bằng toán tử *',
+      'Biểu đồ điểm rèn luyện',
+      'Ba biến to1, to2, to3 lưu số dấu = của ba tổ. Dùng phép nhân chuỗi "*" và f-string để in biểu đồ ngang gồm 3 dòng như mẫu.',
+      'Phép toán "=" * n tạo ra chuỗi gồm n dấu = lặp lại liên tiếp mà không cần gõ tay.',
+      {
+        io: [['', 'Tổ 1: =====\nTổ 2: ========\nTổ 3: ====']],
+        reqs: ['Dùng toán tử * để lặp dấu = theo giá trị các biến to1, to2, to3.'],
+        start: 'to1 = 5\nto2 = 8\nto3 = 4\n# In biểu đồ ba tổ bằng phép nhân chuỗi\n',
+        sol: 'to1 = 5\nto2 = 8\nto3 = 4\nprint(f"Tổ 1: {\'=\' * to1}")\nprint(f"Tổ 2: {\'=\' * to2}")\nprint(f"Tổ 3: {\'=\' * to3}")',
+        hints: [
+          'Chuỗi gồm to1 dấu = được viết là "=" * to1.',
+          'Có thể dùng print("Tổ 1:", "=" * to1) hoặc f-string print(f"Tổ 1: {\'=\' * to1}").',
+        ],
+      },
+    ),
+    prog(
+      'b1-36',
+      'Ký tự thoát trong chuỗi',
+      'Đường dẫn thư mục',
+      'Chỉ dùng một lệnh print() để in hai dòng: dòng 1 là đường dẫn C:\\Users\\HocSinh\\baitap.py và dòng 2 là Đã lưu thành công!',
+      'Dấu \\ bắt đầu ký tự thoát, nên muốn in một dấu \\ thật thì phải viết \\\\. Còn \\n dùng để xuống dòng.',
+      {
+        io: [['', 'C:\\Users\\HocSinh\\baitap.py\nĐã lưu thành công!']],
+        reqs: ['Chỉ dùng một lệnh print().', 'Giữ nguyên từng dấu \\ và chữ hoa, chữ thường.'],
+        start: '# Dùng \\\\ để in dấu gạch chéo ngược và \\n để xuống dòng\n',
+        sol: 'print("C:\\\\Users\\\\HocSinh\\\\baitap.py\\nĐã lưu thành công!")',
+        hints: [
+          'Mỗi dấu \\ trong đường dẫn cần viết thành hai dấu \\\\ trong chuỗi Python.',
+          'Chèn \\n ngay sau baitap.py để phần Đã lưu thành công! sang dòng thứ hai.',
+        ],
+      },
+    ),
+    prog(
+      'b1-37',
+      'Chuỗi định dạng f-string',
+      'Phiếu mượn sách',
+      'Có sẵn ba biến ban, sach, so_ngay. Dùng f-string để in ra đúng câu: Bạn Huy mượn cuốn "Dế Mèn" trong 7 ngày.',
+      'Trong f-string có thể đặt cặp dấu nháy kép quanh {sach} nếu toàn bộ chuỗi được bọc bằng nháy đơn (hoặc dùng \\").',
+      {
+        io: [['', 'Bạn Huy mượn cuốn "Dế Mèn" trong 7 ngày.']],
+        reqs: ['Lấy giá trị từ ba biến ban, sach, so_ngay.', 'Tên sách nằm trong cặp dấu nháy kép và cuối câu có dấu chấm.'],
+        start: 'ban = "Huy"\nsach = "Dế Mèn"\nso_ngay = 7\n# In câu thông báo bằng f-string\n',
+        sol: 'ban = "Huy"\nsach = "Dế Mèn"\nso_ngay = 7\nprint(f\'Bạn {ban} mượn cuốn "{sach}" trong {so_ngay} ngày.\')',
+        hints: [
+          'Dùng tiền tố f và bọc ngoài chuỗi bằng nháy đơn \'...\'.',
+          'Chèn biến bằng {ban}, "{sach}", {so_ngay} và đừng quên dấu chấm cuối câu.',
+        ],
+      },
+    ),
+    prog(
+      'b1-38',
+      'Phép chia nguyên và chia dư',
+      'Chia kẹo đều',
+      'Có 53 chiếc kẹo chia đều cho 8 bạn. Tính số kẹo mỗi bạn nhận được (biến moi_ban) và số kẹo còn dư (biến con_du) rồi in ra hai dòng theo mẫu.',
+      'Phép // cho phần thương nguyên khi chia, còn phép % cho phần dư.',
+      {
+        io: [['', 'Mỗi bạn: 6 chiếc\nCòn dư: 5 chiếc']],
+        reqs: ['Dùng phép // để tính moi_ban và phép % để tính con_du từ hai biến đã cho.'],
+        start: 'tong_keo = 53\nso_ban = 8\n# Tính moi_ban và con_du\n',
+        sol: 'tong_keo = 53\nso_ban = 8\nmoi_ban = tong_keo // so_ban\ncon_du = tong_keo % so_ban\nprint(f"Mỗi bạn: {moi_ban} chiếc")\nprint(f"Còn dư: {con_du} chiếc")',
+        hints: [
+          'moi_ban = tong_keo // so_ban cho ra 6.',
+          'con_du = tong_keo % so_ban cho ra 5.',
+        ],
+      },
+    ),
+    prog(
+      'b1-39',
+      'Hoán đổi bằng gán đồng thời',
+      'Đổi tên hai đội',
+      'Cho sẵn doi_a = "Sao Đỏ" và doi_b = "Phượng Hồng". Hoán đổi giá trị của hai biến trong đúng một dòng lệnh (không dùng biến tạm), rồi in ra hai dòng theo mẫu.',
+      'Python hỗ trợ gán đồng thời a, b = b, a: vế phải được đọc xong rồi mới gán vào hai biến bên trái.',
+      {
+        io: [['', 'Đội A: Phượng Hồng\nĐội B: Sao Đỏ']],
+        reqs: ['Hoán đổi hai biến bằng một lệnh gán đồng thời.', 'Không gán trực tiếp lại tên đội mới sau dòng 2.'],
+        start: 'doi_a = "Sao Đỏ"\ndoi_b = "Phượng Hồng"\n# Hoán đổi trong 1 dòng\n\nprint(f"Đội A: {doi_a}")\nprint(f"Đội B: {doi_b}")\n',
+        sol: 'doi_a = "Sao Đỏ"\ndoi_b = "Phượng Hồng"\ndoi_a, doi_b = doi_b, doi_a\nprint(f"Đội A: {doi_a}")\nprint(f"Đội B: {doi_b}")',
+        hints: [
+          'Viết tên hai biến cách nhau bằng dấu phẩy ở cả hai vế của dấu =.',
+          'Dòng hoán đổi là: doi_a, doi_b = doi_b, doi_a',
+        ],
+      },
+    ),
+  ]),
+  ...level<Exercise>(3, [
+    bug(
+      'b1-40',
+      'Lỗi nối chuỗi với số',
+      'Dòng 2 báo lỗi TypeError vì dùng dấu + giữa chuỗi và số nguyên. Chọn cách sửa đúng để in ra Điểm thi: 10:',
+      'diem = 10\nprint("Điểm thi: " + diem)',
+      2,
+      ['TypeError: can only concatenate str (not "int") to str', 'Không thể dùng toán tử + để nối trực tiếp một chuỗi với một số nguyên.'],
+      ['print(f"Điểm thi: {diem}")', 'print("Điểm thi: " + "diem")', 'print("Điểm thi: " * diem)', 'print("Điểm thi: " - diem)'],
+      'Điểm thi: 10',
+      'f-string tự chuyển giá trị của biến diem thành văn bản khi chèn vào chuỗi. Đặt "diem" trong ngoặc kép sẽ in nguyên chữ diem.',
+    ),
+    order(
+      'b1-41',
+      'Thứ tự tính toán và f-string',
+      'Một gói hàng giá 15000 đồng, được giảm 3000 đồng mỗi gói. Sắp xếp các dòng để tính tiền mua 4 gói và in ra Thanh toán: 48000đ:',
+      'goi = 15000\ngiam = 3000\ngia_moi = goi - giam\ntien = gia_moi * 4\nprint(f"Thanh toán: {tien}đ")',
+      'Thanh toán: 48000đ',
+      'Phải khai báo goi và giam trước khi tính gia_moi, tính xong gia_moi mới nhân 4 ra tien, cuối cùng mới in.',
+      { alsoOk: [[2, 1, 3, 4, 5]] },
+    ),
+    prog(
+      'b1-42',
+      'Chuỗi nhiều dòng',
+      'Thông báo câu lạc bộ',
+      'Lưu đoạn thông báo gồm 4 dòng vào biến thong_bao bằng chuỗi ba dấu nháy kép """...""", sau đó gọi print(thong_bao) đúng một lần để in ra đúng mẫu.',
+      'Chuỗi ba dấu nháy """...""" giữ nguyên mọi dấu xuống dòng bên trong mà không cần gõ \\n.',
+      {
+        io: [['', '=== CLB TIN HỌC ===\nThứ: Thứ Ba & Thứ Năm\nGiờ: 16:30 - 18:00\nPhòng: Tin học 2']],
+        reqs: ['Tạo biến thong_bao bằng chuỗi nhiều dòng """...""".', 'Chỉ dùng một lệnh print(thong_bao).'],
+        start: '# Khai báo biến thong_bao bằng ba dấu nháy kép\n',
+        sol: 'thong_bao = """=== CLB TIN HỌC ===\nThứ: Thứ Ba & Thứ Năm\nGiờ: 16:30 - 18:00\nPhòng: Tin học 2"""\nprint(thong_bao)',
+        hints: [
+          'Viết dòng đầu tiên ngay sau """ để không tạo ra dòng trống ở đầu.',
+          'Đóng """ ngay sau Tin học 2 để không tạo thêm dòng trống ở cuối.',
+        ],
+      },
+    ),
+    prog(
+      'b1-43',
+      'Ký tự thoát tab',
+      'Bảng giá căn tin',
+      'Dùng ký tự tab \\t để ngăn cách tên món và giá tiền trên cùng một dòng cho cả 4 dòng: tiêu đề và 3 món ăn.',
+      'Ký tự thoát \\t chèn một dấu tab thật giữa hai cột, thay cho việc gõ thủ công nhiều dấu cách.',
+      {
+        io: [['', 'Món\tGiá\nBánh mì\t15000\nSữa tươi\t10000\nNước cam\t12000']],
+        reqs: ['Ngăn cách hai cột ở cả 4 dòng bằng \\t (không thay bằng dấu cách).'],
+        start: '# Dùng \\t giữa tên món và giá\n',
+        sol: 'print("Món\\tGiá")\nprint("Bánh mì\\t15000")\nprint("Sữa tươi\\t10000")\nprint("Nước cam\\t12000")',
+        hints: [
+          'Dòng tiêu đề là print("Món\\tGiá").',
+          'Mỗi dòng tiếp theo đặt \\t ngay giữa tên món và số tiền, không thêm dấu cách quanh \\t.',
+        ],
+      },
+    ),
+    prog(
+      'b1-44',
+      'Nối và lặp chuỗi',
+      'Thanh tiến độ tải tệp',
+      'Biến da_tai = 6 và tong = 10. Tạo thanh tiến độ dài 10 ký tự gồm da_tai dấu # nối tiếp bởi (tong - da_tai) dấu chấm ., tính phần trăm rồi in ra: [######....] 60%',
+      'Kết hợp phép nhân chuỗi * và nối chuỗi + để ghép phần đã xong và phần còn lại.',
+      {
+        io: [['', '[######....] 60%']],
+        reqs: ['Tính thanh và phần trăm từ hai biến da_tai và tong.', 'Không viết thẳng chuỗi ######.... hay số 60 trong lệnh print().'],
+        start: 'da_tai = 6\ntong = 10\n# Tạo biến thanh và phan_tram\n',
+        sol: 'da_tai = 6\ntong = 10\nthanh = "#" * da_tai + "." * (tong - da_tai)\nphan_tram = da_tai * 100 // tong\nprint(f"[{thanh}] {phan_tram}%")',
+        hints: [
+          'Phần còn lại có số dấu chấm là tong - da_tai.',
+          'Tính phần trăm bằng da_tai * 100 // tong để giữ kết quả là số nguyên 60.',
+        ],
+      },
+    ),
+    prog(
+      'b1-45',
+      'Hằng số và chia làm tròn lên',
+      'Số xe chở học sinh',
+      'Trường có hoc_sinh = 145 bạn đi tham quan, mỗi xe có đúng CHO_NGOI = 40 chỗ. Dùng công thức số nguyên để tính số xe tối thiểu cần thuê và số ghế trống trên chuyến xe cuối, sau đó in ra 2 dòng theo mẫu.',
+      'Tên hằng số thường viết IN_HOA để nhắc không nên thay đổi. Với hai số nguyên dương a và b, công thức (a + b - 1) // b cho kết quả chia làm tròn lên.',
+      {
+        io: [['', 'Cần thuê: 4 xe\nGhế trống: 15 chỗ']],
+        reqs: ['Tính so_xe và ghe_trong từ hoc_sinh và CHO_NGOI bằng phép tính số nguyên.'],
+        start: 'hoc_sinh = 145\nCHO_NGOI = 40\n# Tính so_xe và ghe_trong\n',
+        sol: 'hoc_sinh = 145\nCHO_NGOI = 40\nso_xe = (hoc_sinh + CHO_NGOI - 1) // CHO_NGOI\nghe_trong = so_xe * CHO_NGOI - hoc_sinh\nprint(f"Cần thuê: {so_xe} xe")\nprint(f"Ghế trống: {ghe_trong} chỗ")',
+        hints: [
+          'Chia làm tròn lên bằng số nguyên: (hoc_sinh + CHO_NGOI - 1) // CHO_NGOI.',
+          'Số ghế trống bằng tổng ghế trên các xe đã thuê trừ đi số học sinh.',
+        ],
+      },
+    ),
+    prog(
+      'b1-46',
+      'Định dạng số và nối chuỗi',
+      'Mã thẻ và tài khoản',
+      'Từ các hằng số KHOI, LOP, STT, NAM, hãy tạo mã thẻ dạng 10A3-07 (số thứ tự luôn có 2 chữ số) và tài khoản dạng hs2026_10A3-07@pyhero.vn rồi in ra hai dòng theo mẫu.',
+      'Trong f-string, định dạng :02d thêm số 0 ở đầu nếu số nguyên có ít hơn 2 chữ số.',
+      {
+        io: [['', 'Mã thẻ: 10A3-07\nTài khoản: hs2026_10A3-07@pyhero.vn']],
+        reqs: ['Dùng biến KHOI, LOP, STT, NAM để ghép thành ma và tai_khoan.', 'STT được đệm số 0 thành 07 bằng f-string :02d.'],
+        start: 'KHOI = "10"\nLOP = "A3"\nSTT = 7\nNAM = 2026\n# Tạo ma và tai_khoan\n',
+        sol: 'KHOI = "10"\nLOP = "A3"\nSTT = 7\nNAM = 2026\nma = KHOI + LOP + "-" + f"{STT:02d}"\ntai_khoan = f"hs{NAM}_{ma}@pyhero.vn"\nprint(f"Mã thẻ: {ma}")\nprint(f"Tài khoản: {tai_khoan}")',
+        hints: [
+          'f"{STT:02d}" biến số 7 thành chuỗi "07".',
+          'Dùng biến ma đã tạo để ghép vào f"hs{NAM}_{ma}@pyhero.vn".',
+        ],
+      },
+    ),
+    prog(
+      'b1-47',
+      'Định dạng số nguyên',
+      'Hóa đơn tiền điện',
+      'Cho chỉ số công tơ cũ SO_DIEN_CU = 1245, mới SO_DIEN_MOI = 1420 và đơn giá DON_GIA = 2500 đồng/kWh. Tính số điện tiêu thụ và thành tiền rồi in ra 2 dòng, số tiền có dấu phẩy ngăn cách hàng nghìn.',
+      'Trong f-string, thêm dấu :, sau tên biến số để Python tự chèn dấu phẩy ngăn cách từng nhóm 3 chữ số.',
+      {
+        io: [['', 'Số điện tiêu thụ: 175 kWh\nThành tiền: 437,500 đ']],
+        reqs: ['Tính da_dung và thanh_tien từ các hằng số đã cho.', 'Hiển thị thanh_tien theo định dạng 437,500 bằng :, trong f-string.'],
+        start: 'SO_DIEN_CU = 1245\nSO_DIEN_MOI = 1420\nDON_GIA = 2500\n# Tính và in hóa đơn\n',
+        sol: 'SO_DIEN_CU = 1245\nSO_DIEN_MOI = 1420\nDON_GIA = 2500\nda_dung = SO_DIEN_MOI - SO_DIEN_CU\nthanh_tien = da_dung * DON_GIA\nprint(f"Số điện tiêu thụ: {da_dung} kWh")\nprint(f"Thành tiền: {thanh_tien:,} đ")',
+        hints: [
+          'da_dung = SO_DIEN_MOI - SO_DIEN_CU và thanh_tien = da_dung * DON_GIA.',
+          'Dùng {thanh_tien:,} trong f-string để hiện 437,500.',
+        ],
+      },
+    ),
+    prog(
+      'b1-48',
+      'Phép lũy thừa trong biểu thức',
+      'Hình lập phương',
+      'Một khối lập phương có cạnh canh = 5 cm. Dùng toán tử lũy thừa ** để tính tổng độ dài 12 cạnh, diện tích toàn phần (6 mặt vuông) và thể tích khối lập phương, rồi in ra 3 dòng theo mẫu.',
+      'Trong Python, phép lũy thừa viết bằng ** và được ưu tiên tính trước phép nhân *, nên 6 * canh ** 2 bằng 6 * 25 = 150.',
+      {
+        io: [['', 'Tổng độ dài cạnh: 60 cm\nDiện tích toàn phần: 150 cm2\nThể tích: 125 cm3']],
+        reqs: ['Tính cả 3 giá trị từ biến canh.', 'Dùng ** cho diện tích toàn phần và thể tích.'],
+        start: 'canh = 5\n# Tính tong_canh, dien_tich_tp, the_tich\n',
+        sol: 'canh = 5\ntong_canh = 12 * canh\ndien_tich_tp = 6 * canh ** 2\nthe_tich = canh ** 3\nprint(f"Tổng độ dài cạnh: {tong_canh} cm")\nprint(f"Diện tích toàn phần: {dien_tich_tp} cm2")\nprint(f"Thể tích: {the_tich} cm3")',
+        hints: [
+          'Diện tích một mặt là canh ** 2, hình lập phương có 6 mặt.',
+          'Thể tích hình lập phương là canh ** 3.',
+        ],
+      },
+    ),
+  ]),
+  ...level<Exercise>(4, [
+    out(
+      'b1-49',
+      'Hoán đổi ba biến đồng thời',
+      'Theo dõi giá trị của a, b, c sau lệnh gán đồng thời. Chương trình in ra gì?',
+      'a, b, c = 2, 5, 9\na, b, c = c, a, b\na = a - c\nprint(a, b, c)',
+      ['4 2 5', '9 2 5', '4 5 2', '7 2 5'],
+      'Sau dòng 2, a = 9, b = 2, c = 5. Tiếp theo a = a - c = 9 - 5 = 4, còn b và c giữ nguyên nên in ra 4 2 5.',
+    ),
+    prog(
+      'b1-50',
+      'Căn lề bảng với f-string',
+      'Bảng lũy thừa của 2',
+      'In bảng lũy thừa từ 2^1 đến 2^6 có khung viền như mẫu. Cột trái rộng 5 ký tự (căn trái), cột phải rộng 4 ký tự (căn phải). Hãy cập nhật biến p = p * 2 cho mỗi hàng tiếp theo.',
+      'Trong f-string, :<5 căn trái trong ô 5 ký tự còn :>4 căn phải trong ô 4 ký tự, giúp các cột số thẳng hàng theo chữ số đơn vị.',
+      {
+        io: [
+          [
+            '',
+            '+-------+------+\n| Mũ k  |  2^k |\n+-------+------+\n| 2^1   |    2 |\n| 2^2   |    4 |\n| 2^3   |    8 |\n| 2^4   |   16 |\n| 2^5   |   32 |\n| 2^6   |   64 |\n+-------+------+',
+          ],
+        ],
+        reqs: ['Cập nhật giá trị p = p * 2 sau mỗi hàng thay vì gõ sẵn các số 4, 8, 16, 32, 64.', 'Các đường viền và dấu | thẳng cột tuyệt đối.'],
+        start: 'vien = "+-------+------+"\nprint(vien)\nprint(f"| {\'Mũ k\':<5} | {\'2^k\':>4} |")\nprint(vien)\np = 2\n',
+        sol: 'vien = "+-------+------+"\nprint(vien)\nprint(f"| {\'Mũ k\':<5} | {\'2^k\':>4} |")\nprint(vien)\np = 2\nprint(f"| {\'2^1\':<5} | {p:>4} |")\np = p * 2\nprint(f"| {\'2^2\':<5} | {p:>4} |")\np = p * 2\nprint(f"| {\'2^3\':<5} | {p:>4} |")\np = p * 2\nprint(f"| {\'2^4\':<5} | {p:>4} |")\np = p * 2\nprint(f"| {\'2^5\':<5} | {p:>4} |")\np = p * 2\nprint(f"| {\'2^6\':<5} | {p:>4} |")\nprint(vien)',
+        hints: [
+          'Dùng biến vien = "+-------+------+" để in lại 3 lần ở đầu, dưới tiêu đề và cuối bảng.',
+          'Mỗi dòng dữ liệu viết f"| {\'2^k\':<5} | {p:>4} |", rồi cập nhật p = p * 2.',
+        ],
+      },
+    ),
+    prog(
+      'b1-51',
+      'Hóa đơn căn cột với f-string',
+      'Biên lai nhà sách',
+      'Từ các biến số lượng và đơn giá có sẵn, tính thành tiền từng món, tổng cộng, và số tiền cần trả sau khi giảm giá 13,000 đồng. In biên lai rộng đúng 30 ký tự: tên mặt hàng căn trái 14 ký tự, SL căn phải 4 ký tự, thành tiền căn phải 12 ký tự có dấu phẩy.',
+      'Có thể kết hợp căn lề và định dạng hàng nghìn trong cùng một f-string, ví dụ {tien:>12,}.',
+      {
+        io: [
+          [
+            '',
+            'Mặt hàng        SL  Thành tiền\n------------------------------\nTruyện tranh     2      50,000\nBút màu          1      42,000\nThước kẻ         3      21,000\n==============================\nTổng cộng              113,000\nGiảm giá               -13,000\nCần trả                100,000',
+          ],
+        ],
+        reqs: ['Tính tiền từng món, tong và can_tra từ các biến đã cho.', 'Đường kẻ gồm đúng 30 dấu - và 30 dấu =.', 'Các cột thẳng hàng theo đúng mẫu.'],
+        start: 'sl_truyen = 2\ngia_truyen = 25000\nsl_but = 1\ngia_but = 42000\nsl_thuoc = 3\ngia_thuoc = 7000\ngiam = 13000\n',
+        sol: 'sl_truyen = 2\ngia_truyen = 25000\nsl_but = 1\ngia_but = 42000\nsl_thuoc = 3\ngia_thuoc = 7000\ngiam = 13000\nt_truyen = sl_truyen * gia_truyen\nt_but = sl_but * gia_but\nt_thuoc = sl_thuoc * gia_thuoc\ntong = t_truyen + t_but + t_thuoc\ncan_tra = tong - giam\nprint(f"{\'Mặt hàng\':<14}{\'SL\':>4}{\'Thành tiền\':>12}")\nprint("-" * 30)\nprint(f"{\'Truyện tranh\':<14}{sl_truyen:>4}{t_truyen:>12,}")\nprint(f"{\'Bút màu\':<14}{sl_but:>4}{t_but:>12,}")\nprint(f"{\'Thước kẻ\':<14}{sl_thuoc:>4}{t_thuoc:>12,}")\nprint("=" * 30)\nprint(f"{\'Tổng cộng\':<18}{tong:>12,}")\nprint(f"{\'Giảm giá\':<18}{-giam:>12,}")\nprint(f"{\'Cần trả\':<18}{can_tra:>12,}")',
+        hints: [
+          'Tổng độ rộng các cột: 14 + 4 + 12 = 30 ký tự. Ở 3 dòng cuối, nhãn rộng 18 ký tự và số rộng 12 ký tự.',
+          'Dòng giảm giá in giá trị âm bằng {-giam:>12,} để hiện -13,000.',
+        ],
+      },
+    ),
+    prog(
+      'b1-52',
+      'Phép chia nguyên và chia dư',
+      'Đổi giây sang Giờ:Phút:Giây',
+      'Cho tong_giay = 7385. Dùng // và % để tách thành gio, phut, giay rồi in ra đúng định dạng hai chữ số mỗi phần: Thời lượng: 02:03:05',
+      'Một giờ có 3600 giây. Phần giây còn lại sau khi chia lấy dư cho 3600 mới tiếp tục chia 60 để tìm số phút.',
+      {
+        io: [['', 'Thời lượng: 02:03:05']],
+        reqs: ['Tính gio, phut, giay từ tong_giay bằng // và %.', 'Đệm số 0 thành 2 chữ số cho cả giờ, phút và giây.'],
+        start: 'tong_giay = 7385\n# Tách gio, phut, giay\n',
+        sol: 'tong_giay = 7385\ngio = tong_giay // 3600\ncon_lai = tong_giay % 3600\nphut = con_lai // 60\ngiay = con_lai % 60\nprint(f"Thời lượng: {gio:02d}:{phut:02d}:{giay:02d}")',
+        hints: [
+          'gio = tong_giay // 3600 và con_lai = tong_giay % 3600.',
+          'Trong f-string, viết {gio:02d}:{phut:02d}:{giay:02d} để hiện 02:03:05.',
+        ],
+      },
+    ),
+    prog(
+      'b1-53',
+      'Chia nguyên tuần tự',
+      'Rút tiền tại cây ATM',
+      'Một khách hàng rút so_tien = 890000 đồng. Máy ATM ưu tiên trả tờ mệnh giá lớn trước theo thứ tự 200,000đ, 100,000đ, 50,000đ, 20,000đ. Tính số tờ mỗi loại bằng // và % rồi in ra 4 dòng theo mẫu.',
+      'Sau mỗi mệnh giá, cập nhật lại con_lai = con_lai % menh_gia để bước sau chỉ chia số tiền chưa trả.',
+      {
+        io: [['', '200,000đ: 4 tờ\n100,000đ: 0 tờ\n50,000đ: 1 tờ\n20,000đ: 2 tờ']],
+        reqs: ['Tính số tờ từng loại từ so_tien bằng // và %.', 'In cả mệnh giá có 0 tờ (100,000đ: 0 tờ).'],
+        start: 'so_tien = 890000\ncon_lai = so_tien\n# Tách số tờ từ lớn đến bé\n',
+        sol: 'so_tien = 890000\ncon_lai = so_tien\nto_200 = con_lai // 200000\ncon_lai = con_lai % 200000\nto_100 = con_lai // 100000\ncon_lai = con_lai % 100000\nto_50 = con_lai // 50000\ncon_lai = con_lai % 50000\nto_20 = con_lai // 20000\nprint(f"200,000đ: {to_200} tờ")\nprint(f"100,000đ: {to_100} tờ")\nprint(f"50,000đ: {to_50} tờ")\nprint(f"20,000đ: {to_20} tờ")',
+        hints: [
+          'Sau khi lấy tờ 200,000, con_lai còn 90,000 nên chia cho 100,000 được 0 tờ và vẫn dư 90,000.',
+          'Tiếp tục với 50,000 (1 tờ, còn 40,000) và 20,000 (2 tờ).',
+        ],
+      },
+    ),
+    prog(
+      'b1-54',
+      'Căn giữa động với f-string',
+      'Danh thiếp câu lạc bộ',
+      'Dùng hằng số WIDTH = 26 và kiểu căn giữa :^{WIDTH} trong f-string để in tấm danh thiếp đóng khung viền bằng + và = như mẫu.',
+      'f-string cho phép đặt tên biến trong cặp ngoặc nhọn lồng nhau {text:^{WIDTH}} để đổi bề rộng khung ở đúng một chỗ.',
+      {
+        io: [
+          [
+            '',
+            '+==========================+\n|   CLB SÁNG TẠO PYHERO    |\n|    Nguyễn Minh Khang     |\n|    Lớp 10A2 - Khối 10    |\n|  "Code sạch - Nghĩ sâu"  |\n+==========================+',
+          ],
+        ],
+        reqs: ['Dùng biến WIDTH = 26 cho cả đường viền và phần căn giữa.', 'Dòng khẩu hiệu giữ nguyên cặp dấu nháy kép.'],
+        start: 'WIDTH = 26\nvien = "+" + "=" * WIDTH + "+"\n# In danh thiếp 6 dòng\n',
+        sol: 'WIDTH = 26\nvien = "+" + "=" * WIDTH + "+"\ndong1 = "CLB SÁNG TẠO PYHERO"\ndong2 = "Nguyễn Minh Khang"\ndong3 = "Lớp 10A2 - Khối 10"\ndong4 = \'"Code sạch - Nghĩ sâu"\'\nprint(vien)\nprint(f"|{dong1:^{WIDTH}}|")\nprint(f"|{dong2:^{WIDTH}}|")\nprint(f"|{dong3:^{WIDTH}}|")\nprint(f"|{dong4:^{WIDTH}}|")\nprint(vien)',
+        hints: [
+          'Cú pháp căn giữa theo biến bề rộng: f"|{dong1:^{WIDTH}}|".',
+          'Với dong4 có chứa dấu nháy kép, hãy bọc chuỗi bên ngoài bằng nháy đơn \'...\'.',
+        ],
+      },
+    ),
+    prog(
+      'b1-55',
+      'Tách chữ số bằng số học',
+      'Đảo ngược số 3 chữ số',
+      'Cho số nguyên n = 472. Không chuyển sang chuỗi, chỉ dùng // và % để tách chữ số hàng trăm, chục, đơn vị; sau đó tính số đảo ngược (274) và tổng các chữ số (13) rồi in 3 dòng theo mẫu.',
+      'Với số 3 chữ số n: hàng trăm là n // 100, hàng chục là (n // 10) % 10, hàng đơn vị là n % 10.',
+      {
+        io: [['', 'Số ban đầu: 472\nSố đảo ngược: 274\nTổng chữ số: 13']],
+        reqs: ['Tính tram, chuc, don_vi, dao và tong_cs từ n bằng phép toán số nguyên.'],
+        start: 'n = 472\n# Tách tram, chuc, don_vi\n',
+        sol: 'n = 472\ntram = n // 100\nchuc = (n // 10) % 10\ndon_vi = n % 10\ndao = don_vi * 100 + chuc * 10 + tram\ntong_cs = tram + chuc + don_vi\nprint(f"Số ban đầu: {n}")\nprint(f"Số đảo ngược: {dao}")\nprint(f"Tổng chữ số: {tong_cs}")',
+        hints: [
+          'n // 10 được 47; lấy 47 % 10 sẽ được chữ số hàng chục là 7.',
+          'Ghép số đảo ngược: don_vi * 100 + chuc * 10 + tram.',
+        ],
+      },
+    ),
+  ]),
+  ...level<Exercise>(5, [
+    out(
+      'b1-56',
+      'Ngoặc nhọn thoát trong f-string',
+      'Đoạn code kết hợp cặp {{ }} và \\n trong f-string. Kết quả in ra là gì?',
+      'x = 5\nprint(f"{{x}} = {x}\\n{x} * {x} = {x ** 2}")',
+      ['{x} = 5\n5 * 5 = 25', '5 = 5\n5 * 5 = 25', '{{x}} = 5\n5 * 5 = 25', '{x} = 5\\n5 * 5 = 25'],
+      'Trong f-string, viết đôi {{ và }} để in ra dấu { và } nguyên văn. Còn {x} được thay bằng 5, {x ** 2} thành 25, và \\n xuống dòng.',
+    ),
+    prog(
+      'b1-57',
+      'Xoay vòng bốn biến',
+      'Luân chuyển ca trực bốn tổ',
+      'Bốn biến t1, t2, t3, t4 lưu 4 tổ trực cho 4 ca Sáng, Trưa, Chiều, Tối ở tuần T1. Từ tuần T2 đến T4, xoay vòng ca trực sang phải bằng một dòng gán đồng thời (tổ cuối về ca Sáng). In bảng lịch trực có đường viền thẳng cột như mẫu.',
+      'Lệnh t1, t2, t3, t4 = t4, t1, t2, t3 đẩy đồng loạt cả 4 tổ sang ca kế tiếp mà không mất dữ liệu.',
+      {
+        io: [
+          [
+            '',
+            '| Tuần | Sáng | Trưa | Chiều | Tối  |\n|------|------|------|-------|------|\n| T1   | Tổ 1 | Tổ 2 | Tổ 3  | Tổ 4 |\n| T2   | Tổ 4 | Tổ 1 | Tổ 2  | Tổ 3 |\n| T3   | Tổ 3 | Tổ 4 | Tổ 1  | Tổ 2 |\n| T4   | Tổ 2 | Tổ 3 | Tổ 4  | Tổ 1 |',
+          ],
+        ],
+        reqs: ['Dùng lệnh gán đồng thời để xoay vòng 4 biến trước mỗi tuần mới.', 'Không gõ lại tên tổ cố định cho T2, T3, T4.'],
+        start: 't1, t2, t3, t4 = "Tổ 1", "Tổ 2", "Tổ 3", "Tổ 4"\nprint("| Tuần | Sáng | Trưa | Chiều | Tối  |")\nprint("|------|------|------|-------|------|")\n',
+        sol: 't1, t2, t3, t4 = "Tổ 1", "Tổ 2", "Tổ 3", "Tổ 4"\nprint("| Tuần | Sáng | Trưa | Chiều | Tối  |")\nprint("|------|------|------|-------|------|")\nprint(f"| T1   | {t1:<4} | {t2:<4} | {t3:<5} | {t4:<4} |")\nt1, t2, t3, t4 = t4, t1, t2, t3\nprint(f"| T2   | {t1:<4} | {t2:<4} | {t3:<5} | {t4:<4} |")\nt1, t2, t3, t4 = t4, t1, t2, t3\nprint(f"| T3   | {t1:<4} | {t2:<4} | {t3:<5} | {t4:<4} |")\nt1, t2, t3, t4 = t4, t1, t2, t3\nprint(f"| T4   | {t1:<4} | {t2:<4} | {t3:<5} | {t4:<4} |")',
+        hints: [
+          'Cột Chiều rộng 5 ký tự (để chứa chữ Chiều), các cột Sáng, Trưa, Tối rộng 4 ký tự.',
+          'Sau khi in mỗi tuần, xoay vòng bằng t1, t2, t3, t4 = t4, t1, t2, t3.',
+        ],
+      },
+    ),
+    prog(
+      'b1-58',
+      'Tranh ASCII bằng lặp chuỗi',
+      'Cây thông Noel cân đối',
+      'Vẽ cây thông gồm 5 tầng lá bằng dấu * (1, 3, 5, 7, 9 dấu), 2 dòng thân bằng ||| và 1 dòng đế gồm 9 dấu =. Dùng biến và phép nhân chuỗi * để căn giữa toàn bộ hình theo cột thứ 5.',
+      'Hoặc dùng " " * k + "*" * m, hoặc dùng f-string căn giữa f"{\'*\':^9}". Cách nào cũng giúp sửa bề rộng nhanh và không nhầm số dấu cách.',
+      {
+        io: [['', '    *\n   ***\n  *****\n *******\n*********\n   |||\n   |||\n=========']],
+        reqs: ['Dùng phép nhân chuỗi * để tạo các tầng lá và phần đế.', 'Không có dấu cách thừa ở cuối mỗi dòng.'],
+        start: 'la = "*"\nthan = "|||"\nnen = " "\n# Vẽ 5 tầng lá, 2 dòng thân và 1 dòng đế\n',
+        sol: 'la = "*"\nthan = "|||"\nnen = " "\nprint(nen * 4 + la * 1)\nprint(nen * 3 + la * 3)\nprint(nen * 2 + la * 5)\nprint(nen * 1 + la * 7)\nprint(la * 9)\nprint(nen * 3 + than)\nprint(nen * 3 + than)\nprint("=" * 9)',
+        hints: [
+          'Tầng đáy rộng 9 ký tự nên tầng k sao cần (9 - k) // 2 dấu cách ở bên trái.',
+          'Thân rộng 3 ký tự nên cần 3 dấu cách ở bên trái: nen * 3 + than.',
+        ],
+      },
+    ),
+    prog(
+      'b1-59',
+      'Bảng điểm tổng kết căn cột',
+      'Phiếu báo điểm cá nhân',
+      'Cho điểm và hệ số của 4 môn Toán, Ngữ văn, Tiếng Anh, Tin học. Tính tổng hệ số và điểm trung bình có trọng số (làm tròn 1 chữ số thập phân bằng :.1f), rồi in bảng đóng khung rộng đúng 28 ký tự như mẫu.',
+      'Dòng tổng kết ở cuối gộp chiều ngang thành một ô dài nên tổng bề rộng trong ngoặc |...| vẫn phải bằng 26 ký tự.',
+      {
+        io: [
+          [
+            '',
+            '+-----------+------+-------+\n| Môn học   | Điểm | Hệ số |\n+-----------+------+-------+\n| Toán      |    9 |     2 |\n| Ngữ văn   |    8 |     2 |\n| Tiếng Anh |    8 |     1 |\n| Tin học   |    9 |     1 |\n+-----------+------+-------+\n| Trung bình (6 hs):   8.5 |\n+--------------------------+',
+          ],
+        ],
+        reqs: ['Tính tong_hs, tong_diem và tb từ điểm và hệ số từng môn.', 'Tất cả 10 dòng đều có độ dài chính xác 28 ký tự.'],
+        start: 'toan, hs_toan = 9, 2\nvan, hs_van = 8, 2\nanh, hs_anh = 8, 1\ntin, hs_tin = 9, 1\n# Tính điểm trung bình và in bảng\n',
+        sol: 'toan, hs_toan = 9, 2\nvan, hs_van = 8, 2\nanh, hs_anh = 8, 1\ntin, hs_tin = 9, 1\ntong_hs = hs_toan + hs_van + hs_anh + hs_tin\ntong_diem = toan * hs_toan + van * hs_van + anh * hs_anh + tin * hs_tin\ntb = tong_diem / tong_hs\nke = "+-----------+------+-------+"\nprint(ke)\nprint(f"| {\'Môn học\':<9} | {\'Điểm\':>4} | {\'Hệ số\':>5} |")\nprint(ke)\nprint(f"| {\'Toán\':<9} | {toan:>4} | {hs_toan:>5} |")\nprint(f"| {\'Ngữ văn\':<9} | {van:>4} | {hs_van:>5} |")\nprint(f"| {\'Tiếng Anh\':<9} | {anh:>4} | {hs_anh:>5} |")\nprint(f"| {\'Tin học\':<9} | {tin:>4} | {hs_tin:>5} |")\nprint(ke)\nprint(f"| {f\'Trung bình ({tong_hs} hs):\':<19} {tb:>4.1f} |")\nprint("+" + "-" * 26 + "+")',
+        hints: [
+          'Bề rộng 3 cột dữ liệu lần lượt là :<9, :>4, :>5. Tổng cả viền và khoảng trống đúng 28 ký tự.',
+          'Dòng cuối ghép f"| {f\'Trung bình ({tong_hs} hs):\':<19} {tb:>4.1f} |" rồi kẻ đáy "+" + "-" * 26 + "+".',
+        ],
+      },
+    ),
+    prog(
+      'b1-60',
+      'Số học đồng hồ 24 giờ',
+      'Lịch trình qua nửa đêm',
+      'Một chuyến tàu xuất phát lúc gio = 22, phut = 45 (22:45). Tàu đi qua 3 trạm mất lần lượt 50 phút, 95 phút và 140 phút. Dùng số phút trong ngày (1440 phút) và phép chia dư % để cập nhật gio, phut qua nửa đêm rồi in 4 dòng căn thẳng cột như mẫu.',
+      'Đổi sang tổng số phút kể từ 00:00, cộng thêm thời gian di chuyển rồi lấy % 1440 giúp đồng hồ tự quay vòng từ 23:59 về 00:00.',
+      {
+        io: [
+          [
+            '',
+            'Xuất phát:          22:45\nTrạm 1 (+50 phút):  23:35\nTrạm 2 (+95 phút):  01:10\nTrạm 3 (+140 phút): 03:30',
+          ],
+        ],
+        reqs: ['Cập nhật gio, phut bằng công thức % 1440 qua từng trạm.', 'Giờ và phút luôn có 2 chữ số (:02d), nhãn căn trái 20 ký tự.'],
+        start: 'gio = 22\nphut = 45\nprint(f"{\'Xuất phát:\':<20}{gio:02d}:{phut:02d}")\n# Cập nhật qua 3 trạm: +50, +95, +140 phút\n',
+        sol: 'gio = 22\nphut = 45\nprint(f"{\'Xuất phát:\':<20}{gio:02d}:{phut:02d}")\ntong = (gio * 60 + phut + 50) % 1440\ngio, phut = tong // 60, tong % 60\nprint(f"{\'Trạm 1 (+50 phút):\':<20}{gio:02d}:{phut:02d}")\ntong = (gio * 60 + phut + 95) % 1440\ngio, phut = tong // 60, tong % 60\nprint(f"{\'Trạm 2 (+95 phút):\':<20}{gio:02d}:{phut:02d}")\ntong = (gio * 60 + phut + 140) % 1440\ngio, phut = tong // 60, tong % 60\nprint(f"{\'Trạm 3 (+140 phút):\':<20}{gio:02d}:{phut:02d}")',
+        hints: [
+          'Mỗi ngày có 24 * 60 = 1440 phút. Sau khi cộng thêm thời gian, lấy % 1440 để quay vòng sang ngày mới.',
+          'Tách lại giờ và phút bằng tong // 60 và tong % 60, in nhãn với :<20 và thời gian với {gio:02d}:{phut:02d}.',
+        ],
+      },
+    ),
+  ]),
+];

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Code2, X } from 'lucide-react';
-import { findSystemItemById } from '../../data/bank/index.ts';
+import { loadSystemItemsByIds, type ResolvedBankItem } from '../../data/bank/loader.ts';
 import { apiClient, type AssignmentInfo } from '../../lib/apiClient.ts';
 import type { ServerItemResult } from '../../lib/engine/learningState.ts';
 import { MacCodeWindow } from '../ui/MacCodeWindow.tsx';
@@ -13,6 +13,7 @@ export const AssignmentResultsModal: React.FC<{
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [itemIds, setItemIds] = useState<string[]>(assignment.itemIds);
+  const [systemItems, setSystemItems] = useState<Map<string, ResolvedBankItem>>(() => new Map());
   const [students, setStudents] = useState<
     Array<{ id: string; displayName: string; username: string; results: Record<string, ServerItemResult> }>
   >([]);
@@ -28,10 +29,12 @@ export const AssignmentResultsModal: React.FC<{
     setLoading(true);
     void apiClient
       .teacherAssignmentResults(token, assignment.id)
-      .then((res) => {
+      .then(async (res) => {
         if (cancelled) return;
         setItemIds(res.itemIds);
         setStudents(res.students);
+        const sysMap = await loadSystemItemsByIds(res.itemIds);
+        if (!cancelled) setSystemItems(sysMap);
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Không tải được kết quả bài giao.');
@@ -86,7 +89,7 @@ export const AssignmentResultsModal: React.FC<{
                   <tr className="border-b-2 border-slate-100 dark:border-slate-800 text-slate-500">
                     <th className="py-2 pr-3 font-black">Học sinh</th>
                     {itemIds.map((id) => {
-                      const sys = findSystemItemById(id);
+                      const sys = systemItems.get(id);
                       const shortLabel = sys?.exercise.type === 'code_boss' ? sys.exercise.title : id;
                       return (
                         <th key={id} className="py-2 px-2 font-black whitespace-nowrap" title={shortLabel}>

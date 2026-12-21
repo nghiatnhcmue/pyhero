@@ -102,7 +102,8 @@ export default defineConfig(({ mode }) => {
           manualChunks(id) {
             if (id.includes('node_modules')) return 'vendor';
             if (id.includes('/src/data/curriculum/') || id.includes('\\src\\data\\curriculum\\')) return 'curriculum';
-            if (id.includes('/src/data/bank/') || id.includes('\\src\\data\\bank\\')) return 'bank';
+            const bankMatch = id.match(/[/\\]src[/\\]data[/\\]bank[/\\]bank(\d+)b?\.ts$/);
+            if (bankMatch) return `bank-u${bankMatch[1]}`;
             return undefined;
           },
         },
@@ -136,11 +137,21 @@ export default defineConfig(({ mode }) => {
         cleanupOutdatedCaches: true,
         navigateFallback: null,
         globPatterns: ['**/*.{js,css,svg,woff2,png,py}'],
+        globIgnores: ['**/bank-u*.js'],
         runtimeCaching: [
           {
             urlPattern: ({ request }) => request.mode === 'navigate',
             handler: 'NetworkFirst',
             options: { cacheName: 'pyhero-html', networkTimeoutSeconds: 3 },
+          },
+          {
+            urlPattern: ({ url }) => /\/assets\/bank-u\d+-.*\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'pyhero-bank-chunks-v1',
+              cacheableResponse: { statuses: [0, 200] },
+              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 60 },
+            },
           },
           {
             urlPattern: ({ url }) =>

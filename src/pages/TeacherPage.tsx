@@ -16,7 +16,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { getSystemBankForUnit } from '../data/bank/index.ts';
+import {
+  getCachedSystemBankForUnit,
+  loadSystemBankForUnit,
+  type ResolvedBankItem,
+} from '../data/bank/loader.ts';
 import { conceptLabel } from '../data/curriculum/conceptLabels.ts';
 import { CURRICULUM_UNITS, TOTAL_NODES_COUNT, getExerciseById, getNodeById } from '../data/curriculum/index.ts';
 import { ApiHttpError, apiClient, type AssignmentInfo, type ClassroomInfo } from '../lib/apiClient.ts';
@@ -131,6 +135,9 @@ export const TeacherPage: React.FC = () => {
   const [assignBankLevel, setAssignBankLevel] = useState<'all' | ExerciseLevel>('all');
   const [assignPublicItems, setAssignPublicItems] = useState<PublicBankItem[]>([]);
   const [assignOwnItems, setAssignOwnItems] = useState<TeacherBankItem[]>([]);
+  const [assignSystemItems, setAssignSystemItems] = useState<ResolvedBankItem[]>(
+    () => getCachedSystemBankForUnit('unit-1') ?? [],
+  );
   const [assignRequireBoss, setAssignRequireBoss] = useState(true);
   const [assignAlsoUnlock, setAssignAlsoUnlock] = useState(true);
   const [assignDueAt, setAssignDueAt] = useState('');
@@ -192,10 +199,12 @@ export const TeacherPage: React.FC = () => {
   const refreshBankForAssign = useCallback(async () => {
     if (!state.teacherSession) return;
     try {
-      const [pubRes, ownRes] = await Promise.all([
+      const [sysItems, pubRes, ownRes] = await Promise.all([
+        loadSystemBankForUnit(assignBankUnit),
         apiClient.bankPublicItems(assignBankUnit),
         apiClient.teacherBankList(state.teacherSession.token),
       ]);
+      setAssignSystemItems(sysItems);
       setAssignPublicItems(pubRes.items || []);
       setAssignOwnItems(ownRes.items || []);
     } catch {
@@ -205,14 +214,18 @@ export const TeacherPage: React.FC = () => {
 
   useEffect(() => {
     if (dashTab === 'assign') {
+      const cached = getCachedSystemBankForUnit(assignBankUnit);
+      if (cached) setAssignSystemItems(cached);
       void refreshBankForAssign();
     }
-  }, [dashTab, refreshBankForAssign]);
+  }, [dashTab, assignBankUnit, refreshBankForAssign]);
 
   const assignBankCandidates = useMemo(() => {
     const map = new Map<string, { id: string; level: ExerciseLevel; source: string; exercise: Exercise }>();
-    for (const it of getSystemBankForUnit(assignBankUnit)) {
-      map.set(it.id, { id: it.id, level: it.level, source: 'Hệ thống', exercise: it.exercise });
+    for (const it of assignSystemItems) {
+      if (it.unitId === assignBankUnit) {
+        map.set(it.id, { id: it.id, level: it.level, source: 'Hệ thống', exercise: it.exercise });
+      }
     }
     for (const it of assignOwnItems) {
       if (it.unitId === assignBankUnit && it.status !== 'archived') {
@@ -225,7 +238,7 @@ export const TeacherPage: React.FC = () => {
       }
     }
     return [...map.values()].filter((it) => assignBankLevel === 'all' || it.level === assignBankLevel);
-  }, [assignBankUnit, assignBankLevel, assignOwnItems, assignPublicItems]);
+  }, [assignBankUnit, assignBankLevel, assignSystemItems, assignOwnItems, assignPublicItems]);
 
   const handleTeacherAuth = async (e: React.FormEvent) => {
     e.preventDefault();

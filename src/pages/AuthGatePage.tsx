@@ -281,7 +281,7 @@ export const AuthGatePage: React.FC = () => {
           />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             {[
-              { title: '23 Chuyên đề', desc: 'Từ cơ bản tới thuật toán & Kho 690+ bài tập' },
+              { title: '23 Chuyên đề', desc: 'Từ cơ bản tới thuật toán & Kho 1.380+ bài tập' },
               { title: 'Python thật', desc: 'Chạy code & chấm Ải Boss ngay trên trình duyệt' },
               { title: 'Lưu Đám mây', desc: 'Đổi máy hay điện thoại vẫn giữ nguyên tiến độ' },
             ].map((item) => (

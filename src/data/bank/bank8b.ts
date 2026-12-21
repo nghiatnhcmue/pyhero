@@ -1,0 +1,633 @@
+import type { Exercise } from '../../types/curriculum.ts';
+import { bug, fill, level, order, out, prog, quiz } from '../curriculum/build.ts';
+
+export const bank8b: Exercise[] = [
+  ...level<Exercise>(1, [
+    quiz(
+      'b8-31',
+      'Tham số *args',
+      'Trong định nghĩa hàm def tong(*args):, biến args có kiểu dữ liệu gì bên trong thân hàm?',
+      [
+        'Một tuple chứa các đối số vị trí được truyền vào',
+        'Một từ điển ánh xạ tên tham số sang giá trị',
+        'Một danh sách rỗng nếu không có đối số mặc định',
+        'Chỉ duy nhất đối số đầu tiên khi gọi hàm',
+      ],
+      'Dấu * trước args gom tất cả các đối số truyền theo vị trí thành một tuple. Nhờ vậy hàm nhận được số lượng đối số tùy ý.',
+    ),
+    prog(
+      'b8-32',
+      'Viết hàm có return',
+      'Chu vi hình chữ nhật',
+      'Viết hàm chu_vi_hcn(dai, rong) trả về chu vi của hình chữ nhật có chiều dài dai và chiều rộng rong.',
+      'Chu vi hình chữ nhật bằng 2 lần tổng chiều dài và chiều rộng. Dùng return để trả kết quả về nơi gọi.',
+      {
+        fn: [
+          ['chu_vi_hcn(5, 3)', '16'],
+          ['chu_vi_hcn(10, 4)', '28'],
+          ['chu_vi_hcn(2.5, 1.5)', '8.0', 'Kích thước có thể là số thực.'],
+          ['chu_vi_hcn(0, 7)', '14', 'Một cạnh bằng 0.'],
+        ],
+        sol: 'def chu_vi_hcn(dai, rong):\n    return 2 * (dai + rong)',
+        hints: [
+          'Nhớ đặt dai + rong trong ngoặc tròn trước khi nhân 2.',
+          'Dùng lệnh return, không dùng print().',
+        ],
+        mustUse: ['return'],
+      },
+    ),
+  ]),
+  ...level<Exercise>(2, [
+    out(
+      'b8-33',
+      'Đóng gói tham số *args',
+      'Tham số đầu nhận một giá trị, *con_lai gom phần còn lại. Kết quả in ra là gì?',
+      'def gop(dau, *con_lai):\n    return dau + sum(con_lai)\n\nprint(gop(10, 1, 2, 3))\nprint(gop(5))',
+      ['16\n5', '16\n0', '6\n5', '10\n5'],
+      'Lần gọi đầu: dau = 10, con_lai = (1, 2, 3) nên tổng là 16. Lần gọi sau: dau = 5, con_lai = () nên sum(()) = 0, kết quả là 5.',
+    ),
+    fill(
+      'b8-34',
+      'Bắt lỗi KeyError',
+      'Điền loại lỗi cần bắt khi truy cập khóa không có trong từ điển:',
+      'diem = {"An": 9, "Bình": 8}\ntry:\n    print(diem["Chi"])\nexcept {{0}}:\n    print("Chưa có tên")',
+      ['KeyError', 'IndexError', 'ValueError', 'TypeError'],
+      'Truy cập một khóa không tồn tại bằng ngoặc vuông dict[khoa] sẽ sinh ra ngoại lệ KeyError.',
+    ),
+    prog(
+      'b8-35',
+      'Tham số mặc định',
+      'Hóa đơn có thuế và giảm giá',
+      'Viết hàm tinh_hoa_don(tien, thue=10, giam=0) trả về tổng tiền sau khi cộng thuế thue (%) vào tien rồi trừ số tiền giam, làm tròn 2 chữ số thập phân. Nếu kết quả âm thì trả về 0.',
+      'Tham số có giá trị mặc định cho phép người gọi bỏ qua khi dùng giá trị phổ biến (thuế 10%, không giảm giá).',
+      {
+        fn: [
+          ['tinh_hoa_don(100000)', '110000.0'],
+          ['tinh_hoa_don(200000, 8)', '216000.0'],
+          ['tinh_hoa_don(100000, 10, 15000)', '95000.0'],
+          ['tinh_hoa_don(10000, 0, 20000)', '0', 'Số tiền giảm lớn hơn giá trị hóa đơn.'],
+          ['tinh_hoa_don(55555, 5, 100)', '58232.75', 'Kiểm tra làm tròn 2 chữ số thập phân.'],
+        ],
+        sol: 'def tinh_hoa_don(tien, thue=10, giam=0):\n    tong = round(tien * (1 + thue / 100) - giam, 2)\n    if tong < 0:\n        return 0\n    return tong',
+        hints: [
+          'Tiền sau thuế là tien * (1 + thue / 100).',
+          'Trừ giam, làm tròn bằng round(..., 2), rồi nếu âm thì trả về 0.',
+        ],
+        mustUse: ['return'],
+      },
+    ),
+    prog(
+      'b8-36',
+      'Dùng *args và trả về tuple',
+      'Thống kê nhanh',
+      'Viết hàm thong_ke_ngan(*so) nhận số lượng tùy ý các số và trả về bộ ba (nho_nhat, lon_nhat, tong). Nếu không truyền số nào thì trả về None.',
+      'Kiểm tra not so ngay đầu hàm để tránh lỗi ValueError khi gọi min() hoặc max() trên tuple rỗng.',
+      {
+        fn: [
+          ['thong_ke_ngan(4, 9, 2)', '(2, 9, 15)'],
+          ['thong_ke_ngan(7)', '(7, 7, 7)'],
+          ['thong_ke_ngan()', 'None', 'Không truyền đối số nào.'],
+          ['thong_ke_ngan(-5, -1, -10)', '(-10, -1, -16)', 'Tất cả đều là số âm.'],
+        ],
+        sol: 'def thong_ke_ngan(*so):\n    if not so:\n        return None\n    return min(so), max(so), sum(so)',
+        hints: [
+          'Nếu len(so) == 0 (hay not so) thì return None ngay.',
+          'Dùng min(so), max(so), sum(so) rồi trả về cách nhau bằng dấu phẩy.',
+        ],
+        mustUse: ['return', 'if'],
+      },
+    ),
+    prog(
+      'b8-37',
+      'Bắt lỗi KeyError',
+      'Tra cứu từ điển an toàn',
+      'Viết hàm tra_cuu(bang, khoa, mac_dinh="Không tìm thấy") trả về giá trị ứng với khoa trong từ điển bang. Dùng try - except KeyError để trả về mac_dinh khi khóa không tồn tại. Chú ý: nếu khóa tồn tại và có giá trị là None thì vẫn trả về None.',
+      'Dùng try: return bang[khoa] giúp phân biệt rõ khóa bị thiếu với khóa có giá trị None.',
+      {
+        fn: [
+          ["tra_cuu({'a': 1, 'b': 2}, 'a')", '1'],
+          ["tra_cuu({'a': 1}, 'z')", "'Không tìm thấy'"],
+          ["tra_cuu({'a': 1}, 'z', -1)", '-1'],
+          ["tra_cuu({'a': None}, 'a', 'Trống')", 'None', 'Khóa tồn tại nhưng giá trị là None.'],
+          ["tra_cuu({}, 'k')", "'Không tìm thấy'", 'Từ điển rỗng.'],
+        ],
+        sol: 'def tra_cuu(bang, khoa, mac_dinh="Không tìm thấy"):\n    try:\n        return bang[khoa]\n    except KeyError:\n        return mac_dinh',
+        hints: [
+          'Trong khối try, trả về bang[khoa].',
+          'Trong khối except KeyError, trả về mac_dinh.',
+        ],
+        mustUse: ['try', 'return'],
+      },
+    ),
+    prog(
+      'b8-38',
+      'Dùng **kwargs',
+      'Định dạng chuỗi cấu hình',
+      'Viết hàm tao_chuoi_cau_hinh(ten, **tuy_chon) nhận tên cấu hình và các cặp khóa=giá trị tùy chọn. Nếu không có tùy chọn nào thì trả về ten. Ngược lại trả về "ten: k1=v1, k2=v2, ..." với các khóa sắp xếp theo thứ tự bảng chữ cái.',
+      'Dấu **tuy_chon gom các đối số gọi theo tên thành một dict. Dùng sorted(tuy_chon.items()) để thứ tự luôn ổn định.',
+      {
+        fn: [
+          ['tao_chuoi_cau_hinh("App", port=80, debug=True)', "'App: debug=True, port=80'"],
+          ['tao_chuoi_cau_hinh("Worker")', "'Worker'"],
+          ['tao_chuoi_cau_hinh("DB", host="localhost", retry=3, port=5432)', "'DB: host=localhost, port=5432, retry=3'", 'Nhiều tùy chọn cần sắp xếp theo khóa.'],
+        ],
+        sol: 'def tao_chuoi_cau_hinh(ten, **tuy_chon):\n    if not tuy_chon:\n        return ten\n    cac_muc = []\n    for k, v in sorted(tuy_chon.items()):\n        cac_muc.append(f"{k}={v}")\n    return f"{ten}: " + ", ".join(cac_muc)',
+        hints: [
+          'Khi tuy_chon rỗng, trả về trực tiếp ten.',
+          'Duyệt sorted(tuy_chon.items()), tạo chuỗi f"{k}={v}" rồi nối bằng ", ".join(...).',
+        ],
+        mustUse: ['return'],
+      },
+    ),
+    prog(
+      'b8-39',
+      'Bắt nhiều ngoại lệ trong vòng lặp',
+      'Trung bình các giá trị hợp lệ',
+      'Viết hàm trung_binh_an_toan(ds) nhận một danh sách chứa các giá trị bất kỳ (số nguyên, số thực, xâu, None, ...). Đổi từng phần tử bằng float() bên trong try; bỏ qua phần tử gây ValueError hoặc TypeError. Trả về trung bình làm tròn 2 chữ số thập phân, hoặc None nếu không có phần tử nào hợp lệ.',
+      'Cả ValueError (như float("x")) và TypeError (như float(None)) đều cần được bỏ qua để vòng lặp không bị ngắt giữa chừng.',
+      {
+        fn: [
+          ['trung_binh_an_toan(["4", 6, "x", None])', '5.0'],
+          ['trung_binh_an_toan(["a", None])', 'None'],
+          ['trung_binh_an_toan([])', 'None', 'Danh sách rỗng.'],
+          ['trung_binh_an_toan(["1.5", "2.5", "3.5"])', '2.5', 'Toàn xâu số thập phân.'],
+          ['trung_binh_an_toan([-2, "4", 2])', '1.33', 'Có số âm và cần làm tròn.'],
+        ],
+        sol: 'def trung_binh_an_toan(ds):\n    tong = 0.0\n    dem = 0\n    for x in ds:\n        try:\n            tong += float(x)\n            dem += 1\n        except (ValueError, TypeError):\n            pass\n    if dem == 0:\n        return None\n    return round(tong / dem, 2)',
+        hints: [
+          'Tăng biến dem ngay sau dòng tong += float(x) bên trong khối try.',
+          'Nếu dem == 0 thì trả về None để tránh lỗi chia cho 0.',
+        ],
+        mustUse: ['try', 'for', 'return'],
+      },
+    ),
+  ]),
+  ...level<Exercise>(3, [
+    bug(
+      'b8-40',
+      'Phạm vi biến và UnboundLocalError',
+      'Hàm cong_them muốn cộng dồn vào biến toàn cục diem nhưng gặp UnboundLocalError ở dòng 3. Chọn cách sửa để in ra 15:',
+      'diem = 10\ndef cong_them(x):\n    diem += x\ncong_them(5)\nprint(diem)',
+      3,
+      ["UnboundLocalError: cannot access local variable 'diem' where it is not associated with a value", 'Phép gán diem += x khiến Python coi diem là biến cục bộ, nhưng lại đọc giá trị của nó trước khi gán.'],
+      ['    global diem; diem += x', '    return diem + x', '    diem = x', '    global x; diem += x'],
+      '15',
+      'Cần khai báo global diem trước khi cập nhật biến toàn cục bên trong hàm.',
+    ),
+    order(
+      'b8-41',
+      'Cấu trúc try - except - else - finally',
+      'Sắp xếp và thụt lề đúng hàm đọc phần tử theo chỉ số dạng xâu, luôn in "Xong" trước khi trả về:',
+      'def doc_phan_tu(ds, s):\n    try: gt = ds[int(s)]\n    except (ValueError, IndexError): return "Lỗi"\n    else: return gt\n    finally: print("Xong")',
+      'Xong\nXong\n20 Lỗi',
+      'Khối else chỉ chạy khi try không lỗi, còn finally luôn chạy trước khi hàm thực sự rời đi.',
+      { verify: { after: 'print(doc_phan_tu([10, 20], "1"), doc_phan_tu([10], "a"))' } },
+    ),
+    prog(
+      'b8-42',
+      'Hàm xử lý danh sách',
+      'Chia danh sách thành nhóm k phần tử',
+      'Viết hàm chia_nhom(ds, k) chia danh sách ds thành các danh sách con liên tiếp, mỗi nhóm có đúng k phần tử (nhóm cuối có thể ít hơn k). Nếu k <= 0 hoặc ds rỗng thì trả về [].',
+      'Dùng range(0, len(ds), k) kết hợp cắt lát ds[i:i + k] giúp chia nhóm ngắn gọn và không sửa danh sách gốc.',
+      {
+        fn: [
+          ['chia_nhom([1, 2, 3, 4, 5], 2)', '[[1, 2], [3, 4], [5]]'],
+          ['chia_nhom([1, 2, 3, 4], 2)', '[[1, 2], [3, 4]]'],
+          ['chia_nhom([], 3)', '[]', 'Danh sách rỗng.'],
+          ['chia_nhom([1, 2, 3], 0)', '[]', 'Kích thước nhóm không dương.'],
+          ['chia_nhom([1, 2], 5)', '[[1, 2]]', 'k lớn hơn độ dài danh sách.'],
+        ],
+        large: [
+          ['len(chia_nhom(list(range(200000)), 7))', '28572', 'Danh sách 200.000 phần tử.'],
+        ],
+        sol: 'def chia_nhom(ds, k):\n    if k <= 0 or not ds:\n        return []\n    kq = []\n    for i in range(0, len(ds), k):\n        kq.append(ds[i:i + k])\n    return kq',
+        hints: [
+          'Kiểm tra k <= 0 hoặc not ds ngay đầu hàm.',
+          'Bước nhảy của range là k: for i in range(0, len(ds), k).',
+        ],
+        mustUse: ['for', 'return'],
+      },
+    ),
+    prog(
+      'b8-43',
+      'Hàm bậc cao (Higher-order)',
+      'Phân tách theo điều kiện',
+      'Viết hàm tach_doi(ds, dieu_kien) nhận danh sách ds và hàm kiểm tra dieu_kien(x) trả về giá trị đúng/sai. Hàm trả về tuple (nhom_dung, nhom_sai) giữ nguyên thứ tự ban đầu và không làm thay đổi ds.',
+      'Truyền hàm làm tham số cho phép dùng chung một hàm tach_doi cho vô số tiêu chí lọc khác nhau.',
+      {
+        fn: [
+          ['tach_doi([1, 2, 3, 4, 5], lambda x: x % 2 == 0)', '([2, 4], [1, 3, 5])'],
+          ['tach_doi([], lambda x: x > 0)', '([], [])'],
+          ["tach_doi(['an', 'binh', 'chi', 'dung'], lambda s: len(s) >= 4)", "(['binh', 'dung'], ['an', 'chi'])", 'Lọc danh sách xâu theo độ dài.'],
+          ['tach_doi([10, 20], lambda x: x > 50)', '([], [10, 20])', 'Không có phần tử nào thỏa mãn.'],
+        ],
+        large: [
+          ['tuple(len(p) for p in tach_doi(list(range(100000)), lambda x: x % 3 == 0))', '(33334, 66666)', 'Danh sách 100.000 phần tử.'],
+        ],
+        sol: 'def tach_doi(ds, dieu_kien):\n    dung = []\n    sai = []\n    for x in ds:\n        if dieu_kien(x):\n            dung.append(x)\n        else:\n            sai.append(x)\n    return dung, sai',
+        hints: [
+          'Tạo hai danh sách rỗng dung và sai.',
+          'Với mỗi phần tử x trong ds, gọi dieu_kien(x) để quyết định thêm vào dung hay sai.',
+        ],
+        mustUse: ['for', 'if', 'return'],
+      },
+    ),
+    prog(
+      'b8-44',
+      'Bắt lỗi phân tích CSV',
+      'Đọc bản ghi học sinh',
+      'Viết hàm phan_tich_hoc_sinh(dong) nhận một xâu dạng "ten,toan,van" (có thể có khoảng trắng thừa quanh mỗi phần). Trả về tuple (ten, round((toan + van) / 2, 2)) nếu dòng hợp lệ: đúng 3 phần cách nhau dấu phẩy, ten khác rỗng sau khi bỏ khoảng trắng, toan và van đổi được sang float trong đoạn [0, 10]. Ngược lại trả về None.',
+      'Kết hợp split(","), unpacking 3 biến và try - except ValueError để xử lý gọn mọi dòng dữ liệu sai định dạng.',
+      {
+        fn: [
+          ['phan_tich_hoc_sinh("An, 8, 9")', "('An', 8.5)"],
+          ['phan_tich_hoc_sinh("Bình,11,7")', 'None'],
+          ['phan_tich_hoc_sinh("Chi,abc,8")', 'None'],
+          ['phan_tich_hoc_sinh("  , 5, 5")', 'None', 'Tên chỉ gồm khoảng trắng.'],
+          ['phan_tich_hoc_sinh("Dung, 7.5")', 'None', 'Thiếu một cột điểm.'],
+          ['phan_tich_hoc_sinh("Em, 7.5, 8.25")', "('Em', 7.88)", 'Kiểm tra làm tròn 2 chữ số thập phân.'],
+        ],
+        sol: 'def phan_tich_hoc_sinh(dong):\n    try:\n        ten_tho, toan_tho, van_tho = dong.split(",")\n        ten = ten_tho.strip()\n        if not ten:\n            return None\n        toan = float(toan_tho.strip())\n        van = float(van_tho.strip())\n        if not (0 <= toan <= 10 and 0 <= van <= 10):\n            return None\n        return ten, round((toan + van) / 2, 2)\n    except (ValueError, AttributeError):\n        return None',
+        hints: [
+          'ten_tho, toan_tho, van_tho = dong.split(",") tự báo ValueError nếu số cột khác 3.',
+          'Kiểm tra cả tên rỗng và miền điểm 0 <= diem <= 10.',
+        ],
+        mustUse: ['try', 'return'],
+      },
+    ),
+    prog(
+      'b8-45',
+      'Chia bài toán thành nhiều hàm',
+      'Kiểm tra ngày hợp lệ',
+      'Viết hàm kiem_tra_ngay(chuoi) nhận xâu dạng "dd/mm/yyyy" và trả về True nếu là ngày có thật trên lịch (năm từ 1 đến 9999, tháng từ 1 đến 12, ngày hợp lệ theo tháng và năm nhuận), ngược lại trả về False. Nên tách hàm phụ la_nam_nhuan(nam) và so_ngay_trong_thang(thang, nam).',
+      'Tách riêng logic năm nhuận và số ngày trong tháng giúp hàm kiem_tra_ngay cực kỳ dễ đọc và dễ kiểm tra.',
+      {
+        fn: [
+          ['kiem_tra_ngay("29/02/2024")', 'True'],
+          ['kiem_tra_ngay("29/02/2023")', 'False'],
+          ['kiem_tra_ngay("31/04/2025")', 'False'],
+          ['kiem_tra_ngay("12/13/2025")', 'False', 'Tháng vượt quá 12.'],
+          ['kiem_tra_ngay("00/01/2020")', 'False', 'Ngày bằng 0.'],
+          ['kiem_tra_ngay("abc")', 'False', 'Xâu sai định dạng.'],
+          ['kiem_tra_ngay("29/02/1900")', 'False', 'Năm chia hết cho 100 nhưng không chia hết cho 400.'],
+          ['kiem_tra_ngay("29/02/2000")', 'True', 'Năm chia hết cho 400 là năm nhuận.'],
+        ],
+        sol: 'def la_nam_nhuan(nam):\n    return nam % 400 == 0 or (nam % 4 == 0 and nam % 100 != 0)\n\ndef so_ngay_trong_thang(thang, nam):\n    if thang in (1, 3, 5, 7, 8, 10, 12):\n        return 31\n    if thang in (4, 6, 9, 11):\n        return 30\n    if thang == 2:\n        return 29 if la_nam_nhuan(nam) else 28\n    return 0\n\ndef kiem_tra_ngay(chuoi):\n    try:\n        d_s, m_s, y_s = chuoi.split("/")\n        d, m, y = int(d_s), int(m_s), int(y_s)\n    except (ValueError, AttributeError):\n        return False\n    if y < 1 or y > 9999 or m < 1 or m > 12:\n        return False\n    return 1 <= d <= so_ngay_trong_thang(m, y)',
+        hints: [
+          'Tách xâu theo "/" thành 3 phần d_s, m_s, y_s rồi đổi sang int trong try.',
+          'Tháng 2 có 29 ngày khi năm nhuận, 28 ngày khi năm thường.',
+        ],
+        mustUse: ['try', 'if', 'return'],
+      },
+    ),
+    prog(
+      'b8-46',
+      'Thử lại và dự phòng',
+      'Chạy danh sách hàm dự phòng',
+      'Viết hàm chay_co_du_phong(ds_ham, x) lần lượt thử gọi f(x) với từng hàm f trong ds_ham. Trả về kết quả của hàm đầu tiên chạy không phát sinh các lỗi (ValueError, ZeroDivisionError, TypeError, KeyError, IndexError). Nếu mọi hàm đều lỗi hoặc ds_ham rỗng thì trả về None.',
+      'Mẫu thử lần lượt nhiều chiến lược (fallback) rất hữu ích khi đọc hoặc chuyển đổi dữ liệu không đồng nhất.',
+      {
+        fn: [
+          ['chay_co_du_phong([lambda v: int(v), lambda v: round(float(v))], "3.8")', '4'],
+          ['chay_co_du_phong([lambda v: 10 // v, lambda v: -1], 0)', '-1'],
+          ['chay_co_du_phong([lambda v: int(v)], "abc")', 'None'],
+          ['chay_co_du_phong([], 5)', 'None', 'Danh sách hàm rỗng.'],
+          ['chay_co_du_phong([lambda v: v["a"], lambda v: v[0]], [9, 8])', '9', 'Hàm đầu lỗi TypeError, hàm sau chạy được.'],
+        ],
+        large: [
+          ['chay_co_du_phong([lambda v: int("x")] * 10000 + [lambda v: v + 1], 41)', '42', '10.000 hàm dự phòng thất bại liên tiếp.'],
+        ],
+        sol: 'def chay_co_du_phong(ds_ham, x):\n    for f in ds_ham:\n        try:\n            return f(x)\n        except (ValueError, ZeroDivisionError, TypeError, KeyError, IndexError):\n            continue\n    return None',
+        hints: [
+          'Đặt return f(x) bên trong khối try nằm trong vòng for f in ds_ham.',
+          'Trong except liệt kê đúng bộ 5 loại lỗi cần bỏ qua.',
+        ],
+        mustUse: ['try', 'for', 'return'],
+      },
+    ),
+    prog(
+      'b8-47',
+      'Dùng try - except - else',
+      'Thống kê dòng số nguyên',
+      'Viết hàm dem_dong_hop_le(ds_dong) nhận danh sách các xâu. Với mỗi xâu, thử chuyển sang số nguyên bằng int() trong try; nếu lỗi ValueError thì tăng bộ đếm lỗi, nếu thành công (khối else) thì tăng bộ đếm hợp lệ và cộng vào tổng. Trả về tuple (so_hop_le, so_loi, tong).',
+      'Đặt phần cộng tổng vào nhánh else giúp khối try gọn nhất có thể, chỉ bọc đúng thao tác có nguy cơ phát sinh lỗi.',
+      {
+        fn: [
+          ['dem_dong_hop_le(["10", "x", "-3", "4.5", "7"])', '(3, 2, 14)'],
+          ['dem_dong_hop_le([])', '(0, 0, 0)'],
+          ['dem_dong_hop_le(["a", "b"])', '(0, 2, 0)', 'Không có dòng nào hợp lệ.'],
+          ['dem_dong_hop_le([" 5 ", "0", "-5"])', '(3, 0, 0)', 'Có khoảng trắng quanh số và số âm.'],
+        ],
+        large: [
+          ['dem_dong_hop_le(["1", "x"] * 40000)', '(40000, 40000, 40000)', '80.000 dòng hỗn hợp.'],
+        ],
+        sol: 'def dem_dong_hop_le(ds_dong):\n    hop_le = 0\n    loi = 0\n    tong = 0\n    for dong in ds_dong:\n        try:\n            so = int(dong)\n        except ValueError:\n            loi += 1\n        else:\n            hop_le += 1\n            tong += so\n    return hop_le, loi, tong',
+        hints: [
+          'try chỉ cần duy nhất dòng so = int(dong).',
+          'Cập nhật hop_le và tong trong nhánh else.',
+        ],
+        mustUse: ['try', 'for', 'return'],
+      },
+    ),
+    prog(
+      'b8-48',
+      'Tiện ích nhóm dữ liệu (group_by)',
+      'Nhóm phần tử theo hàm khóa',
+      'Viết hàm nhom_theo(ds, ham_khoa) nhận danh sách ds và hàm ham_khoa(x). Trả về từ điển ánh xạ mỗi khóa k = ham_khoa(x) tới danh sách các phần tử có cùng khóa đó, giữ nguyên thứ tự xuất hiện ban đầu.',
+      'Nếu khóa chưa có trong từ điển thì tạo danh sách mới [x], ngược lại gọi append(x) vào danh sách của khóa đó.',
+      {
+        fn: [
+          ['nhom_theo([1, 2, 3, 4, 5], lambda x: x % 2)', '{1: [1, 3, 5], 0: [2, 4]}'],
+          ['nhom_theo([], lambda x: x)', '{}'],
+          ["nhom_theo(['an', 'binh', 'chi', 'duy'], lambda s: len(s))", "{2: ['an'], 4: ['binh'], 3: ['chi', 'duy']}", 'Nhóm xâu theo độ dài.'],
+        ],
+        large: [
+          ['len(nhom_theo(list(range(100000)), lambda x: x % 17))', '17', '100.000 phần tử chia vào 17 nhóm.'],
+        ],
+        sol: 'def nhom_theo(ds, ham_khoa):\n    nhom = {}\n    for x in ds:\n        k = ham_khoa(x)\n        if k not in nhom:\n            nhom[k] = []\n        nhom[k].append(x)\n    return nhom',
+        hints: [
+          'Với mỗi phần tử x, tính k = ham_khoa(x).',
+          'Khởi tạo nhom[k] = [] nếu k chưa có trong từ điển nhom.',
+        ],
+        mustUse: ['for', 'return'],
+      },
+    ),
+  ]),
+  ...level<Exercise>(4, [
+    out(
+      'b8-49',
+      'Bao đóng và lambda trong vòng lặp',
+      'Mỗi lambda giữ lại giá trị k=i tại thời điểm được tạo. Kết quả in ra là gì?',
+      'ham = []\nfor i in range(3):\n    ham.append(lambda x, k=i: x + k)\n\nprint([f(10) for f in ham])',
+      ['[10, 11, 12]', '[12, 12, 12]', '[10, 10, 10]', '[11, 12, 13]'],
+      'Nhờ tham số mặc định k=i, mỗi hàm lambda chụp lại đúng giá trị của i ở vòng lặp đó (0, 1, 2). Nếu viết lambda x: x + i thì cả ba đều dùng i = 2 và in [12, 12, 12].',
+    ),
+    prog(
+      'b8-50',
+      'Hàm gộp tích lũy (reduce)',
+      'Gộp danh sách bằng hàm hai tham số',
+      'Viết hàm gap_gon(ds, ham, khoi_tao=None) gộp dần các phần tử của ds từ trái sang phải bằng hàm hai tham số ham(tich_luy, phan_tu). Nếu khoi_tao là None: trả về None khi ds rỗng, ngược lại lấy ds[0] làm giá trị đầu và duyệt từ ds[1:]. Nếu khoi_tao khác None: dùng khoi_tao làm giá trị đầu và duyệt toàn bộ ds.',
+      'Ý tưởng này giống hàm reduce: biến một danh sách thành một giá trị duy nhất bằng phép kết hợp tùy chọn.',
+      {
+        fn: [
+          ['gap_gon([1, 2, 3, 4], lambda a, b: a + b)', '10'],
+          ['gap_gon([2, 3, 4], lambda a, b: a * b, 10)', '240'],
+          ['gap_gon([], lambda a, b: a + b)', 'None', 'Danh sách rỗng và không có giá trị khởi tạo.'],
+          ['gap_gon([], lambda a, b: a + b, 0)', '0', 'Danh sách rỗng nhưng có giá trị khởi tạo.'],
+          ['gap_gon([10, 3, 2], lambda a, b: a - b)', '5', 'Kiểm tra gộp từ trái sang phải.'],
+        ],
+        large: [
+          ['gap_gon(list(range(1, 50001)), lambda a, b: a + b, 0)', '1250025000', 'Gộp 50.000 số nguyên.'],
+        ],
+        sol: 'def gap_gon(ds, ham, khoi_tao=None):\n    if khoi_tao is None:\n        if not ds:\n            return None\n        kq = ds[0]\n        bat_dau = 1\n    else:\n        kq = khoi_tao\n        bat_dau = 0\n    for i in range(bat_dau, len(ds)):\n        kq = ham(kq, ds[i])\n    return kq',
+        hints: [
+          'Phân biệt hai trường hợp khoi_tao is None và ngược lại để đặt kq và chỉ số bắt đầu.',
+          'Dùng vòng for i in range(bat_dau, len(ds)) thay vì cắt lát để tiết kiệm bộ nhớ.',
+        ],
+        mustUse: ['for', 'if', 'return'],
+      },
+    ),
+    prog(
+      'b8-51',
+      'Chuỗi biến đổi có dự phòng',
+      'Chạy pipeline hàm an toàn',
+      'Viết hàm chay_pipeline(x, ds_ham, du_phong=None) áp dụng lần lượt từng hàm trong ds_ham lên giá trị hiện tại (bắt đầu từ x). Nếu bất kỳ bước nào phát sinh lỗi (ValueError, ZeroDivisionError, TypeError, KeyError, IndexError) thì dừng ngay và trả về du_phong. Nếu ds_ham rỗng thì trả về x.',
+      'Chạy tuần tự từng bước trong một khối try giúp tách rõ luồng biến đổi chính và cách xử lý khi có sự cố.',
+      {
+        fn: [
+          ['chay_pipeline(" 12 ", [lambda s: s.strip(), int, lambda n: n * 3])', '36'],
+          ['chay_pipeline("abc", [int, lambda n: n + 1])', 'None'],
+          ['chay_pipeline(0, [lambda n: 10 // n, lambda n: n + 5], -1)', '-1', 'Lỗi chia cho 0 giữa pipeline, trả về du_phong.'],
+          ['chay_pipeline(7, [])', '7', 'Pipeline rỗng giữ nguyên đầu vào.'],
+          ['chay_pipeline(3, [lambda n: None])', 'None', 'Kết quả hợp lệ là None.'],
+          ['chay_pipeline(3, [lambda n: None, lambda n: n + 1], 99)', '99', 'Bước sau gặp TypeError do None + 1.'],
+        ],
+        large: [
+          ['chay_pipeline(0, [lambda v: v + 1] * 20000)', '20000', 'Chuỗi 20.000 hàm liên tiếp.'],
+        ],
+        sol: 'def chay_pipeline(x, ds_ham, du_phong=None):\n    gia_tri = x\n    for f in ds_ham:\n        try:\n            gia_tri = f(gia_tri)\n        except (ValueError, ZeroDivisionError, TypeError, KeyError, IndexError):\n            return du_phong\n    return gia_tri',
+        hints: [
+          'Duyệt từng hàm f trong ds_ham và cập nhật gia_tri = f(gia_tri).',
+          'Nếu xảy ra một trong 5 lỗi quy định, return du_phong ngay.',
+        ],
+        mustUse: ['try', 'for', 'return'],
+      },
+    ),
+    prog(
+      'b8-52',
+      'Xử lý CSV có bắt lỗi',
+      'Tổng hợp doanh thu bán hàng',
+      'Viết hàm tong_hop_ban_hang(ds_dong) nhận danh sách các dòng CSV dạng "ma_sp,so_luong,don_gia" (cho phép khoảng trắng thừa quanh mỗi cột). Một dòng hợp lệ khi có đúng 3 cột, ma_sp khác rỗng sau khi bỏ khoảng trắng, so_luong là số nguyên > 0 và don_gia là số nguyên >= 0. Trả về bộ ba (tong_doanh_thu, so_dong_hop_le, so_dong_loi).',
+      'Dùng try - except ValueError kết hợp kiểm tra miền giá trị giúp loại sạch dòng hỏng trong khi vẫn cộng dồn chính xác các dòng đúng.',
+      {
+        fn: [
+          ['tong_hop_ban_hang(["SP1, 2, 15000", "SP2, 3, 10000", "bad"])', '(60000, 2, 1)'],
+          ['tong_hop_ban_hang(["A,0,100", "B,2,-5", " ,1,10", "C,1.5,20"])', '(0, 0, 4)'],
+          ['tong_hop_ban_hang([])', '(0, 0, 0)', 'Danh sách rỗng.'],
+          ['tong_hop_ban_hang(["X,4,0", "Y,1,2,3"])', '(0, 1, 1)', 'Đơn giá 0 vẫn hợp lệ, thừa cột là lỗi.'],
+        ],
+        large: [
+          ['tong_hop_ban_hang(["SP1,2,1500", "loi,x,y"] * 30000)', '(90000000, 30000, 30000)', '60.000 dòng CSV.'],
+        ],
+        sol: 'def tong_hop_ban_hang(ds_dong):\n    doanh_thu = 0\n    hop_le = 0\n    loi = 0\n    for dong in ds_dong:\n        try:\n            ma_tho, sl_tho, gia_tho = dong.split(",")\n            ma = ma_tho.strip()\n            sl = int(sl_tho.strip())\n            gia = int(gia_tho.strip())\n            if not ma or sl <= 0 or gia < 0:\n                raise ValueError\n        except (ValueError, AttributeError):\n            loi += 1\n        else:\n            doanh_thu += sl * gia\n            hop_le += 1\n    return doanh_thu, hop_le, loi',
+        hints: [
+          'Tách dòng bằng split(",") và gán vào 3 biến trong khối try.',
+          'Kiểm tra ma không rỗng, sl > 0, gia >= 0; nếu sai có thể raise ValueError để dồn chung vào nhánh đếm lỗi.',
+        ],
+        mustUse: ['try', 'for', 'return'],
+      },
+    ),
+    prog(
+      'b8-53',
+      'Hàm phụ có bộ nhớ đệm (memo)',
+      'Dãy Collatz dài nhất',
+      'Với mỗi số nguyên dương x, quy tắc Collatz biến x thành x // 2 nếu x chẵn, hoặc 3 * x + 1 nếu x lẻ, lặp cho đến khi đạt 1. Độ dài dãy tính cả x lẫn 1 (ví dụ x=1 có độ dài 1, x=3 có độ dài 8). Viết hàm collatz_dai_nhat(n) (1 <= n <= 50000) trả về tuple (so, do_dai) là số trong 1..n có dãy dài nhất (nếu hòa thì chọn số nhỏ hơn).',
+      'Lưu độ dài của các số đã tính vào từ điển memo để không phải lặp lại các đoạn đuôi giống nhau.',
+      {
+        fn: [
+          ['collatz_dai_nhat(1)', '(1, 1)'],
+          ['collatz_dai_nhat(10)', '(9, 20)'],
+          ['collatz_dai_nhat(20)', '(18, 21)', 'Có thể hòa nhau, cần chọn số nhỏ hơn.'],
+          ['collatz_dai_nhat(100)', '(97, 119)', 'Thử với n = 100.'],
+        ],
+        large: [
+          ['collatz_dai_nhat(30000)', '(26623, 308)', 'Cần bộ nhớ đệm memo để chạy nhanh với n = 30.000.'],
+        ],
+        sol: 'def do_dai_collatz(x, memo):\n    duong = []\n    cur = x\n    while cur not in memo:\n        duong.append(cur)\n        if cur % 2 == 0:\n            cur //= 2\n        else:\n            cur = 3 * cur + 1\n    d = memo[cur]\n    for v in reversed(duong):\n        d += 1\n        memo[v] = d\n    return memo[x]\n\ndef collatz_dai_nhat(n):\n    memo = {1: 1}\n    so_tot = 1\n    dai_tot = 1\n    for i in range(1, n + 1):\n        d = do_dai_collatz(i, memo)\n        if d > dai_tot:\n            so_tot = i\n            dai_tot = d\n    return so_tot, dai_tot',
+        hints: [
+          'Khởi tạo memo = {1: 1} và viết hàm phụ do_dai_collatz(x, memo).',
+          'Lưu tạm đường đi bằng danh sách rồi đi ngược lại để điền memo, tránh tràn ngăn xếp đệ quy.',
+        ],
+        mustUse: ['for', 'while', 'return'],
+      },
+    ),
+    prog(
+      'b8-54',
+      'Ngăn xếp và xử lý ngoại lệ',
+      'Máy tính hậu tố (RPN)',
+      'Viết hàm tinh_hau_to(bieu_thuc) đánh giá biểu thức hậu tố (RPN) với các phần tử cách nhau khoảng trắng, hỗ trợ số nguyên (kể cả số âm như -5) và 4 phép toán hai ngôi +, -, *, //. Duyệt từ trái sang phải; gặp lỗi nào trước thì trả về ngay: chia cho 0 trả về "Chia cho 0"; xâu rỗng, ký hiệu lạ, thiếu toán hạng hoặc thừa toán hạng sau cùng trả về "Không hợp lệ".',
+      'Dùng ngăn xếp (list): gặp số thì đẩy vào, gặp phép toán thì lấy hai số trên đỉnh (chú ý thứ tự: b lấy ra trước, a lấy ra sau).',
+      {
+        fn: [
+          ['tinh_hau_to("3 4 + 2 *")', '14'],
+          ['tinh_hau_to("-9 2 //")', '-5'],
+          ['tinh_hau_to("5 0 //")', "'Chia cho 0'"],
+          ['tinh_hau_to("5 +")', "'Không hợp lệ'", 'Thiếu toán hạng.'],
+          ['tinh_hau_to("1 2 3 +")', "'Không hợp lệ'", 'Còn thừa số trong ngăn xếp.'],
+          ['tinh_hau_to("   ")', "'Không hợp lệ'", 'Biểu thức rỗng.'],
+          ['tinh_hau_to("5 0 // +")', "'Chia cho 0'", 'Gặp lỗi chia cho 0 trước khi thiếu toán hạng ở dấu +.'],
+        ],
+        large: [
+          ['tinh_hau_to("1 " + "1 + " * 10000)', '10001', 'Biểu thức gồm 10.000 phép cộng liên tiếp.'],
+        ],
+        sol: 'def tinh_hau_to(bieu_thuc):\n    if not isinstance(bieu_thuc, str):\n        return "Không hợp lệ"\n    cac_phan = bieu_thuc.split()\n    if not cac_phan:\n        return "Không hợp lệ"\n    ngan = []\n    for tok in cac_phan:\n        if tok in ("+", "-", "*", "//"):\n            if len(ngan) < 2:\n                return "Không hợp lệ"\n            b = ngan.pop()\n            a = ngan.pop()\n            try:\n                if tok == "+":\n                    ngan.append(a + b)\n                elif tok == "-":\n                    ngan.append(a - b)\n                elif tok == "*":\n                    ngan.append(a * b)\n                else:\n                    ngan.append(a // b)\n            except ZeroDivisionError:\n                return "Chia cho 0"\n        else:\n            try:\n                ngan.append(int(tok))\n            except ValueError:\n                return "Không hợp lệ"\n    if len(ngan) != 1:\n        return "Không hợp lệ"\n    return ngan[0]',
+        hints: [
+          'Khi pop() hai phần tử, phần tử lấy ra đầu tiên là toán hạng bên phải b.',
+          'Sau vòng lặp, chỉ hợp lệ khi len(ngan) == 1.',
+        ],
+        mustUse: ['try', 'for', 'return'],
+      },
+    ),
+    prog(
+      'b8-55',
+      'Bắt lỗi truy cập lồng nhau',
+      'Truy vấn theo đường dẫn chấm',
+      'Viết hàm lay_theo_duong_dan(du_lieu, duong_dan, mac_dinh=None) truy cập dữ liệu lồng nhau (gồm dict, list, tuple) theo xâu đường dẫn ngăn cách bằng dấu chấm (ví dụ "lop.ds.0.ten"). Với list/tuple chỉ chấp nhận chỉ số nguyên không âm. Không cho phép lập chỉ mục vào xâu (str). Nếu duong_dan là "" thì trả về du_lieu; nếu lỗi ở bất kỳ bước nào hoặc duong_dan không phải str thì trả về mac_dinh. Giá trị tìm được là None vẫn phải trả về None.',
+      'Mỗi bước kiểm tra kiểu dữ liệu hiện tại rồi truy cập trong try để xử lý gọn KeyError, IndexError, ValueError.',
+      {
+        fn: [
+          ['lay_theo_duong_dan({"lop": {"ds": [{"ten": "An"}]}}, "lop.ds.0.ten")', "'An'"],
+          ['lay_theo_duong_dan({"a": [10, 20]}, "a.5", -1)', '-1'],
+          ['lay_theo_duong_dan({"a": None}, "a", "Lỗi")', 'None', 'Giá trị tồn tại thực sự là None.'],
+          ['lay_theo_duong_dan({"a": "hello"}, "a.0", "X")', "'X'", 'Không được lập chỉ mục vào xâu.'],
+          ['lay_theo_duong_dan({"a": [10, 20]}, "a.-1", 0)', '0', 'Không chấp nhận chỉ số âm.'],
+          ['lay_theo_duong_dan([1, 2], "")', '[1, 2]', 'Đường dẫn rỗng trả về nguyên du_lieu.'],
+        ],
+        sol: 'def lay_theo_duong_dan(du_lieu, duong_dan, mac_dinh=None):\n    if not isinstance(duong_dan, str):\n        return mac_dinh\n    if duong_dan == "":\n        return du_lieu\n    cur = du_lieu\n    for buoc in duong_dan.split("."):\n        try:\n            if isinstance(cur, dict):\n                cur = cur[buoc]\n            elif isinstance(cur, (list, tuple)):\n                chi_so = int(buoc)\n                if chi_so < 0:\n                    return mac_dinh\n                cur = cur[chi_so]\n            else:\n                return mac_dinh\n        except (KeyError, IndexError, ValueError, TypeError):\n            return mac_dinh\n    return cur',
+        hints: [
+          'Dùng isinstance(cur, dict) và isinstance(cur, (list, tuple)) để chọn cách truy cập đúng.',
+          'Trả về cur sau vòng lặp; không dùng or mac_dinh vì cur có thể là 0, "", False hoặc None.',
+        ],
+        mustUse: ['try', 'for', 'return'],
+      },
+    ),
+  ]),
+  ...level<Exercise>(5, [
+    quiz(
+      'b8-56',
+      'Thứ tự nhánh except theo kế thừa',
+      'Trong Python, ZeroDivisionError là lớp con của ArithmeticError và Exception. Nếu viết except Exception: ở trên except ZeroDivisionError: thì điều gì xảy ra khi chạy 1 / 0?',
+      [
+        'Nhánh except Exception chạy trước, nhánh except ZeroDivisionError không bao giờ được gọi',
+        'Nhánh except ZeroDivisionError luôn được ưu tiên vì cụ thể hơn',
+        'Python chạy lần lượt cả hai nhánh theo thứ tự từ trên xuống',
+        'Python báo lỗi cú pháp ngay khi đọc khối try',
+      ],
+      'Python chọn nhánh except ĐẦU TIÊN khớp với kiểu lỗi (kể cả lớp cha). Vì vậy phải luôn đặt loại lỗi cụ thể ở trên, loại lỗi tổng quát ở dưới.',
+    ),
+    prog(
+      'b8-57',
+      'Phân tách hàm phân tích biểu thức',
+      'Đánh giá biểu thức có ngoặc',
+      'Viết hàm tinh_bieu_thuc(s) tính giá trị biểu thức số nguyên không âm với các phép toán hai ngôi +, -, *, //, dấu ngoặc tròn ( ) và khoảng trắng tùy ý (không hỗ trợ dấu trừ một ngôi như -5). Ưu tiên đúng theo toán học: ngoặc trước, rồi * và // từ trái sang phải, cuối cùng + và -. Kiểm tra cú pháp toàn bộ xâu trước: sai cú pháp trả về "Không hợp lệ"; cú pháp đúng nhưng chia cho 0 trả về "Chia cho 0".',
+      'Tách làm 3 giai đoạn rõ ràng: tách từ vựng (tokenize), dựng cây cú pháp bằng đệ quy xuống (kiểm tra lỗi cú pháp trước), rồi mới tính giá trị cây (bắt ZeroDivisionError).',
+      {
+        fn: [
+          ['tinh_bieu_thuc("2 + 3 * (4 + 1)")', '17'],
+          ['tinh_bieu_thuc("(10 - 3) // 2 + 5")', '8'],
+          ['tinh_bieu_thuc("10 // (2 - 2)")', "'Chia cho 0'"],
+          ['tinh_bieu_thuc("1 // 0 + )")', "'Không hợp lệ'", 'Sai cú pháp được ưu tiên báo trước chia cho 0.'],
+          ['tinh_bieu_thuc("()")', "'Không hợp lệ'", 'Ngoặc rỗng.'],
+          ['tinh_bieu_thuc("-5 + 3")', "'Không hợp lệ'", 'Không hỗ trợ dấu trừ một ngôi.'],
+          ['tinh_bieu_thuc("2 3 + 1")', "'Không hợp lệ'", 'Thiếu phép toán giữa hai số.'],
+        ],
+        large: [
+          ['tinh_bieu_thuc("1" + " + 1" * 5000)', '5001', 'Biểu thức dài 5.001 toán hạng.'],
+        ],
+        sol: 'def tach_token(s):\n    if not isinstance(s, str):\n        raise ValueError\n    tokens = []\n    i = 0\n    n = len(s)\n    while i < n:\n        c = s[i]\n        if c.isspace():\n            i += 1\n        elif "0" <= c <= "9":\n            j = i\n            while j < n and "0" <= s[j] <= "9":\n                j += 1\n            tokens.append(("NUM", int(s[i:j])))\n            i = j\n        elif c in "+-*()":\n            tokens.append((c, c))\n            i += 1\n        elif c == "/" and i + 1 < n and s[i + 1] == "/":\n            tokens.append(("//", "//"))\n            i += 2\n        else:\n            raise ValueError\n    return tokens\n\ndef phan_tich(tokens):\n    pos = [0]\n\n    def xem():\n        return tokens[pos[0]][0] if pos[0] < len(tokens) else None\n\n    def doc_expr():\n        node = doc_term()\n        while xem() in ("+", "-"):\n            op = tokens[pos[0]][0]\n            pos[0] += 1\n            node = (op, node, doc_term())\n        return node\n\n    def doc_term():\n        node = doc_factor()\n        while xem() in ("*", "//"):\n            op = tokens[pos[0]][0]\n            pos[0] += 1\n            node = (op, node, doc_factor())\n        return node\n\n    def doc_factor():\n        loai = xem()\n        if loai == "NUM":\n            val = tokens[pos[0]][1]\n            pos[0] += 1\n            return ("NUM", val)\n        if loai == "(":\n            pos[0] += 1\n            node = doc_expr()\n            if xem() != ")":\n                raise ValueError\n            pos[0] += 1\n            return node\n        raise ValueError\n\n    if not tokens:\n        raise ValueError\n    cay = doc_expr()\n    if pos[0] != len(tokens):\n        raise ValueError\n    return cay\n\ndef tinh_cay(root):\n    ngan = [(root, False)]\n    gia_tri = []\n    while ngan:\n        node, da_xet = ngan.pop()\n        if node[0] == "NUM":\n            gia_tri.append(node[1])\n        elif da_xet:\n            phai = gia_tri.pop()\n            trai = gia_tri.pop()\n            op = node[0]\n            if op == "+":\n                gia_tri.append(trai + phai)\n            elif op == "-":\n                gia_tri.append(trai - phai)\n            elif op == "*":\n                gia_tri.append(trai * phai)\n            else:\n                gia_tri.append(trai // phai)\n        else:\n            ngan.append((node, True))\n            ngan.append((node[2], False))\n            ngan.append((node[1], False))\n    return gia_tri[0]\n\ndef tinh_bieu_thuc(s):\n    try:\n        cay = phan_tich(tach_token(s))\n    except ValueError:\n        return "Không hợp lệ"\n    try:\n        return tinh_cay(cay)\n    except ZeroDivisionError:\n        return "Chia cho 0"',
+        hints: [
+          'Tách biểu thức thành danh sách token trước, bắt riêng ký tự "/" đơn lẻ (không đi theo cặp "//").',
+          'Dùng vòng while trong doc_expr và doc_term để biểu thức dài phẳng không gây sâu đệ quy.',
+        ],
+        mustUse: ['try', 'while', 'return'],
+      },
+    ),
+    prog(
+      'b8-58',
+      'Bảng biến và xử lý lỗi từng dòng',
+      'Trình chạy lệnh gán mini',
+      'Viết hàm chay_lenh(ds_lenh) thực thi lần lượt các lệnh gán. Bỏ qua dòng chỉ có khoảng trắng. Mỗi lệnh hợp lệ có dạng "ten = val" hoặc "ten = a op b" (op thuộc +, -, *, //). Tên biến chỉ gồm chữ cái ASCII, chữ số và _, không bắt đầu bằng chữ số; giá trị val, a, b là số nguyên (có thể âm) hoặc tên biến đã gán trước đó. Nếu dòng sai cú pháp, dùng biến chưa tồn tại hoặc chia cho 0 thì không cập nhật bảng biến và tăng bộ đếm lỗi thêm 1. Trả về (bang_bien, so_loi).',
+      'Phân tách hàm đọc toán hạng doc_gia_tri và hàm tính phép toán giúp vòng lặp thực thi rõ ràng và cô lập lỗi trên từng dòng.',
+      {
+        fn: [
+          ['chay_lenh(["x = 5", "y = x + 3", "x = x * 2"])', "({'x': 10, 'y': 8}, 0)"],
+          ['chay_lenh(["a = 10", "b = a // 0", "c = b + 1"])', "({'a': 10}, 2)"],
+          ['chay_lenh(["  ", "1a = 5", "x = -4", "y = x // 3"])', "({'x': -4, 'y': -2}, 1)", 'Dòng trống bỏ qua; tên biến bắt đầu bằng số là lỗi.'],
+          ['chay_lenh(["a = 1", "a = 2 // 0", "b = a"])', "({'a': 1, 'b': 1}, 1)", 'Lệnh lỗi không làm mất giá trị cũ của biến a.'],
+        ],
+        large: [
+          ['chay_lenh(["x = 0"] + ["x = x + 1"] * 10000 + ["x = x // 0"] * 1000)', "({'x': 10000}, 1000)", 'Thực thi 11.001 dòng lệnh.'],
+        ],
+        sol: 'def la_ten_hop_le(ten):\n    if not ten:\n        return False\n    dau = ten[0]\n    if not (("a" <= dau <= "z") or ("A" <= dau <= "Z") or dau == "_"):\n        return False\n    for c in ten:\n        if not (("a" <= c <= "z") or ("A" <= c <= "Z") or ("0" <= c <= "9") or c == "_"):\n            return False\n    return True\n\ndef doc_toan_hang(tok, bien):\n    if not tok:\n        raise ValueError\n    so = tok[1:] if tok[0] == "-" else tok\n    if so and all("0" <= c <= "9" for c in so):\n        return int(tok)\n    if la_ten_hop_le(tok):\n        return bien[tok]\n    raise ValueError\n\ndef chay_lenh(ds_lenh):\n    bien = {}\n    loi = 0\n    for dong in ds_lenh:\n        text = dong.strip()\n        if not text:\n            continue\n        try:\n            ten_tho, ve_phai = text.split("=")\n            ten = ten_tho.strip()\n            if not la_ten_hop_le(ten):\n                raise ValueError\n            cac_phan = ve_phai.split()\n            if len(cac_phan) == 1:\n                gt = doc_toan_hang(cac_phan[0], bien)\n            elif len(cac_phan) == 3:\n                a = doc_toan_hang(cac_phan[0], bien)\n                op = cac_phan[1]\n                b = doc_toan_hang(cac_phan[2], bien)\n                if op == "+":\n                    gt = a + b\n                elif op == "-":\n                    gt = a - b\n                elif op == "*":\n                    gt = a * b\n                elif op == "//":\n                    gt = a // b\n                else:\n                    raise ValueError\n            else:\n                raise ValueError\n        except (ValueError, KeyError, ZeroDivisionError):\n            loi += 1\n        else:\n            bien[ten] = gt\n    return bien, loi',
+        hints: [
+          'Dùng text.split("=") để tự phát sinh ValueError khi thiếu hoặc thừa dấu "=".',
+          'Chỉ gán bien[ten] = gt ở nhánh else khi toàn bộ dòng đã chạy thành công.',
+        ],
+        mustUse: ['try', 'for', 'return'],
+      },
+    ),
+    prog(
+      'b8-59',
+      'Chia hàm toán học và bắt lỗi',
+      'Tính phân số rút gọn',
+      'Viết hàm tinh_phan_so(a, b, phep, c, d) tính phép toán (a/b) phep (c/d) với phep thuộc "+", "-", "*", "/". Các tham số a, b, c, d phải là int (không phải bool/float) hoặc xâu đổi được bằng int(). Nếu sai kiểu/xâu không hợp lệ hoặc phép toán lạ thì trả về "Không hợp lệ". Nếu b == 0, d == 0 hoặc (phep == "/" và c == 0) thì trả về "Chia cho 0". Khi hợp lệ trả về tuple (tu, mau) tối giản với mau > 0 (số 0 biểu diễn là (0, 1)).',
+      'Tách riêng hàm ep_nguyen và hàm ucln theo thuật toán Euclid để xử lý được cả phân số có tử và mẫu rất lớn.',
+      {
+        fn: [
+          ['tinh_phan_so(1, 2, "+", 1, 3)', '(5, 6)'],
+          ['tinh_phan_so("2", 4, "-", 1, "2")', '(0, 1)'],
+          ['tinh_phan_so(3, 5, "/", 0, 7)', "'Chia cho 0'"],
+          ['tinh_phan_so(True, 2, "+", 1, 2)', "'Không hợp lệ'", 'Kiểu bool không được chấp nhận.'],
+          ['tinh_phan_so(1, -2, "*", -3, 4)', '(3, 8)', 'Mẫu số kết quả phải dương.'],
+          ['tinh_phan_so("abc", 0, "+", 1, 2)', "'Không hợp lệ'", 'Kiểm tra chuyển kiểu trước kiểm tra chia cho 0.'],
+        ],
+        large: [
+          ['tinh_phan_so(10**18, 10**18 - 1, "+", 1, 10**18 - 1)', '(1000000000000000001, 999999999999999999)', 'Số rất lớn cần thuật toán Euclid.'],
+        ],
+        sol: 'def ep_nguyen(x):\n    if type(x) is int:\n        return x\n    if isinstance(x, str):\n        return int(x)\n    raise ValueError\n\ndef ucln(a, b):\n    x, y = abs(a), abs(b)\n    while y != 0:\n        x, y = y, x % y\n    return x\n\ndef tinh_phan_so(a, b, phep, c, d):\n    try:\n        a = ep_nguyen(a)\n        b = ep_nguyen(b)\n        c = ep_nguyen(c)\n        d = ep_nguyen(d)\n    except ValueError:\n        return "Không hợp lệ"\n    if phep not in ("+", "-", "*", "/"):\n        return "Không hợp lệ"\n    if b == 0 or d == 0 or (phep == "/" and c == 0):\n        return "Chia cho 0"\n    if phep == "+":\n        tu, mau = a * d + c * b, b * d\n    elif phep == "-":\n        tu, mau = a * d - c * b, b * d\n    elif phep == "*":\n        tu, mau = a * c, b * d\n    else:\n        tu, mau = a * d, b * c\n    if mau < 0:\n        tu, mau = -tu, -mau\n    g = ucln(tu, mau)\n    return tu // g, mau // g',
+        hints: [
+          'Dùng type(x) is int thay vì isinstance(x, int) để loại trừ True và False.',
+          'Thuật toán Euclid lặp while y != 0: x, y = y, x % y; khi tu == 0 thì ucln(0, mau) trả về mau nên kết quả tự thành (0, 1).',
+        ],
+        mustUse: ['try', 'while', 'return'],
+      },
+    ),
+    prog(
+      'b8-60',
+      'Xác thực hai chiều',
+      'Giải mã số La Mã chuẩn',
+      'Viết hàm giai_ma_la_ma(s) đổi xâu số La Mã chuẩn in hoa (phạm vi 1 đến 3999) sang số nguyên tương ứng. Nếu s không phải xâu, rỗng, có ký tự lạ/chữ thường, vượt quá 3999 hoặc viết sai quy tắc chuẩn (như "IIII", "VV", "IC", "IIV", "XLX") thì trả về "Không hợp lệ".',
+      'Kết hợp giải mã giá trị với kiểm tra ngược: đổi ngược số thu được thành số La Mã chuẩn và so sánh với xâu ban đầu sẽ bắt gọn mọi cách viết sai quy tắc.',
+      {
+        fn: [
+          ['giai_ma_la_ma("MCMXCIV")', '1994'],
+          ['giai_ma_la_ma("MMMCMXCIX")', '3999'],
+          ['giai_ma_la_ma("IIII")', "'Không hợp lệ'"],
+          ['giai_ma_la_ma("IC")', "'Không hợp lệ'", 'Không được lấy I trừ trực tiếp từ C.'],
+          ['giai_ma_la_ma("iv")', "'Không hợp lệ'", 'Chỉ chấp nhận chữ in hoa.'],
+          ['giai_ma_la_ma(123)', "'Không hợp lệ'", 'Đầu vào không phải xâu.'],
+          ['giai_ma_la_ma("")', "'Không hợp lệ'", 'Xâu rỗng.'],
+        ],
+        large: [
+          ['giai_ma_la_ma("M" * 5000)', "'Không hợp lệ'", 'Xâu rất dài cần dừng sớm khi vượt 3999.'],
+        ],
+        sol: 'def so_sang_la_ma(n):\n    gia_tri = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1]\n    ky_hieu = ["M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"]\n    kq = []\n    for i in range(len(gia_tri)):\n        while n >= gia_tri[i]:\n            kq.append(ky_hieu[i])\n            n -= gia_tri[i]\n    return "".join(kq)\n\ndef giai_ma_la_ma(s):\n    if not isinstance(s, str) or not s:\n        return "Không hợp lệ"\n    bang = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}\n    tong = 0\n    n = len(s)\n    try:\n        for i in range(n):\n            v = bang[s[i]]\n            if i + 1 < n and v < bang[s[i + 1]]:\n                tong -= v\n            else:\n                tong += v\n            if tong > 3999:\n                return "Không hợp lệ"\n    except KeyError:\n        return "Không hợp lệ"\n    if tong < 1 or tong > 3999 or so_sang_la_ma(tong) != s:\n        return "Không hợp lệ"\n    return tong',
+        hints: [
+          'Dùng từ điển bang trong try và bắt KeyError để loại mọi ký tự không hợp lệ.',
+          'Dừng sớm khi tong > 3999 và kiểm tra ngược so_sang_la_ma(tong) == s để loại bỏ mọi dạng sai quy tắc.',
+        ],
+        mustUse: ['try', 'for', 'return'],
+      },
+    ),
+  ]),
+];
