@@ -81,18 +81,30 @@ self.onmessage = async (event) => {
     return;
   }
 
-  if (msg.type === 'exec') {
-    const { requestId, code, stdin, callExpr, echoPrompt, mustUse, ioFile } = msg;
+  if (msg.type === 'exec' || msg.type === 'trace') {
+    const { requestId, code, stdin, callExpr, echoPrompt, mustUse, ioFile, virtualFiles, maxSteps } = msg;
     try {
       const pyodide = await initPyodide();
       // Báo hiệu bắt đầu thực thi Python để luồng chính bật bộ đếm watchdog
       self.postMessage({ type: 'exec_started', requestId });
+      const filesPy = virtualFiles ? pyodide.toPy(virtualFiles) : undefined;
+      if (msg.type === 'trace') {
+        const traceFn = pyodide.globals.get('pyhero_trace');
+        const proxy = traceFn(String(code || ''), String(stdin || ''), Number(maxSteps || 400), ioFile || undefined, filesPy);
+        const result = proxy.toJs({ dict_converter: Object.fromEntries });
+        proxy.destroy();
+        if (filesPy) filesPy.destroy();
+        traceFn.destroy();
+        self.postMessage({ type: 'exec_result', requestId, result });
+        return;
+      }
       const run = pyodide.globals.get('pyhero_exec');
       const mustUsePy = pyodide.toPy(mustUse || []);
-      const proxy = run(String(code || ''), String(stdin || ''), callExpr || undefined, Boolean(echoPrompt), mustUsePy, ioFile || undefined);
+      const proxy = run(String(code || ''), String(stdin || ''), callExpr || undefined, Boolean(echoPrompt), mustUsePy, ioFile || undefined, filesPy);
       const result = proxy.toJs({ dict_converter: Object.fromEntries });
       proxy.destroy();
       mustUsePy.destroy();
+      if (filesPy) filesPy.destroy();
       run.destroy();
       self.postMessage({ type: 'exec_result', requestId, result });
     } catch (err) {
@@ -102,15 +114,24 @@ self.onmessage = async (event) => {
         type: 'exec_result',
         requestId,
         crashed: true,
-        result: {
-          ok: false,
-          stdout: '',
-          stderr: '',
-          returnRepr: null,
-          errorRaw: /call stack|recursion/i.test(raw) ? 'RecursionError: maximum recursion depth exceeded' : raw,
-          errorLine: null,
-          missingConstructs: [],
-        },
+        result: msg.type === 'trace'
+          ? {
+              ok: false,
+              steps: [],
+              truncated: false,
+              stdout: '',
+              errorRaw: /call stack|recursion/i.test(raw) ? 'RecursionError: maximum recursion depth exceeded' : raw,
+              errorLine: null,
+            }
+          : {
+              ok: false,
+              stdout: '',
+              stderr: '',
+              returnRepr: null,
+              errorRaw: /call stack|recursion/i.test(raw) ? 'RecursionError: maximum recursion depth exceeded' : raw,
+              errorLine: null,
+              missingConstructs: [],
+            },
       });
     }
   }

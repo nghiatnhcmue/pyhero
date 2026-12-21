@@ -1,25 +1,266 @@
-import React, { useEffect, useState } from 'react';
-import { Play, RotateCcw } from 'lucide-react';
-import { PLAYGROUND_SAMPLES } from '../data/curriculum/playgroundSamples.ts';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Bug,
+  Check,
+  Clock,
+  Download,
+  FileCode2,
+  FileText,
+  FlaskConical,
+  FolderOpen,
+  Gauge,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  Play,
+  Plus,
+  RotateCcw,
+  Share2,
+  Terminal,
+  X,
+} from 'lucide-react';
+import {
+  PLAYGROUND_SAMPLES,
+  type PlaygroundSample,
+} from '../data/curriculum/playgroundSamples.ts';
 import {
   runPythonCode,
+  runPythonTrace,
   subscribePyodideStatus,
   warmupPyodide,
   type PyodideRuntimeStatus,
   type PythonExecResult,
+  type PythonTraceResult,
 } from '../lib/pyodide/pythonRunner.ts';
 import { NavPlayground3DIcon } from '../components/icons/PyHeroIcons.tsx';
 import { CodeEditorBox } from '../components/ui/CodeEditorBox.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
+import { PlaygroundDebugger } from '../components/playground/PlaygroundDebugger.tsx';
+import {
+  PlaygroundTestRunner,
+  type PlaygroundTestCase,
+} from '../components/playground/PlaygroundTestRunner.tsx';
+import { PlaygroundBenchmark } from '../components/playground/PlaygroundBenchmark.tsx';
+import { PlaygroundSideLibrary } from '../components/playground/PlaygroundSideLibrary.tsx';
+import {
+  PlaygroundHistoryPanel,
+  type PlaygroundHistoryItem,
+} from '../components/playground/PlaygroundHistoryPanel.tsx';
+
+interface PlaygroundFile {
+  id: string;
+  name: string;
+  content: string;
+}
+
+type RightTabId = 'console' | 'debug' | 'tests' | 'benchmark' | 'files' | 'history';
+
+const WS_STORAGE_KEY = 'pyhero_playground_ws_v1';
+const HISTORY_STORAGE_KEY = 'pyhero_playground_history_v1';
+const MAX_FILES = 8;
+const MAX_HISTORY = 20;
+
+const FEATURED_SAMPLE_IDS = [
+  'sample-u1',
+  'sample-u5',
+  'sample-u13',
+  'sample-u15',
+  'sample-u23-xephang',
+];
+
+function sanitizeFilename(raw: string, fallback = 'main.py'): string {
+  const cleaned = raw.trim().replace(/[/\\:*?"<>|]/g, '_');
+  if (!cleaned || cleaned.includes('..')) return fallback;
+  return cleaned.endsWith('.py') ? cleaned.slice(0, 48) : `${cleaned.slice(0, 45)}.py`;
+}
+
+function sanitizeIoBase(raw: string): string {
+  return raw.replace(/[^A-Za-z0-9_-]/g, '').toUpperCase().slice(0, 24);
+}
+
+function encodeSharePayload(payload: object): string {
+  const json = JSON.stringify(payload);
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeSharePayload(encoded: string): {
+  files?: PlaygroundFile[];
+  activeFile?: string;
+  stdin?: string;
+  ioFile?: string;
+  useFileMode?: boolean;
+} | null {
+  try {
+    const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((encoded.length + 3) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (Array.isArray(parsed.files)) {
+      const files = parsed.files
+        .slice(0, MAX_FILES)
+        .filter((f: unknown) => f && typeof f === 'object' && typeof (f as PlaygroundFile).content === 'string')
+        .map((f: PlaygroundFile, idx: number) => ({
+          id: `share_${idx}`,
+          name: sanitizeFilename(String(f.name || `file_${idx + 1}.py`), `file_${idx + 1}.py`),
+          content: String(f.content),
+        }));
+      return {
+        files: files.length > 0 ? files : undefined,
+        activeFile: typeof parsed.activeFile === 'string' ? parsed.activeFile : undefined,
+        stdin: typeof parsed.stdin === 'string' ? parsed.stdin : '',
+        ioFile: typeof parsed.ioFile === 'string' ? sanitizeIoBase(parsed.ioFile) : 'BAI1',
+        useFileMode: Boolean(parsed.useFileMode),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+interface InitialWorkspace {
+  files: PlaygroundFile[];
+  activeFileId: string;
+  stdinText: string;
+  useFileMode: boolean;
+  ioFile: string;
+  tests: PlaygroundTestCase[];
+  selectedSampleId: string | null;
+  fromShare: boolean;
+}
+
+function loadInitialWorkspace(): InitialWorkspace {
+  const defaultSample = PLAYGROUND_SAMPLES[0];
+  const fallback: InitialWorkspace = {
+    files: [{ id: 'f_main', name: 'main.py', content: defaultSample.code }],
+    activeFileId: 'f_main',
+    stdinText: defaultSample.stdin,
+    useFileMode: Boolean(defaultSample.ioFile),
+    ioFile: defaultSample.ioFile || 'BAI1',
+    tests: [],
+    selectedSampleId: defaultSample.id,
+    fromShare: false,
+  };
+
+  if (typeof window === 'undefined') return fallback;
+
+  const shareParam = new URLSearchParams(window.location.search).get('share');
+  if (shareParam) {
+    const decoded = decodeSharePayload(shareParam);
+    if (decoded?.files?.length) {
+      const target =
+        decoded.files.find((f) => f.name === decoded.activeFile) || decoded.files[0];
+      return {
+        files: decoded.files,
+        activeFileId: target.id,
+        stdinText: decoded.stdin ?? '',
+        useFileMode: Boolean(decoded.useFileMode),
+        ioFile: decoded.ioFile || 'BAI1',
+        tests: [],
+        selectedSampleId: null,
+        fromShare: true,
+      };
+    }
+  }
+
+  try {
+    const raw = window.localStorage.getItem(WS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed.files) && parsed.files.length > 0) {
+        const files: PlaygroundFile[] = parsed.files.slice(0, MAX_FILES);
+        const active = files.some((f) => f.id === parsed.activeFileId)
+          ? parsed.activeFileId
+          : files[0].id;
+        return {
+          files,
+          activeFileId: active,
+          stdinText: typeof parsed.stdinText === 'string' ? parsed.stdinText : '',
+          useFileMode: Boolean(parsed.useFileMode),
+          ioFile: sanitizeIoBase(String(parsed.ioFile || 'BAI1')) || 'BAI1',
+          tests: Array.isArray(parsed.tests) ? parsed.tests : [],
+          selectedSampleId: typeof parsed.selectedSampleId === 'string' ? parsed.selectedSampleId : null,
+          fromShare: false,
+        };
+      }
+    }
+  } catch {
+    // Bỏ qua lỗi đọc localStorage cũ
+  }
+
+  return fallback;
+}
+
+function loadInitialHistory(): PlaygroundHistoryItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(0, MAX_HISTORY) : [];
+  } catch {
+    return [];
+  }
+}
 
 export const PlaygroundPage: React.FC = () => {
-  const [selectedSampleId, setSelectedSampleId] = useState(PLAYGROUND_SAMPLES[0].id);
-  const [code, setCode] = useState(PLAYGROUND_SAMPLES[0].code);
-  const [stdinText, setStdinText] = useState(PLAYGROUND_SAMPLES[0].stdin);
+  const init = useMemo(() => loadInitialWorkspace(), []);
+  const [files, setFiles] = useState<PlaygroundFile[]>(init.files);
+  const [activeFileId, setActiveFileId] = useState<string>(init.activeFileId);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+
+  const [stdinText, setStdinText] = useState(init.stdinText);
+  const [useFileMode, setUseFileMode] = useState(init.useFileMode);
+  const [ioFile, setIoFile] = useState(init.ioFile);
+  const [tests, setTests] = useState<PlaygroundTestCase[]>(init.tests);
+  const [selectedSampleId, setSelectedSampleId] = useState<string | null>(init.selectedSampleId);
+  const [fromShare, setFromShare] = useState(init.fromShare);
+
+  const [history, setHistory] = useState<PlaygroundHistoryItem[]>(() => loadInitialHistory());
   const [status, setStatus] = useState<PyodideRuntimeStatus>('idle');
   const [running, setRunning] = useState(false);
+  const [tracing, setTracing] = useState(false);
   const [execMs, setExecMs] = useState<number | null>(null);
   const [result, setResult] = useState<PythonExecResult | null>(null);
+  const [trace, setTrace] = useState<PythonTraceResult | null>(null);
+  const [traceStep, setTraceStep] = useState(0);
+
+  const [rightTab, setRightTab] = useState<RightTabId>('console');
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
+  const [splitPct, setSplitPct] = useState(56);
+
+  const editorRef = useRef<HTMLTextAreaElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const draggingSplit = useRef(false);
+
+  const activeFile = useMemo(
+    () => files.find((f) => f.id === activeFileId) || files[0],
+    [files, activeFileId],
+  );
+
+  const otherFiles = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const f of files) {
+      if (f.id !== activeFile.id) map[f.name] = f.content;
+    }
+    return map;
+  }, [files, activeFile.id]);
+
+  const featuredSamples = useMemo(
+    () =>
+      FEATURED_SAMPLE_IDS.map((id) => PLAYGROUND_SAMPLES.find((s) => s.id === id)).filter(
+        Boolean,
+      ) as PlaygroundSample[],
+    [],
+  );
 
   useEffect(() => {
     const unsub = subscribePyodideStatus(setStatus);
@@ -27,171 +268,861 @@ export const PlaygroundPage: React.FC = () => {
     return unsub;
   }, []);
 
-  const handleSelectSample = (id: string) => {
-    const sample = PLAYGROUND_SAMPLES.find((s) => s.id === id);
-    if (!sample) return;
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        WS_STORAGE_KEY,
+        JSON.stringify({ files, activeFileId, stdinText, useFileMode, ioFile, tests, selectedSampleId }),
+      );
+    } catch {
+      // Hết dung lượng localStorage thì bỏ qua
+    }
+  }, [files, activeFileId, stdinText, useFileMode, ioFile, tests, selectedSampleId]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history));
+    } catch {
+      // Bỏ qua
+    }
+  }, [history]);
+
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      if (!draggingSplit.current || !splitContainerRef.current) return;
+      const rect = splitContainerRef.current.getBoundingClientRect();
+      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      setSplitPct(Math.max(38, Math.min(72, pct)));
+    };
+    const onUp = () => {
+      draggingSplit.current = false;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, []);
+
+  const updateActiveCode = (nextCode: string) => {
+    setFiles((prev) => prev.map((f) => (f.id === activeFile.id ? { ...f, content: nextCode } : f)));
+    if (trace) setTrace(null);
+  };
+
+  const jumpToLine = (line: number) => {
+    const el = editorRef.current;
+    if (!el || line < 1) return;
+    const text = activeFile.content;
+    const lines = text.split('\n');
+    const idx = Math.min(line - 1, lines.length - 1);
+    let start = 0;
+    for (let i = 0; i < idx; i++) start += lines[i].length + 1;
+    const end = start + lines[idx].length;
+    el.focus();
+    el.setSelectionRange(start, end);
+    el.scrollTop = Math.max(0, (idx - 3) * 24);
+  };
+
+  const handleSelectSample = (sample: PlaygroundSample) => {
     setSelectedSampleId(sample.id);
-    setCode(sample.code);
+    setFiles((prev) =>
+      prev.map((f) => (f.id === activeFile.id ? { ...f, content: sample.code } : f)),
+    );
     setStdinText(sample.stdin);
+    if (sample.ioFile) {
+      setUseFileMode(true);
+      setIoFile(sample.ioFile);
+    } else {
+      setUseFileMode(false);
+    }
     setResult(null);
+    setTrace(null);
     setExecMs(null);
+    setRightTab('console');
+  };
+
+  const handleInsertSnippet = (snippet: string) => {
+    const el = editorRef.current;
+    const cur = activeFile.content;
+    if (!el) {
+      updateActiveCode(cur + (cur.endsWith('\n') || !cur ? '' : '\n') + snippet);
+      return;
+    }
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const next = cur.slice(0, start) + snippet + cur.slice(end);
+    updateActiveCode(next);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + snippet.length;
+      el.setSelectionRange(pos, pos);
+    });
   };
 
   const handleRun = async () => {
     setRunning(true);
+    setRightTab('console');
+    setTrace(null);
+    const activeIo = useFileMode ? sanitizeIoBase(ioFile) || 'BAI1' : undefined;
+    const hasOther = Object.keys(otherFiles).length > 0;
     const t0 = performance.now();
-    const res = await runPythonCode(code, { stdin: stdinText, echoPrompt: true });
-    setExecMs(Math.round(performance.now() - t0));
+    const res = await runPythonCode(activeFile.content, {
+      stdin: stdinText,
+      echoPrompt: !activeIo,
+      ioFile: activeIo,
+      virtualFiles: hasOther ? otherFiles : undefined,
+    });
+    const ms = Math.round((res.durationMs ?? performance.now() - t0) * 10) / 10;
+    setExecMs(ms);
     setResult(res);
     setRunning(false);
+
+    const now = new Date();
+    const hhmm = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setHistory((prev) =>
+      [
+        {
+          id: `run_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          time: hhmm,
+          filename: activeFile.name,
+          ok: res.ok,
+          durationMs: ms,
+          code: activeFile.content,
+          stdin: stdinText,
+          ioFile: activeIo || '',
+          useFileMode: Boolean(activeIo),
+          stdout: res.stdout,
+        },
+        ...prev,
+      ].slice(0, MAX_HISTORY),
+    );
   };
 
+  const handleRunTrace = async () => {
+    setTracing(true);
+    setRightTab('debug');
+    setTraceStep(0);
+    const activeIo = useFileMode ? sanitizeIoBase(ioFile) || 'BAI1' : undefined;
+    const hasOther = Object.keys(otherFiles).length > 0;
+    const res = await runPythonTrace(activeFile.content, {
+      stdin: stdinText,
+      maxSteps: 400,
+      ioFile: activeIo,
+      virtualFiles: hasOther ? otherFiles : undefined,
+    });
+    setTrace(res);
+    setTraceStep(0);
+    setTracing(false);
+  };
+
+  const addFileTab = () => {
+    if (files.length >= MAX_FILES) return;
+    let n = files.length + 1;
+    while (files.some((f) => f.name === `module_${n}.py`)) n++;
+    const nextFile: PlaygroundFile = {
+      id: `f_${Date.now()}`,
+      name: `module_${n}.py`,
+      content: `# Tệp phụ trợ ${n}\ndef chao(ten):\n    return f"Xin chào {ten}!"\n`,
+    };
+    setFiles((prev) => [...prev, nextFile]);
+    setActiveFileId(nextFile.id);
+  };
+
+  const closeFileTab = (id: string) => {
+    if (files.length <= 1) return;
+    const next = files.filter((f) => f.id !== id);
+    setFiles(next);
+    if (activeFileId === id) setActiveFileId(next[0].id);
+  };
+
+  const commitRename = (id: string) => {
+    const cleaned = sanitizeFilename(renameDraft, activeFile.name);
+    if (!files.some((f) => f.id !== id && f.name === cleaned)) {
+      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, name: cleaned } : f)));
+    }
+    setRenamingId(null);
+  };
+
+  const handleDownloadPy = () => {
+    const blob = new Blob([activeFile.content], { type: 'text/x-python;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = activeFile.name;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadText = (fname: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fname;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const content = await file.text();
+    const fname = sanitizeFilename(file.name, 'imported.py');
+    if (files.length < MAX_FILES) {
+      const existing = files.find((f) => f.name === fname);
+      if (existing) {
+        setFiles((prev) => prev.map((f) => (f.id === existing.id ? { ...f, content } : f)));
+        setActiveFileId(existing.id);
+      } else {
+        const nf: PlaygroundFile = { id: `f_${Date.now()}`, name: fname, content };
+        setFiles((prev) => [...prev, nf]);
+        setActiveFileId(nf.id);
+      }
+    } else {
+      updateActiveCode(content);
+    }
+    setResult(null);
+    setTrace(null);
+  };
+
+  const handleShare = async () => {
+    const encoded = encodeSharePayload({
+      files: files.map((f) => ({ name: f.name, content: f.content })),
+      activeFile: activeFile.name,
+      stdin: stdinText,
+      ioFile,
+      useFileMode,
+    });
+    const url = `${window.location.origin}${window.location.pathname}?share=${encoded}`;
+    await navigator.clipboard?.writeText(url).catch(() => {});
+    setCopiedShare(true);
+    window.setTimeout(() => setCopiedShare(false), 1800);
+  };
+
+  const outputFileEntries = Object.entries(result?.outputFiles || {});
+  const activeDebugLine =
+    rightTab === 'debug' && trace && trace.steps[traceStep]
+      ? trace.steps[traceStep].line
+      : null;
+  const activeErrorLine =
+    rightTab === 'console' && result && !result.ok
+      ? result.translatedError?.lineNumber ?? result.errorLine
+      : rightTab === 'debug' && trace && !trace.ok
+        ? trace.errorLine
+        : null;
+
   const statusMeta = {
-    ready: { dot: 'bg-emerald-500', label: 'Python Engine Sẵn sàng' },
-    loading: { dot: 'bg-amber-400 animate-pulse', label: 'Đang tải WebAssembly...' },
+    ready: { dot: 'bg-emerald-500', label: 'Python sẵn sàng' },
+    loading: { dot: 'bg-amber-400 animate-pulse', label: 'Đang nạp WASM...' },
     error: { dot: 'bg-rose-500', label: 'Lỗi tải Engine' },
-    idle: { dot: 'bg-slate-400', label: 'Sẵn sàng khởi động' },
+    idle: { dot: 'bg-slate-400', label: 'Sẵn sàng' },
   }[status];
 
+  const RIGHT_TABS: Array<{ id: RightTabId; label: string; icon: React.ReactNode; badge?: number }> = [
+    { id: 'console', label: 'Console', icon: <Terminal className="h-3.5 w-3.5" /> },
+    { id: 'debug', label: 'Từng bước', icon: <Bug className="h-3.5 w-3.5" />, badge: trace?.steps.length },
+    { id: 'tests', label: 'Test & Diff', icon: <FlaskConical className="h-3.5 w-3.5" />, badge: tests.length || undefined },
+    { id: 'benchmark', label: 'So tốc độ', icon: <Gauge className="h-3.5 w-3.5" /> },
+    { id: 'files', label: 'Tệp ảo', icon: <FileText className="h-3.5 w-3.5" />, badge: outputFileEntries.length || undefined },
+    { id: 'history', label: 'Lịch sử', icon: <Clock className="h-3.5 w-3.5" />, badge: history.length || undefined },
+  ];
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <NavPlayground3DIcon size={40} className="shrink-0" />
-          <div>
-            <h1 className="text-2xl font-black text-slate-900 dark:text-white">
-              Sân chơi Python 3 Trực tiếp
+    <div
+      className={
+        fullscreen
+          ? 'fixed inset-0 z-50 bg-[#F7F9FC] dark:bg-[#0B1220] p-3 sm:p-5 overflow-auto space-y-3'
+          : 'space-y-4'
+      }
+    >
+      {/* Thanh tiêu đề & công cụ nhanh */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-3 min-w-0">
+          <NavPlayground3DIcon size={38} className="shrink-0" />
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight truncate">
+              Sân chơi Python 3 Mini-IDE
             </h1>
-            <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">
-              Thử nghiệm code tự do ngay trên trình duyệt — tự ngắt sau 3.5 giây nếu vòng lặp vô hạn.
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate">
+              Debugger từng bước • Đa tệp & .INP/.OUT • Test & Diff • So tốc độ thuật toán
             </p>
           </div>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] shadow-[0_2px_0_#CBD5E1] dark:shadow-[0_2px_0_#090F1A] px-3.5 py-2 text-xs font-extrabold">
-          <span className={`h-2.5 w-2.5 rounded-full ${statusMeta.dot}`} />
-          <span>{statusMeta.label}</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] px-2.5 py-1.5 text-[11px] font-extrabold">
+            <span className={`h-2 w-2 rounded-full ${statusMeta.dot}`} />
+            <span className="hidden sm:inline">{statusMeta.label}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setLibraryOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#58CC02] bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-200 px-3 py-1.5 text-xs font-black text-emerald-800 cursor-pointer"
+          >
+            <BookOpen className="h-3.5 w-3.5" /> Thư viện ({PLAYGROUND_SAMPLES.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            title="Sao chép liên kết chia sẻ code"
+            className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] hover:bg-slate-50 dark:hover:bg-slate-800 px-2.5 py-1.5 text-xs font-extrabold cursor-pointer"
+          >
+            {copiedShare ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Share2 className="h-3.5 w-3.5" />}
+            <span className="hidden md:inline">{copiedShare ? 'Đã chép link!' : 'Chia sẻ'}</span>
+          </button>
+
+          <input
+            ref={uploadInputRef}
+            type="file"
+            accept=".py,.txt"
+            onChange={(e) => void handleUploadFile(e)}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => uploadInputRef.current?.click()}
+            title="Mở tệp .py từ máy"
+            className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] hover:bg-slate-50 dark:hover:bg-slate-800 px-2.5 py-1.5 text-xs font-extrabold cursor-pointer"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">Mở .py</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadPy}
+            title={`Tải ${activeFile.name}`}
+            className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] hover:bg-slate-50 dark:hover:bg-slate-800 px-2.5 py-1.5 text-xs font-extrabold cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">Tải .py</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFullscreen((v) => !v)}
+            title={fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+            className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] hover:bg-slate-50 dark:hover:bg-slate-800 p-1.5 cursor-pointer"
+          >
+            {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </button>
         </div>
       </div>
 
-      {/* Lưới chọn mẫu bài gọn đẹp, KHÔNG dính scrollbar ngang thô */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2.5">
-        {PLAYGROUND_SAMPLES.map((sample) => {
+      {fromShare && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 px-3 py-2 text-xs font-bold text-sky-800 dark:text-sky-200">
+          <span>Đã nạp code từ liên kết chia sẻ — bạn có thể chỉnh sửa và chạy thử ngay!</span>
+          <button type="button" onClick={() => setFromShare(false)} className="cursor-pointer">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Hàng mẫu nổi bật gọn gàng */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {featuredSamples.map((sample) => {
           const active = selectedSampleId === sample.id;
           return (
             <button
               key={sample.id}
               type="button"
-              onClick={() => handleSelectSample(sample.id)}
-              className={`rounded-2xl border-2 p-3 text-left transition-all cursor-pointer ${
+              onClick={() => handleSelectSample(sample)}
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
                 active
-                  ? 'bg-emerald-50 border-[#58CC02] text-emerald-900 shadow-[0_3px_0_#46A302] dark:bg-emerald-950/50 dark:border-emerald-500 dark:text-emerald-100 dark:shadow-[0_3px_0_#064E3B]'
-                  : 'bg-white border-slate-200 text-slate-700 shadow-[0_3px_0_#E2E8F0] hover:bg-slate-50 dark:bg-[#131F2E] dark:border-slate-700 dark:text-slate-200 dark:shadow-[0_3px_0_#090F1A] dark:hover:bg-slate-800'
+                  ? 'border-[#58CC02] bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-100'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131F2E] dark:text-slate-200'
               }`}
             >
-              <span
-                className={`inline-block rounded-lg px-2 py-0.5 text-[10px] font-black uppercase ${
-                  active
-                    ? 'bg-[#58CC02] text-white'
-                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                }`}
-              >
+              <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-black uppercase text-slate-500 dark:text-slate-300">
                 {sample.unitLabel}
               </span>
-              <div className="mt-1.5 text-xs font-black leading-snug line-clamp-2">{sample.title}</div>
+              <span>{sample.title}</span>
+              {sample.ioFile && <span className="text-[10px] text-amber-600 dark:text-amber-300">.INP</span>}
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setLibraryOpen(true)}
+          className="shrink-0 inline-flex items-center gap-1 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 px-3 py-1.5 text-xs font-black text-slate-600 dark:text-slate-300 hover:border-[#58CC02] hover:text-[#58CC02] cursor-pointer"
+        >
+          Xem đủ {PLAYGROUND_SAMPLES.length} mẫu & Sổ tay →
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 space-y-3">
-          <CodeEditorBox value={code} onChange={setCode} filename="playground.py" minHeightClass="min-h-[300px]" />
+      {/* Khung làm việc chia đôi kéo được trên desktop */}
+      <div ref={splitContainerRef} className="flex flex-col lg:flex-row gap-4 lg:gap-0 items-stretch">
+        {/* Cột trái: Tabs file + Editor + Thanh chạy */}
+        <div
+          className="flex flex-col gap-2.5 min-w-0 lg:pr-2 lg:shrink-0 lg:basis-[var(--pg-split)]"
+          style={{ '--pg-split': `${splitPct}%` } as React.CSSProperties}
+        >
+          {/* Thanh tab đa tệp */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {files.map((f) => {
+              const active = f.id === activeFile.id;
+              return (
+                <div
+                  key={f.id}
+                  onClick={() => setActiveFileId(f.id)}
+                  className={`group shrink-0 inline-flex items-center gap-1.5 rounded-t-xl rounded-b-md border-2 px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+                    active
+                      ? 'border-slate-700 bg-slate-900 text-emerald-300'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <FileCode2 className="h-3.5 w-3.5 shrink-0" />
+                  {renamingId === f.id ? (
+                    <input
+                      autoFocus
+                      value={renameDraft}
+                      onChange={(e) => setRenameDraft(e.target.value)}
+                      onBlur={() => commitRename(f.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitRename(f.id);
+                        if (e.key === 'Escape') setRenamingId(null);
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-24 bg-slate-800 px-1 rounded font-mono text-xs text-white focus:outline-none"
+                    />
+                  ) : (
+                    <span
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setRenamingId(f.id);
+                        setRenameDraft(f.name);
+                      }}
+                      className="font-mono"
+                    >
+                      {f.name}
+                    </span>
+                  )}
 
-          <div className="flex items-center justify-between gap-2">
-            <DuoButton
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setCode('print("Xin chào PyHero!")\n');
-                setStdinText('');
-                setResult(null);
-                setExecMs(null);
-              }}
-            >
-              <RotateCcw className="h-4 w-4" /> Xóa trắng
-            </DuoButton>
-            <DuoButton type="button" variant="green" size="lg" disabled={running} onClick={handleRun}>
-              <Play className="h-4 w-4 fill-current" />
-              {running ? 'Đang thực thi...' : 'CHẠY PYTHON'}
-            </DuoButton>
+                  {active && renamingId !== f.id && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRenamingId(f.id);
+                        setRenameDraft(f.name);
+                      }}
+                      title="Đổi tên tệp"
+                      className="text-slate-400 hover:text-amber-300 cursor-pointer"
+                    >
+                      <Pencil className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+
+                  {files.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeFileTab(f.id);
+                      }}
+                      title="Đóng tệp"
+                      className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+
+            {files.length < MAX_FILES && (
+              <button
+                type="button"
+                onClick={addFileTab}
+                title="Thêm tệp Python phụ trợ (có thể import từ main.py)"
+                className="shrink-0 inline-flex items-center gap-1 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 px-2 py-1 text-[11px] font-black text-slate-500 hover:border-sky-400 hover:text-sky-500 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" /> Tệp
+              </button>
+            )}
+          </div>
+
+          <CodeEditorBox
+            value={activeFile.content}
+            onChange={updateActiveCode}
+            filename={activeFile.name}
+            minHeightClass={fullscreen ? 'min-h-[480px]' : 'min-h-[380px]'}
+            maxHeightClass={fullscreen ? 'max-h-[calc(100vh-270px)]' : 'max-h-[560px]'}
+            highlightLine={activeDebugLine}
+            errorLine={activeErrorLine}
+            onRunShortcut={() => void handleRun()}
+            showActions
+            editorRef={editorRef}
+          />
+
+          {/* Thanh hành động dưới trình soạn thảo */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <DuoButton
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  updateActiveCode('print("Xin chào PyHero!")\n');
+                  setStdinText('');
+                  setResult(null);
+                  setTrace(null);
+                  setExecMs(null);
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Xóa
+              </DuoButton>
+
+              <button
+                type="button"
+                onClick={() => setUseFileMode((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-2.5 py-1.5 text-[11px] font-black cursor-pointer transition-all ${
+                  useFileMode
+                    ? 'border-amber-400 bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {useFileMode ? `${sanitizeIoBase(ioFile) || 'BAI1'}.INP/.OUT` : 'Chế độ stdin'}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <DuoButton
+                type="button"
+                variant="amber"
+                size="md"
+                disabled={tracing || running}
+                onClick={() => void handleRunTrace()}
+              >
+                <Bug className="h-4 w-4" />
+                {tracing ? 'Đang ghi vết...' : 'Chạy từng bước'}
+              </DuoButton>
+
+              <DuoButton
+                type="button"
+                variant="green"
+                size="md"
+                disabled={running || tracing}
+                onClick={() => void handleRun()}
+              >
+                <Play className="h-4 w-4 fill-current" />
+                {running ? 'Đang chạy...' : 'CHẠY PYTHON'}
+              </DuoButton>
+            </div>
           </div>
         </div>
 
-        <div className="lg:col-span-5 space-y-4">
-          <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-4 space-y-2 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
-            <label htmlFor="playground-stdin" className="block text-xs font-black uppercase tracking-wider text-slate-500">
-              Dữ liệu nhập input() (mỗi dòng 1 giá trị)
-            </label>
-            <textarea
-              id="playground-stdin"
-              rows={3}
-              value={stdinText}
-              onChange={(e) => setStdinText(e.target.value)}
-              placeholder="Ví dụ:&#10;10&#10;20"
-              className="code-font w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] p-2.5 font-mono text-sm focus:outline-none focus:border-sky-500"
-            />
+        {/* Thanh kéo đổi tỷ lệ trên desktop */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          title="Kéo để điều chỉnh độ rộng 2 khung"
+          onMouseDown={() => {
+            draggingSplit.current = true;
+            document.body.style.cursor = 'col-resize';
+            document.body.style.userSelect = 'none';
+          }}
+          className="hidden lg:flex w-3 shrink-0 items-center justify-center cursor-col-resize group"
+        >
+          <div className="h-16 w-1 rounded-full bg-slate-300 dark:bg-slate-700 group-hover:bg-[#58CC02] transition-colors" />
+        </div>
+
+        {/* Cột phải: Multi-tab Workbench */}
+        <div className="flex-1 min-w-0 lg:pl-2 flex flex-col gap-3">
+          <div className="flex items-center gap-1 overflow-x-auto pb-1">
+            {RIGHT_TABS.map((t) => {
+              const active = rightTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setRightTab(t.id)}
+                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                    active
+                      ? 'border-sky-500 bg-sky-50 text-sky-900 dark:bg-sky-950/60 dark:text-sky-100 shadow-[0_2px_0_#0284C7]'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  {t.icon}
+                  <span>{t.label}</span>
+                  {t.badge !== undefined && t.badge > 0 && (
+                    <span className="rounded-md bg-slate-200 dark:bg-slate-800 px-1 text-[10px] font-black text-slate-700 dark:text-slate-200">
+                      {t.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="rounded-2xl border-2 border-slate-700 bg-[#0F172A] text-slate-100 p-4 min-h-[210px] space-y-3 shadow-lg">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                Màn hình Console Output
-              </span>
-              {execMs !== null && (
-                <span className="rounded-lg bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-400">
-                  {execMs} ms
-                </span>
-              )}
-            </div>
-            {!result && (
-              <p className="text-sm font-medium text-slate-400">
-                Bấm <strong>CHẠY PYTHON</strong> để xem kết quả hoặc thông báo lỗi tiếng Việt tại đây.
-              </p>
-            )}
-            {result?.ok && (
-              <pre className="font-mono text-sm text-emerald-300 whitespace-pre-wrap break-words leading-6">
-                {result.stdout || '(Chạy xong, không có kết quả in ra)'}
-              </pre>
-            )}
-            {result && !result.ok && (
-              <div className="space-y-3">
-                {result.stdout && (
-                  <pre className="font-mono text-sm text-emerald-300 whitespace-pre-wrap break-words leading-6 max-h-64 overflow-y-auto">
-                    {result.stdout}
+          {/* Tab: Console */}
+          {rightTab === 'console' && (
+            <div className="space-y-3">
+              <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-3.5 space-y-2 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="playground-stdin"
+                    className="text-[11px] font-black uppercase tracking-wider text-slate-500"
+                  >
+                    {useFileMode
+                      ? `Nội dung tệp ${sanitizeIoBase(ioFile) || 'BAI1'}.INP`
+                      : 'Dữ liệu nhập input() (mỗi dòng 1 giá trị)'}
+                  </label>
+                  {useFileMode && (
+                    <button
+                      type="button"
+                      onClick={() => setRightTab('files')}
+                      className="text-[10px] font-black text-sky-600 dark:text-sky-300 hover:underline cursor-pointer"
+                    >
+                      Đổi tên tệp →
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  id="playground-stdin"
+                  rows={3}
+                  value={stdinText}
+                  onChange={(e) => setStdinText(e.target.value)}
+                  placeholder="Ví dụ:&#10;10&#10;20"
+                  className="code-font w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] p-2.5 font-mono text-sm focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div className="rounded-2xl border-2 border-slate-700 bg-[#0F172A] text-slate-100 p-4 min-h-[260px] space-y-3 shadow-lg">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                    {useFileMode
+                      ? `Kết quả ${sanitizeIoBase(ioFile) || 'BAI1'}.OUT`
+                      : 'Màn hình Console Output'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {outputFileEntries.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setRightTab('files')}
+                        className="rounded-lg bg-amber-400/20 border border-amber-400/50 px-2 py-0.5 text-[10px] font-black text-amber-300 hover:bg-amber-400/30 cursor-pointer"
+                      >
+                        Xem {outputFileEntries.length} tệp xuất
+                      </button>
+                    )}
+                    {execMs !== null && (
+                      <span className="rounded-lg bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-400">
+                        {execMs} ms
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {!result && (
+                  <p className="text-sm font-medium text-slate-400 leading-relaxed">
+                    Bấm <strong>CHẠY PYTHON</strong> (<code className="font-mono text-slate-300">Ctrl+Enter</code>) để xem kết quả, hoặc bấm <strong>Chạy từng bước</strong> để theo dõi giá trị biến trong Visual Debugger.
+                  </p>
+                )}
+
+                {result?.ok && (
+                  <pre className="font-mono text-sm text-emerald-300 whitespace-pre-wrap break-words leading-6 max-h-[340px] overflow-y-auto">
+                    {result.stdout || '(Chạy xong, không có kết quả in ra)'}
                   </pre>
                 )}
-                {result.translatedError && (
-                  <div className="rounded-xl bg-rose-950/70 border border-rose-700 p-3 text-xs space-y-1">
-                    <div className="font-black text-rose-300">
-                      {result.translatedError.titleVi}
-                      {result.translatedError.lineNumber !== null && ` • Dòng ${result.translatedError.lineNumber}`}
-                    </div>
-                    <div className="text-rose-100">{result.translatedError.explanationVi}</div>
-                    <div className="text-amber-300 font-bold">
-                      Gợi ý sửa: {result.translatedError.suggestionVi}
-                    </div>
+
+                {result && !result.ok && (
+                  <div className="space-y-3">
+                    {result.stdout && (
+                      <pre className="font-mono text-sm text-emerald-300 whitespace-pre-wrap break-words leading-6 max-h-48 overflow-y-auto">
+                        {result.stdout}
+                      </pre>
+                    )}
+                    {result.translatedError && (
+                      <div className="rounded-xl bg-rose-950/70 border border-rose-700 p-3 text-xs space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-black text-rose-300">
+                            {result.translatedError.titleVi}
+                          </span>
+                          {result.translatedError.lineNumber !== null && (
+                            <button
+                              type="button"
+                              onClick={() => jumpToLine(result.translatedError!.lineNumber!)}
+                              className="rounded-md bg-rose-800 hover:bg-rose-700 px-2 py-0.5 font-mono text-[10px] font-black text-white cursor-pointer"
+                            >
+                              Nhảy tới Dòng {result.translatedError.lineNumber}
+                            </button>
+                          )}
+                        </div>
+                        <div className="text-rose-100">{result.translatedError.explanationVi}</div>
+                        <div className="text-amber-300 font-bold">
+                          Gợi ý sửa: {result.translatedError.suggestionVi}
+                        </div>
+                      </div>
+                    )}
+                    <pre className="font-mono text-xs text-rose-300 whitespace-pre-wrap overflow-x-auto">
+                      {result.errorRaw}
+                    </pre>
                   </div>
                 )}
-                <pre className="font-mono text-xs text-rose-300 whitespace-pre-wrap overflow-x-auto">
-                  {result.errorRaw}
-                </pre>
               </div>
-            )}
-          </div>
+            </div>
+          )}
+
+          {/* Tab: Visual Debugger */}
+          {rightTab === 'debug' && (
+            <PlaygroundDebugger
+              trace={trace}
+              running={tracing}
+              stepIndex={traceStep}
+              onStepChange={setTraceStep}
+              onJumpToLine={jumpToLine}
+              onRunTrace={() => void handleRunTrace()}
+            />
+          )}
+
+          {/* Tab: Custom Test Runner & Diff */}
+          {rightTab === 'tests' && (
+            <PlaygroundTestRunner
+              code={activeFile.content}
+              ioFile={sanitizeIoBase(ioFile) || 'BAI1'}
+              useFileMode={useFileMode}
+              otherFiles={otherFiles}
+              currentStdin={stdinText}
+              currentStdout={result?.ok ? result.stdout : ''}
+              tests={tests}
+              onTestsChange={setTests}
+              onLoadIntoConsole={(tc) => {
+                setStdinText(tc.input);
+                setRightTab('console');
+              }}
+            />
+          )}
+
+          {/* Tab: Benchmark A vs B */}
+          {rightTab === 'benchmark' && (
+            <PlaygroundBenchmark
+              mainCode={activeFile.content}
+              mainFilename={activeFile.name}
+            />
+          )}
+
+          {/* Tab: Tệp ảo .INP / .OUT & Modules */}
+          {rightTab === 'files' && (
+            <div className="space-y-3">
+              <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-black text-slate-900 dark:text-white">
+                      Chế độ vào ra bằng tệp (.INP / .OUT)
+                    </div>
+                    <p className="text-[11px] font-semibold text-slate-500">
+                      Tự tạo tệp <code>.INP</code> trước khi chạy và đọc kết quả từ tệp <code>.OUT</code>.
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 text-xs font-black cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={useFileMode}
+                      onChange={(e) => setUseFileMode(e.target.checked)}
+                      className="h-4 w-4 accent-[#58CC02]"
+                    />
+                    Bật
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-500 shrink-0">Tên tệp:</span>
+                  <input
+                    value={ioFile}
+                    onChange={(e) => setIoFile(sanitizeIoBase(e.target.value))}
+                    placeholder="BAI1"
+                    className="w-40 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-2.5 py-1.5 font-mono text-xs font-black uppercase focus:outline-none focus:border-amber-400"
+                  />
+                  <span className="text-[11px] font-mono text-slate-400">
+                    → {sanitizeIoBase(ioFile) || 'BAI1'}.INP / .OUT
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    Nội dung {sanitizeIoBase(ioFile) || 'BAI1'}.INP
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={stdinText}
+                    onChange={(e) => setStdinText(e.target.value)}
+                    className="code-font w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] p-2 font-mono text-xs focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              </div>
+
+              {/* Các tệp đầu ra được chương trình tạo */}
+              <div className="rounded-2xl border-2 border-slate-700 bg-[#0F172A] p-3.5 space-y-2.5">
+                <div className="text-xs font-black uppercase tracking-wider text-slate-400">
+                  Tệp đầu ra sau khi chạy ({outputFileEntries.length})
+                </div>
+                {outputFileEntries.length === 0 ? (
+                  <p className="text-xs font-medium text-slate-400">
+                    Chưa có tệp đầu ra nào. Hãy chọn mẫu <strong>XEPHANG</strong> hoặc bật chế độ <code>.INP/.OUT</code> rồi bấm chạy!
+                  </p>
+                ) : (
+                  outputFileEntries.map(([fname, content]) => (
+                    <div key={fname} className="rounded-xl border border-slate-700 bg-slate-900 p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-xs font-black text-amber-300">{fname}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadText(fname, content)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-0.5 text-[10px] font-black text-slate-200 cursor-pointer"
+                        >
+                          <Download className="h-3 w-3" /> Tải về
+                        </button>
+                      </div>
+                      <pre className="font-mono text-xs text-emerald-300 whitespace-pre-wrap max-h-40 overflow-y-auto">
+                        {content || '(tệp rỗng)'}
+                      </pre>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {Object.keys(otherFiles).length > 0 && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#131F2E] px-3 py-2 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  Các tệp Python phụ trợ đang nạp kèm (có thể <code>import</code>):{' '}
+                  <span className="font-mono text-sky-600 dark:text-sky-300">
+                    {Object.keys(otherFiles).join(', ')}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Tab: History */}
+          {rightTab === 'history' && (
+            <PlaygroundHistoryPanel
+              items={history}
+              onRestore={(item) => {
+                updateActiveCode(item.code);
+                setStdinText(item.stdin);
+                setUseFileMode(item.useFileMode);
+                if (item.ioFile) setIoFile(item.ioFile);
+                setRightTab('console');
+              }}
+              onClear={() => setHistory([])}
+            />
+          )}
         </div>
       </div>
+
+      <PlaygroundSideLibrary
+        open={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        selectedSampleId={selectedSampleId}
+        onSelectSample={handleSelectSample}
+        onInsertSnippet={handleInsertSnippet}
+      />
     </div>
   );
 };

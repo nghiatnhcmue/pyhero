@@ -99,6 +99,9 @@ export default defineConfig(({ mode }) => {
     build: {
       rollupOptions: {
         output: {
+          // Đổi tiền tố chunk để tránh đụng bản text/html cũ nếu CDN từng cache nhầm lúc chuyển phiên bản
+          chunkFileNames: 'assets/[name]-r2-[hash].js',
+          entryFileNames: 'assets/[name]-r2-[hash].js',
           manualChunks(id) {
             if (id.includes('node_modules')) return 'vendor';
             if (id.includes('/src/data/curriculum/') || id.includes('\\src\\data\\curriculum\\')) return 'curriculum';
@@ -136,6 +139,7 @@ export default defineConfig(({ mode }) => {
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         navigateFallback: null,
+        importScripts: ['/sw-guard.js'],
         globPatterns: ['**/*.{js,css,svg,woff2,png,py}'],
         globIgnores: ['**/bank-u*.js'],
         runtimeCaching: [

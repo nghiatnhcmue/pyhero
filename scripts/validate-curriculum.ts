@@ -23,7 +23,7 @@ problems.push(...python.problems);
 const cross = findCrossCheckProblems(ALL_SYSTEM_BANK_ITEMS);
 problems.push(...cross.problems);
 
-runPythonBatch(PLAYGROUND_SAMPLES.map((s) => ({ code: s.code, stdin: s.stdin }))).forEach((r, i) => {
+runPythonBatch(PLAYGROUND_SAMPLES.map((s) => ({ code: s.code, stdin: s.stdin, ioFile: s.ioFile }))).forEach((r, i) => {
   if (!r.ok) problems.push(`${PLAYGROUND_SAMPLES[i].id}: mẫu Sân chơi chạy lỗi: ${r.errorRaw}`);
 });
 

@@ -91,10 +91,40 @@ describe.skipIf(!hasPython())('Bộ chạy Python', () => {
     const lockdownPy = match![1];
     const r = runPythonBatch([
       {
-        code: `${fs.readFileSync(path.join(process.cwd(), 'public', 'pyhero-runtime.py'), 'utf-8')}\n${lockdownPy}\nres = pyhero_exec('print("OK")')\nassert res['ok'], res['errorRaw']\nassert res['stdout'] == 'OK\\n', res\nprint('LOCKDOWN_OK')`,
+        code: `${fs.readFileSync(path.join(process.cwd(), 'public', 'pyhero-runtime.py'), 'utf-8')}\n${lockdownPy}\nres = pyhero_exec('print("OK")')\nassert res['ok'], res['errorRaw']\nassert res['stdout'] == 'OK\\n', res\nassert isinstance(res['durationMs'], (int, float)), res\nprint('LOCKDOWN_OK')`,
       },
     ])[0];
     expect(r).toMatchObject({ ok: true, stdout: 'LOCKDOWN_OK\n' });
+  });
+
+  it('pyhero_trace ghi vết từng bước và virtual_files hỗ trợ đa tệp .py + .INP/.OUT', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const runtimeSrc = fs.readFileSync(path.join(process.cwd(), 'public', 'pyhero-runtime.py'), 'utf-8');
+    const script = [
+      runtimeSrc,
+      'import json, os, tempfile',
+      'with tempfile.TemporaryDirectory() as tmp:',
+      '    old = os.getcwd()',
+      '    os.chdir(tmp)',
+      '    try:',
+      '        t = pyhero_trace("def cong(a, b):\\n    return a + b\\nx = cong(2, 3)\\nprint(x)", "", 100)',
+      '        assert t["ok"], t["errorRaw"]',
+      '        assert len(t["steps"]) >= 4, t["steps"]',
+      '        assert any(s["event"] == "call" and s["func"] == "cong" for s in t["steps"]), t["steps"]',
+      '        assert any(s["event"] == "return" and s.get("returnRepr") == "5" for s in t["steps"]), t["steps"]',
+      '        r1 = pyhero_exec("import helper_ph\\nprint(helper_ph.VAL)", virtual_files={"helper_ph.py": "VAL = 10"})',
+      '        assert r1["ok"] and r1["stdout"] == "10\\n", r1',
+      '        r2 = pyhero_exec("import helper_ph\\nprint(helper_ph.VAL)", virtual_files={"helper_ph.py": "VAL = 42"})',
+      '        assert r2["ok"] and r2["stdout"] == "42\\n", r2',
+      '        r3 = pyhero_exec("d = open(\\"TESTX.INP\\").read().strip()\\nopen(\\"TESTX.OUT\\", \\"w\\").write(d + \\"!\\")", stdin_text="hi", io_file="TESTX")',
+      '        assert r3["ok"] and r3["outputFiles"].get("TESTX.OUT") == "hi!", r3',
+      '        print("MINI_IDE_RUNTIME_OK")',
+      '    finally:',
+      '        os.chdir(old)',
+    ].join('\n');
+    const r = runPythonBatch([{ code: script }])[0];
+    expect(r).toMatchObject({ ok: true, stdout: 'MINI_IDE_RUNTIME_OK\n' });
   });
 
   it('giữ phần đã in trước khi lỗi và chỉ ra đúng dòng trong code học sinh', () => {

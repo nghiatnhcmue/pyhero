@@ -11,6 +11,44 @@ export interface PythonExecResult {
   errorRaw: string;
   errorLine: number | null;
   missingConstructs: RequiredConstruct[];
+  durationMs?: number;
+  outputFiles?: Record<string, string>;
+  timedOut?: boolean;
+  translatedError?: TranslatedTraceback;
+}
+
+export interface TraceVarValue {
+  repr: string;
+  type: string;
+  kind?: 'seq' | 'set' | 'dict';
+  items?: string[] | Array<[string, string]>;
+  size?: number;
+}
+
+export interface TraceFrame {
+  name: string;
+  line: number;
+  locals: Record<string, TraceVarValue>;
+}
+
+export interface TraceStep {
+  line: number;
+  event: 'line' | 'call' | 'return' | 'exception';
+  func: string;
+  stdout: string;
+  frames: TraceFrame[];
+  returnRepr?: string;
+  exc?: string;
+}
+
+export interface PythonTraceResult {
+  ok: boolean;
+  steps: TraceStep[];
+  truncated: boolean;
+  stdout: string;
+  errorRaw: string;
+  errorLine: number | null;
+  durationMs?: number;
   timedOut?: boolean;
   translatedError?: TranslatedTraceback;
 }
@@ -23,6 +61,8 @@ export interface PythonRunOptions {
   mustUse?: RequiredConstruct[];
   /** Tên bài khi đề yêu cầu vào ra bằng tệp, ví dụ BAI1 cho BAI1.INP và BAI1.OUT */
   ioFile?: string;
+  /** Các tệp ảo tạo sẵn trước khi chạy (VD: { 'DATA.INP': '1 2 3' }) */
+  virtualFiles?: Record<string, string>;
   timeoutMs?: number;
 }
 
@@ -68,9 +108,10 @@ export function subscribePyodideStatus(fn: (s: PyodideRuntimeStatus) => void): (
 }
 
 interface PendingJob {
-  resolve: (res: PythonExecResult) => void;
+  resolve: (res: unknown) => void;
   timerId: number;
   timeoutMs: number;
+  isTrace?: boolean;
 }
 
 const pendingJobs = new Map<string, PendingJob>();
@@ -89,7 +130,20 @@ function failedResult(errorRaw: string, timedOut = false): PythonExecResult {
   };
 }
 
-function settleJob(requestId: string, result: PythonExecResult) {
+function failedTraceResult(errorRaw: string, timedOut = false): PythonTraceResult {
+  return {
+    ok: false,
+    steps: [],
+    truncated: false,
+    stdout: '',
+    errorRaw,
+    errorLine: null,
+    timedOut,
+    translatedError: translateTracebackVi(errorRaw),
+  };
+}
+
+function settleJob(requestId: string, result: unknown) {
   const job = pendingJobs.get(requestId);
   if (!job) return;
   window.clearTimeout(job.timerId);
@@ -112,10 +166,8 @@ function getWorker(): Worker {
       window.clearTimeout(job.timerId);
       job.timerId = window.setTimeout(() => {
         // Vòng lặp vô hạn chiếm trọn Worker, chỉ dừng được bằng cách tắt Worker
-        settleJob(
-          msg.requestId,
-          failedResult(`TimeoutError: Chương trình chạy quá ${job.timeoutMs / 1000} giây`, true),
-        );
+        const msgText = `TimeoutError: Chương trình chạy quá ${job.timeoutMs / 1000} giây`;
+        settleJob(msg.requestId, job.isTrace ? failedTraceResult(msgText, true) : failedResult(msgText, true));
         terminateAndResetWorker('idle');
       }, job.timeoutMs);
       return;
@@ -140,7 +192,9 @@ function terminateAndResetWorker(nextStatus: PyodideRuntimeStatus) {
     workerInstance = null;
   }
   for (const requestId of [...pendingJobs.keys()]) {
-    settleJob(requestId, failedResult('EngineLoadError: Bộ chạy Python vừa khởi động lại, hãy bấm chạy lần nữa.'));
+    const job = pendingJobs.get(requestId);
+    const msgText = 'EngineLoadError: Bộ chạy Python vừa khởi động lại, hãy bấm chạy lần nữa.';
+    settleJob(requestId, job?.isTrace ? failedTraceResult(msgText) : failedResult(msgText));
   }
   setStatus(nextStatus);
 }
@@ -165,7 +219,7 @@ export function runPythonCode(code: string, options: PythonRunOptions = {}): Pro
       settleJob(requestId, failedResult('EngineLoadError: Tải bộ chạy Python quá lâu.'));
       terminateAndResetWorker('error');
     }, LOAD_TIMEOUT_MS);
-    pendingJobs.set(requestId, { resolve, timerId, timeoutMs: options.timeoutMs ?? TIMEOUT_MS });
+    pendingJobs.set(requestId, { resolve: (r) => resolve(r as PythonExecResult), timerId, timeoutMs: options.timeoutMs ?? TIMEOUT_MS });
     w.postMessage({
       type: 'exec',
       requestId,
@@ -175,6 +229,35 @@ export function runPythonCode(code: string, options: PythonRunOptions = {}): Pro
       echoPrompt: Boolean(options.echoPrompt),
       mustUse: options.mustUse || [],
       ioFile: options.ioFile || null,
+      virtualFiles: options.virtualFiles || null,
+    });
+  });
+}
+
+export function runPythonTrace(
+  code: string,
+  options: { stdin?: string; maxSteps?: number; ioFile?: string; virtualFiles?: Record<string, string>; timeoutMs?: number } = {},
+): Promise<PythonTraceResult> {
+  if (typeof Worker === 'undefined') {
+    return Promise.resolve(failedTraceResult('EngineLoadError: Trình duyệt không hỗ trợ Web Worker.'));
+  }
+  const w = getWorker();
+  const requestId = `trc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  return new Promise<PythonTraceResult>((resolve) => {
+    const timerId = window.setTimeout(() => {
+      settleJob(requestId, failedTraceResult('EngineLoadError: Tải bộ chạy Python quá lâu.'));
+      terminateAndResetWorker('error');
+    }, LOAD_TIMEOUT_MS);
+    pendingJobs.set(requestId, { resolve: (r) => resolve(r as PythonTraceResult), timerId, timeoutMs: options.timeoutMs ?? 5000, isTrace: true });
+    w.postMessage({
+      type: 'trace',
+      requestId,
+      code,
+      stdin: options.stdin || '',
+      maxSteps: options.maxSteps ?? 400,
+      ioFile: options.ioFile || null,
+      virtualFiles: options.virtualFiles || null,
     });
   });
 }
