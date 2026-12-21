@@ -270,7 +270,13 @@ async function handleItemsByIds(db: D1DatabaseLike, request: Request, url: URL):
 
   let canSeeDraft = (_row: BankItemRow) => false;
   if (session?.role === 'teacher') {
-    canSeeDraft = (row) => row.author_id === session.subjectId;
+    const t = await db
+      .prepare('SELECT status FROM teachers WHERE id = ?')
+      .bind(session.subjectId)
+      .first<{ status: string | null }>();
+    if (t && (!t.status || t.status === 'active')) {
+      canSeeDraft = (row) => row.author_id === session.subjectId;
+    }
   } else if (session) {
     const cls = await db
       .prepare('SELECT c.id, c.teacher_id FROM students s JOIN classrooms c ON c.id = s.classroom_id WHERE s.id = ?')

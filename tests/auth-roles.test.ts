@@ -295,6 +295,17 @@ describe('PyHero Roles (Admin, GV, HS) & Google OAuth', () => {
     expect(updatedAuthCfg.data.demoAccountsEnabled).toBe(false);
     expect(updatedAuthCfg.data.requireTeacherInvite).toBe(true);
 
+    // Khi tắt tài khoản mẫu thì mật khẩu mẫu admin/gv/hs phải bị chặn đăng nhập
+    expect(
+      (await apiCall(db, '/api/auth/admin/login', { method: 'POST', body: { username: 'admin', password: 'admin12345' } })).status,
+    ).toBe(403);
+    expect(
+      (await apiCall(db, '/api/auth/teacher/login', { method: 'POST', body: { username: 'gv', password: 'gv123456' } })).status,
+    ).toBe(403);
+    expect(
+      (await apiCall(db, '/api/student/login', { method: 'POST', body: { classCode: 'DEMO10', username: 'hs', pin: '1234' } })).status,
+    ).toBe(403);
+
     const blockedReg = await apiCall(db, '/api/auth/teacher/register', {
       method: 'POST',
       body: { username: 'new_gv', displayName: 'GV Mới', password: 'password123' },
@@ -305,7 +316,153 @@ describe('PyHero Roles (Admin, GV, HS) & Google OAuth', () => {
       method: 'POST',
       body: { username: 'new_gv', displayName: 'GV Mới', password: 'password123', inviteCode: 'VIP2026' },
     });
-    expect(okReg.status).toBe(201);
+    // Đăng ký tự do (kể cả có mã mời) chỉ tạo yêu cầu CHỜ DUYỆT, không cấp phiên đăng nhập
+    expect(okReg.status).toBe(202);
+    expect(okReg.data.pendingApproval).toBe(true);
+    expect(okReg.data.token).toBeUndefined();
+
+    const pendingLogin = await apiCall(db, '/api/auth/teacher/login', {
+      method: 'POST',
+      body: { username: 'new_gv', password: 'password123' },
+    });
+    expect(pendingLogin.status).toBe(403);
+    expect(pendingLogin.data.pendingApproval).toBe(true);
+
+    const ov = await apiCall(db, '/api/admin/overview', { token: adminToken });
+    const newGv = (ov.data.teachers as Array<{ id: string; username: string; status: string }>).find(
+      (t) => t.username === 'new_gv',
+    )!;
+    expect(newGv.status).toBe('pending');
+    expect((ov.data.stats as { pendingTeacherCount: number }).pendingTeacherCount).toBe(1);
+
+    const approve = await apiCall(db, `/api/admin/teachers/${newGv.id}`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { status: 'active' },
+    });
+    expect(approve.status).toBe(200);
+    const approvedLogin = await apiCall(db, '/api/auth/teacher/login', {
+      method: 'POST',
+      body: { username: 'new_gv', password: 'password123' },
+    });
+    expect(approvedLogin.status).toBe(200);
+  });
+
+  it('Google chỉ tạo yêu cầu GV chờ duyệt; Admin duyệt/khóa có hiệu lực ngay và không tự khóa được mình', async () => {
+    const db = createSqliteD1(':memory:');
+    const clientId = 'test-google-client-id.apps.googleusercontent.com';
+    const nowSec = Math.floor(Date.now() / 1000);
+    const gvSigned = await makeSignedGoogleJwt({
+      iss: 'https://accounts.google.com',
+      aud: clientId,
+      sub: 'sub-gv-new-001',
+      email: 'co.moi@gmail.com',
+      email_verified: true,
+      name: 'Cô Mới',
+      exp: nowSec + 300,
+    });
+    setGoogleJwksFetcherForTests(async () => [gvSigned.jwk]);
+    const env: Partial<Env> = { GOOGLE_CLIENT_ID: clientId, ADMIN_EMAILS: 'boss@pyhero.edu.vn' };
+
+    const adminLogin = await apiCall(db, '/api/auth/admin/login', {
+      method: 'POST',
+      body: { username: 'admin', password: 'admin12345' },
+    });
+    const adminToken = adminLogin.data.token as string;
+    const adminId = (adminLogin.data.teacher as { id: string }).id;
+
+    // 1. Bấm "Đăng nhập GV bằng Google" lần đầu: KHÔNG được tạo quyền GV, chỉ tạo yêu cầu chờ duyệt
+    const first = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: gvSigned.token, role: 'teacher' },
+      env,
+    });
+    expect(first.status).toBe(403);
+    expect(first.data.pendingApproval).toBe(true);
+    expect(first.data.token).toBeUndefined();
+
+    // 2. Bấm lần nữa vẫn bị chặn, không tạo thêm tài khoản trùng
+    const second = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: gvSigned.token, role: 'teacher' },
+      env,
+    });
+    expect(second.status).toBe(403);
+    expect(second.data.pendingApproval).toBe(true);
+
+    const ov1 = await apiCall(db, '/api/admin/overview', { token: adminToken });
+    const list1 = ov1.data.teachers as Array<{ id: string; email: string | null; status: string }>;
+    const pending = list1.filter((t) => t.email === 'co.moi@gmail.com');
+    expect(pending).toHaveLength(1);
+    expect(pending[0].status).toBe('pending');
+
+    // 3. Trà thành học sinh vẫn đăng nhập được bình thường (không cần duyệt)
+    const asStudent = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: gvSigned.token, role: 'student', classCode: 'DEMO10' },
+      env,
+    });
+    expect(asStudent.status).toBe(200);
+    expect(asStudent.data.role).toBe('student');
+
+    // 4. Admin duyệt → đăng nhập GV thành công
+    expect(
+      (await apiCall(db, `/api/admin/teachers/${pending[0].id}`, { method: 'PATCH', token: adminToken, body: { status: 'active' } })).status,
+    ).toBe(200);
+    const approved = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: gvSigned.token, role: 'teacher' },
+      env,
+    });
+    expect(approved.status).toBe(200);
+    expect(approved.data.role).toBe('teacher');
+    const gvToken = approved.data.token as string;
+    expect((await apiCall(db, '/api/teacher/classes', { token: gvToken })).status).toBe(200);
+    // GV thường vẫn không vào được khu Admin
+    expect((await apiCall(db, '/api/admin/overview', { token: gvToken })).status).toBe(403);
+
+    // 5. Admin khóa → phiên đang mở mất hiệu lực NGAY, /auth/me coi như chưa đăng nhập GV
+    expect(
+      (await apiCall(db, `/api/admin/teachers/${pending[0].id}`, { method: 'PATCH', token: adminToken, body: { status: 'suspended' } })).status,
+    ).toBe(200);
+    expect((await apiCall(db, '/api/teacher/classes', { token: gvToken })).status).toBeGreaterThanOrEqual(401);
+    const meAfter = await apiCall(db, '/api/auth/me', { token: gvToken });
+    expect(meAfter.data.role).toBeNull();
+    const suspendedLogin = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: gvSigned.token, role: 'teacher' },
+      env,
+    });
+    expect(suspendedLogin.status).toBe(403);
+
+    // 6. Không được tự khóa mình; luôn còn ít nhất 1 Admin hoạt động
+    expect(
+      (await apiCall(db, `/api/admin/teachers/${adminId}`, { method: 'PATCH', token: adminToken, body: { status: 'suspended' } })).status,
+    ).toBe(400);
+  });
+
+  it('Admin theo email cấu hình được dùng ngay, không cần duyệt', async () => {
+    const db = createSqliteD1(':memory:');
+    const clientId = 'test-google-client-id.apps.googleusercontent.com';
+    const nowSec = Math.floor(Date.now() / 1000);
+    const bossSigned = await makeSignedGoogleJwt({
+      iss: 'https://accounts.google.com',
+      aud: clientId,
+      sub: 'sub-boss-002',
+      email: 'boss@pyhero.edu.vn',
+      email_verified: true,
+      name: 'Boss',
+      exp: nowSec + 300,
+    });
+    setGoogleJwksFetcherForTests(async () => [bossSigned.jwk]);
+    const env: Partial<Env> = { GOOGLE_CLIENT_ID: clientId, ADMIN_EMAILS: 'boss@pyhero.edu.vn' };
+    const asTeacherTab = await apiCall(db, '/api/auth/google', {
+      method: 'POST',
+      body: { idToken: bossSigned.token, role: 'teacher' },
+      env,
+    });
+    expect(asTeacherTab.status).toBe(200);
+    expect(asTeacherTab.data.role).toBe('admin');
   });
 
   it('persists full clientState in D1 across /api/auth/me and supports TUHOC self-study + switch-class', async () => {

@@ -38,20 +38,23 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     location.pathname.startsWith('/admin') ||
     location.pathname.startsWith('/bank');
 
+  const isAdminSession = Boolean(state.teacherSession?.teacher.isAdmin);
+  const isTeacherSession = Boolean(state.teacherSession);
   const navItems = [
-    { to: '/', label: 'Học tập', Icon: NavMap3DIcon, badge: 0, desktopOnly: false },
-    { to: '/bank', label: 'Kho bài', Icon: NavBank3DIcon, badge: 0, desktopOnly: false },
+    { to: '/', label: 'Học tập', Icon: NavMap3DIcon, badge: 0, desktopOnly: false, visible: true },
+    { to: '/bank', label: 'Kho bài', Icon: NavBank3DIcon, badge: 0, desktopOnly: false, visible: true },
     {
       to: '/practice',
       label: 'Ôn tập',
       Icon: NavPractice3DIcon,
       badge: unresolvedMistakeCount,
       desktopOnly: false,
+      visible: true,
     },
-    { to: '/playground', label: 'Sân chơi', Icon: NavPlayground3DIcon, badge: 0, desktopOnly: false },
-    { to: '/classroom', label: 'Lớp học', Icon: NavClassroom3DIcon, badge: 0, desktopOnly: false },
-    { to: '/teacher', label: 'Giáo viên', Icon: NavTeacher3DIcon, badge: 0, desktopOnly: true },
-    { to: '/admin', label: 'Quản trị', Icon: NavAdmin3DIcon, badge: 0, desktopOnly: true },
+    { to: '/playground', label: 'Sân chơi', Icon: NavPlayground3DIcon, badge: 0, desktopOnly: false, visible: true },
+    { to: '/classroom', label: 'Lớp học', Icon: NavClassroom3DIcon, badge: 0, desktopOnly: false, visible: true },
+    { to: '/teacher', label: 'Giáo viên', Icon: NavTeacher3DIcon, badge: 0, desktopOnly: true, visible: isTeacherSession },
+    { to: '/admin', label: 'Quản trị', Icon: NavAdmin3DIcon, badge: 0, desktopOnly: true, visible: isAdminSession },
   ];
 
   return (
@@ -70,7 +73,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </NavLink>
 
         <nav className="flex-1 px-3 py-4 space-y-2">
-          {navItems.map((item) => {
+          {navItems.filter((item) => item.visible).map((item) => {
             const Icon = item.Icon;
             return (
               <NavLink
@@ -211,23 +214,27 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 <span>{state.hearts}</span>
               </NavLink>
 
-              <NavLink
-                to="/teacher"
-                title="Cổng Giáo viên"
-                aria-label="Cổng Giáo viên"
-                className="md:hidden p-1.5 rounded-2xl border-2 border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/40 shadow-[0_2px_0_#E9D5FF] dark:shadow-[0_2px_0_#581C87] active:translate-y-[1px]"
-              >
-                <NavTeacher3DIcon size={16} />
-              </NavLink>
+              {isTeacherSession && (
+                <NavLink
+                  to="/teacher"
+                  title="Cổng Giáo viên"
+                  aria-label="Cổng Giáo viên"
+                  className="md:hidden p-1.5 rounded-2xl border-2 border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/40 shadow-[0_2px_0_#E9D5FF] dark:shadow-[0_2px_0_#581C87] active:translate-y-[1px]"
+                >
+                  <NavTeacher3DIcon size={16} />
+                </NavLink>
+              )}
 
-              <NavLink
-                to="/admin"
-                title="Quản trị hệ thống (Admin)"
-                aria-label="Quản trị hệ thống"
-                className="md:hidden p-1.5 rounded-2xl border-2 border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 shadow-[0_2px_0_#FDE68A] dark:shadow-[0_2px_0_#78350F] active:translate-y-[1px]"
-              >
-                <NavAdmin3DIcon size={16} />
-              </NavLink>
+              {isAdminSession && (
+                <NavLink
+                  to="/admin"
+                  title="Quản trị hệ thống (Admin)"
+                  aria-label="Quản trị hệ thống"
+                  className="md:hidden p-1.5 rounded-2xl border-2 border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 shadow-[0_2px_0_#FDE68A] dark:shadow-[0_2px_0_#78350F] active:translate-y-[1px]"
+                >
+                  <NavAdmin3DIcon size={16} />
+                </NavLink>
+              )}
 
               <button
                 type="button"

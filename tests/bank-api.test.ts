@@ -23,12 +23,18 @@ async function call(method: string, url: string, token?: string, body?: unknown)
 }
 
 async function teacherWithClass(username: string, code: string) {
+  // GV tự đăng ký phải được Admin duyệt mới đăng nhập được
   const reg = await call('POST', '/api/auth/teacher/register', undefined, {
     username,
     displayName: `GV ${username}`,
     password: 'password123',
   });
-  const token = reg.data.token as string;
+  expect(reg.status).toBe(202);
+  const admin = await call('POST', '/api/auth/admin/login', undefined, { username: 'admin', password: 'admin12345' });
+  const approve = await call('PATCH', `/api/admin/teachers/${reg.data.teacher.id}`, admin.data.token, { status: 'active' });
+  expect(approve.status).toBe(200);
+  const login = await call('POST', '/api/auth/teacher/login', undefined, { username, password: 'password123' });
+  const token = login.data.token as string;
   const cls = await call('POST', '/api/teacher/classes', token, { name: `Lớp ${code}`, customCode: code });
   const student = await call('POST', '/api/student/join', undefined, {
     classCode: code,

@@ -23,7 +23,13 @@ import {
 } from '../data/bank/loader.ts';
 import { conceptLabel } from '../data/curriculum/conceptLabels.ts';
 import { CURRICULUM_UNITS, TOTAL_NODES_COUNT, getExerciseById, getNodeById } from '../data/curriculum/index.ts';
-import { ApiHttpError, apiClient, type AssignmentInfo, type ClassroomInfo } from '../lib/apiClient.ts';
+import {
+  ApiHttpError,
+  apiClient,
+  isPendingApprovalMessage,
+  type AssignmentInfo,
+  type ClassroomInfo,
+} from '../lib/apiClient.ts';
 import { itemTitle, type PublicBankItem, type TeacherBankItem } from '../lib/bank/itemContent.ts';
 import type { Exercise, ExerciseLevel } from '../types/curriculum.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
@@ -245,16 +251,21 @@ export const TeacherPage: React.FC = () => {
     setAuthError(null);
     setBusy(true);
     try {
-      const res =
-        authTab === 'login'
-          ? await apiClient.teacherLogin({ username: username.trim(), password })
-          : await apiClient.teacherRegister({
-              username: username.trim(),
-              displayName: displayName.trim(),
-              password,
-              inviteCode: inviteCode.trim() || undefined,
-            });
-      setTeacherSession({ token: res.token, teacher: res.teacher });
+      if (authTab === 'register') {
+        // Đăng ký GV chỉ tạo yêu cầu chờ Admin duyệt, chưa được vào cổng giáo viên
+        const res = await apiClient.teacherRegister({
+          username: username.trim(),
+          displayName: displayName.trim(),
+          password,
+          inviteCode: inviteCode.trim() || undefined,
+        });
+        setAuthError(res.message);
+        setAuthTab('login');
+        setPassword('');
+      } else {
+        const res = await apiClient.teacherLogin({ username: username.trim(), password });
+        setTeacherSession({ token: res.token, teacher: res.teacher });
+      }
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Xác thực thất bại.');
     } finally {
@@ -449,6 +460,26 @@ export const TeacherPage: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  if (!state.teacherSession && state.studentSession) {
+    return (
+      <div className="max-w-md mx-auto">
+        <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-6 space-y-4 text-center shadow-[0_5px_0_#E2E8F0] dark:shadow-[0_5px_0_#090F1A]">
+          <NavTeacher3DIcon size={48} className="mx-auto" />
+          <h1 className="text-xl font-black">Khu vực dành cho Giáo viên</h1>
+          <p className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+            Bạn đang đăng nhập bằng tài khoản Học sinh (<strong>{state.studentSession.student.displayName}</strong>).
+            Học sinh không có quyền truy cập Cổng Giáo viên. Nếu bạn là giáo viên, hãy đăng xuất rồi đăng nhập ở mục Giáo viên (tài khoản mới cần Admin duyệt).
+          </p>
+          <div className="flex justify-center gap-2">
+            <DuoButton variant="green" size="sm" onClick={() => navigate('/')}>
+              Về bản đồ học
+            </DuoButton>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!state.teacherSession) {
     return (
       <div className="max-w-md mx-auto">
@@ -485,7 +516,13 @@ export const TeacherPage: React.FC = () => {
           </div>
 
           {authError && (
-            <div className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border-2 border-rose-300 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-200">
+            <div
+              className={`rounded-xl border-2 px-3 py-2 text-xs font-bold ${
+                isPendingApprovalMessage(authError)
+                  ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 text-amber-800 dark:text-amber-200'
+                  : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 text-rose-700 dark:text-rose-200'
+              }`}
+            >
               {authError}
             </div>
           )}
@@ -558,7 +595,7 @@ export const TeacherPage: React.FC = () => {
             )}
 
             <DuoButton type="submit" variant="purple" size="lg" fullWidth disabled={busy}>
-              {busy ? 'Đang xử lý...' : authTab === 'login' ? 'ĐĂNG NHẬP CỔNG GIÁO VIÊN' : 'TẠO TÀI KHOẢN GIÁO VIÊN'}
+              {busy ? 'Đang xử lý...' : authTab === 'login' ? 'ĐĂNG NHẬP CỔNG GIÁO VIÊN' : 'GỬI YÊU CẦU LÀM GIÁO VIÊN'}
             </DuoButton>
           </form>
 

@@ -176,6 +176,21 @@ export const AdminPage: React.FC = () => {
     }
   };
 
+  const handleSetStatus = async (
+    teacherId: string,
+    status: 'active' | 'suspended',
+    successMessage: string,
+  ) => {
+    if (!state.teacherSession) return;
+    try {
+      await apiClient.adminUpdateTeacher(state.teacherSession.token, teacherId, { status });
+      setNotice(successMessage);
+      await loadOverview();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Không cập nhật được trạng thái tài khoản.');
+    }
+  };
+
   const handleToggleAdmin = async (teacherId: string, nextIsAdmin: boolean) => {
     if (!state.teacherSession) return;
     try {
@@ -312,6 +327,26 @@ export const AdminPage: React.FC = () => {
       setBusy(false);
     }
   };
+
+  if (!state.teacherSession && state.studentSession) {
+    return (
+      <div className="max-w-md mx-auto">
+        <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-6 space-y-4 text-center shadow-[0_5px_0_#E2E8F0] dark:shadow-[0_5px_0_#090F1A]">
+          <NavAdmin3DIcon size={48} className="mx-auto" />
+          <h1 className="text-xl font-black">Khu vực dành cho Quản trị viên</h1>
+          <p className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+            Bạn đang đăng nhập bằng tài khoản Học sinh (<strong>{state.studentSession.student.displayName}</strong>).
+            Chỉ tài khoản Admin mới được truy cập trang này.
+          </p>
+          <div className="flex justify-center gap-2">
+            <DuoButton variant="green" size="sm" onClick={() => navigate('/')}>
+              Về bản đồ học
+            </DuoButton>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!state.teacherSession || !isAdminSession) {
     return (
@@ -459,6 +494,11 @@ export const AdminPage: React.FC = () => {
               <div className="text-2xl font-black mt-1 text-purple-600 dark:text-purple-400">
                 {overview.stats.teacherCount}
               </div>
+              {Boolean(overview.stats.pendingTeacherCount) && (
+                <div className="mt-1 text-[11px] font-black text-amber-600 dark:text-amber-400">
+                  {overview.stats.pendingTeacherCount} chờ duyệt
+                </div>
+              )}
             </div>
             <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-3.5 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
               <div className="text-[11px] font-black uppercase text-slate-400">Lớp học</div>
@@ -504,6 +544,11 @@ export const AdminPage: React.FC = () => {
                 }`}
               >
                 <Users className="h-4 w-4" /> Tài khoản Giáo viên & Admin ({overview.teachers.length})
+                {Boolean(overview.stats.pendingTeacherCount) && (
+                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-white">
+                    {overview.stats.pendingTeacherCount} chờ duyệt
+                  </span>
+                )}
               </button>
               <button
                 type="button"
@@ -540,6 +585,13 @@ export const AdminPage: React.FC = () => {
               </button>
             </div>
 
+            {tab === 'teachers' && Boolean(overview.stats.pendingTeacherCount) && (
+              <div className="rounded-2xl border-2 border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-xs font-bold text-amber-900 dark:text-amber-100">
+                Có {overview.stats.pendingTeacherCount} tài khoản đang xin làm giáo viên. Chỉ những tài khoản được bạn
+                bấm <strong>Duyệt</strong> mới vào được Cổng Giáo viên. Nếu người đó chỉ là học sinh bấm nhầm, hãy bấm <strong>Từ chối</strong>.
+              </div>
+            )}
+
             {tab === 'teachers' && (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
@@ -571,6 +623,16 @@ export const AdminPage: React.FC = () => {
                                 <Shield className="h-3.5 w-3.5" /> Giáo viên
                               </span>
                             )}
+                            {t.status === 'pending' && (
+                              <span className="ml-1.5 inline-flex rounded-xl bg-amber-500 px-2 py-1 text-[11px] font-black text-white">
+                                Chờ duyệt
+                              </span>
+                            )}
+                            {t.status === 'suspended' && (
+                              <span className="ml-1.5 inline-flex rounded-xl bg-rose-500 px-2 py-1 text-[11px] font-black text-white">
+                                Đã khóa
+                              </span>
+                            )}
                           </td>
                           <td className="py-3 px-3 font-mono text-xs text-slate-600 dark:text-slate-300">
                             {t.email || '—'}
@@ -579,7 +641,49 @@ export const AdminPage: React.FC = () => {
                             {t.classCount} lớp • {t.studentCount} HS
                           </td>
                           <td className="py-3 pl-3">
-                            <div className="flex items-center justify-end gap-2">
+                            <div className="flex items-center justify-end gap-2 flex-wrap">
+                              {t.status === 'pending' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleSetStatus(t.id, 'active', `Đã duyệt @${t.username} làm giáo viên.`)
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 hover:bg-emerald-600 px-2.5 py-1 text-xs font-black text-white cursor-pointer"
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5" /> Duyệt
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteTeacherTarget({ id: t.id, username: t.username })}
+                                    className="rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 px-2.5 py-1 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                                  >
+                                    Từ chối
+                                  </button>
+                                </>
+                              )}
+                              {t.status === 'suspended' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleSetStatus(t.id, 'active', `Đã mở khóa @${t.username}.`)
+                                  }
+                                  className="rounded-xl border-2 border-emerald-300 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 text-xs font-black hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+                                >
+                                  Mở khóa
+                                </button>
+                              )}
+                              {(t.status === 'active' || !t.status) && !isSelf && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleSetStatus(t.id, 'suspended', `Đã khóa @${t.username}, các phiên đăng nhập đã bị thu hồi.`)
+                                  }
+                                  className="rounded-xl border-2 border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-black hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                                >
+                                  Khóa
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 disabled={isSelf}
@@ -779,7 +883,7 @@ export const AdminPage: React.FC = () => {
 
                   <div>
                     <label className="block text-xs font-black uppercase text-slate-500 mb-1">
-                      Mã mời đăng ký Giáo viên (để trống = cho tự đăng ký)
+                      Mã mời tùy chọn (thêm 1 lớp chặn spam; mọi tài khoản GV mới vẫn phải chờ Admin duyệt)
                     </label>
                     <input
                       value={settingsForm.teacherInviteCode}
@@ -816,10 +920,10 @@ export const AdminPage: React.FC = () => {
                   />
                   <div>
                     <div className="text-xs font-black text-slate-900 dark:text-white">
-                      Hiển thị hộp Tài khoản Mẫu 1 chạm (admin, gv, hs, DEMO10)
+                      Bật các Tài khoản Mẫu 1 chạm (admin, gv, hs, DEMO10)
                     </div>
                     <div className="text-[11px] font-semibold text-slate-500">
-                      Tắt khi dạy học chính thức để ẩn các nút đăng nhập thử nhanh ở màn hình đăng nhập.
+                      Tắt khi dạy học chính thức để ẩn nút đăng nhập nhanh, khóa đăng nhập bằng mật khẩu mẫu và thu hồi phiên mẫu đang mở (nên đăng nhập bằng Google Admin trước khi tắt).
                     </div>
                   </div>
                 </label>

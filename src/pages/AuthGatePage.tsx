@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Cloud, ShieldCheck, Sparkles, UserPlus, Users } from 'lucide-react';
-import { apiClient } from '../lib/apiClient.ts';
+import { apiClient, isPendingApprovalMessage } from '../lib/apiClient.ts';
 import type { CompletedNodeRecord } from '../lib/engine/learningState.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import { GoogleSignInButton, useAuthConfig } from '../components/auth/GoogleSignInButton.tsx';
@@ -177,16 +177,19 @@ export const AuthGatePage: React.FC = () => {
         const res = await apiClient.adminLogin({ username: tUsername.trim(), password: tPassword });
         setTeacherSession({ token: res.token, teacher: res.teacher });
         navigate('/admin', { replace: true });
+      } else if (teacherMode === 'register') {
+        // Đăng ký GV chỉ tạo yêu cầu chờ Admin duyệt, chưa được vào cổng giáo viên
+        const res = await apiClient.teacherRegister({
+          username: tUsername.trim(),
+          displayName: tDisplayName.trim(),
+          password: tPassword,
+          inviteCode: tInviteCode.trim() || undefined,
+        });
+        setError(res.message);
+        setTeacherMode('login');
+        setTPassword('');
       } else {
-        const res =
-          teacherMode === 'login'
-            ? await apiClient.teacherLogin({ username: tUsername.trim(), password: tPassword })
-            : await apiClient.teacherRegister({
-                username: tUsername.trim(),
-                displayName: tDisplayName.trim(),
-                password: tPassword,
-                inviteCode: tInviteCode.trim() || undefined,
-              });
+        const res = await apiClient.teacherLogin({ username: tUsername.trim(), password: tPassword });
         setTeacherSession({ token: res.token, teacher: res.teacher });
         navigate(res.teacher.isAdmin ? '/admin' : '/teacher', { replace: true });
       }
@@ -328,7 +331,13 @@ export const AuthGatePage: React.FC = () => {
             </div>
 
             {error && (
-              <div className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border-2 border-rose-300 dark:border-rose-800 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-200">
+              <div
+                className={`rounded-xl border-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold ${
+                  isPendingApprovalMessage(error)
+                    ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                    : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-200'
+                }`}
+              >
                 {error}
               </div>
             )}
@@ -588,7 +597,7 @@ export const AuthGatePage: React.FC = () => {
                     </div>
                   )}
                   <DuoButton type="submit" variant="blue" size="lg" fullWidth disabled={busy}>
-                    {busy ? 'Đang xác thực...' : teacherMode === 'login' ? 'ĐĂNG NHẬP GIÁO VIÊN' : 'TẠO TÀI KHOẢN GV'}
+                    {busy ? 'Đang xác thực...' : teacherMode === 'login' ? 'ĐĂNG NHẬP GIÁO VIÊN' : 'GỬI YÊU CẦU LÀM GIÁO VIÊN'}
                   </DuoButton>
                 </form>
 

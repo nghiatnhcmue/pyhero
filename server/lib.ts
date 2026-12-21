@@ -126,6 +126,7 @@ export const SCHEMA_SQL = [
     email TEXT,
     google_sub TEXT,
     is_admin INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'active',
     pass_hash TEXT NOT NULL,
     salt TEXT NOT NULL,
     created_at TEXT NOT NULL
@@ -242,6 +243,7 @@ const MIGRATION_ALTERS = [
   'ALTER TABLE teachers ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE teachers ADD COLUMN email TEXT',
   'ALTER TABLE teachers ADD COLUMN google_sub TEXT',
+  "ALTER TABLE teachers ADD COLUMN status TEXT NOT NULL DEFAULT 'active'",
   'ALTER TABLE students ADD COLUMN email TEXT',
   'ALTER TABLE students ADD COLUMN google_sub TEXT',
   "ALTER TABLE assignments ADD COLUMN item_ids_json TEXT NOT NULL DEFAULT '[]'",
@@ -323,10 +325,33 @@ export async function getSession(db: D1DatabaseLike, request: Request): Promise<
   };
 }
 
+/** Trạng thái tài khoản giáo viên: chỉ 'active' (đã được Admin duyệt) mới được dùng quyền GV */
+export type TeacherStatus = 'pending' | 'active' | 'suspended';
+
+export const TEACHER_PENDING_MESSAGE =
+  'Tài khoản giáo viên của bạn đang chờ Admin duyệt. Khi được duyệt bạn sẽ đăng nhập được ngay.';
+export const TEACHER_SUSPENDED_MESSAGE = 'Tài khoản giáo viên này đã bị Admin tạm khóa.';
+
+/** Ném lỗi 403 nếu tài khoản giáo viên chưa được duyệt hoặc đã bị khóa */
+export function assertTeacherActive(status: string | null | undefined): void {
+  if (status === undefined || status === null || status === 'active') return;
+  if (status === 'pending') throw new HttpError(403, TEACHER_PENDING_MESSAGE, { pendingApproval: true });
+  throw new HttpError(403, TEACHER_SUSPENDED_MESSAGE, { suspended: true });
+}
+
 export async function requireRole(db: D1DatabaseLike, request: Request, role: 'teacher' | 'student'): Promise<SessionInfo> {
   const session = await getSession(db, request);
   if (!session) throw new HttpError(401, 'Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập.');
   if (session.role !== role) throw new HttpError(403, 'Bạn không có quyền truy cập chức năng này.');
+  if (role === 'teacher') {
+    // Kiểm tra mỗi lần gọi để việc khóa/thu hồi có hiệu lực ngay, kể cả với phiên đang mở
+    const row = await db
+      .prepare('SELECT status FROM teachers WHERE id = ?')
+      .bind(session.subjectId)
+      .first<{ status: string | null }>();
+    if (!row) throw new HttpError(401, 'Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập.');
+    assertTeacherActive(row.status);
+  }
   return session;
 }
 

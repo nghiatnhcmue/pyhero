@@ -22,6 +22,29 @@ async function apiCall(
   return { status: res.status, data };
 }
 
+/** GV tự đăng ký phải được Admin duyệt mới đăng nhập được: mô phỏng đúng quy trình thật */
+async function approvedTeacher(db: D1DatabaseLike, username: string, displayName: string) {
+  const reg = await apiCall(db, '/api/auth/teacher/register', {
+    method: 'POST',
+    body: { username, displayName, password: 'password123' },
+  });
+  expect(reg.status).toBe(202);
+  expect(reg.data.token).toBeUndefined();
+  const before = await apiCall(db, '/api/auth/teacher/login', { method: 'POST', body: { username, password: 'password123' } });
+  expect(before.status).toBe(403);
+  const admin = await apiCall(db, '/api/auth/admin/login', { method: 'POST', body: { username: 'admin', password: 'admin12345' } });
+  const id = (reg.data.teacher as { id: string }).id;
+  const approve = await apiCall(db, `/api/admin/teachers/${id}`, {
+    method: 'PATCH',
+    token: admin.data.token as string,
+    body: { status: 'active' },
+  });
+  expect(approve.status).toBe(200);
+  const login = await apiCall(db, '/api/auth/teacher/login', { method: 'POST', body: { username, password: 'password123' } });
+  expect(login.status).toBe(200);
+  return { id, token: login.data.token as string };
+}
+
 describe('PyHero Classroom API (D1/SQLite)', () => {
   it('runs full teacher -> classroom -> student -> boss submission -> dashboard flow', async () => {
     const db = createSqliteD1(':memory:');
@@ -31,13 +54,9 @@ describe('PyHero Classroom API (D1/SQLite)', () => {
     expect(health.status).toBe(200);
     expect(health.data.hasD1).toBe(true);
 
-    // 2. Teacher A registers
-    const regA = await apiCall(db, '/api/auth/teacher/register', {
-      method: 'POST',
-      body: { username: 'teacher_a', displayName: 'Cô Lan', password: 'password123' },
-    });
-    expect(regA.status).toBe(201);
-    const tokenA = regA.data.token as string;
+    // 2. Teacher A registers and is approved by Admin
+    const teacherA = await approvedTeacher(db, 'teacher_a', 'Cô Lan');
+    const tokenA = teacherA.token;
     expect(tokenA).toHaveLength(64);
 
     // 3. Teacher A creates class 10A1
@@ -133,24 +152,17 @@ describe('PyHero Classroom API (D1/SQLite)', () => {
     });
 
     // 9. Cross-teacher isolation check: Teacher B cannot view Teacher A's classroom
-    const regB = await apiCall(db, '/api/auth/teacher/register', {
-      method: 'POST',
-      body: { username: 'teacher_b', displayName: 'Thầy Nam', password: 'password123' },
-    });
-    const tokenB = regB.data.token as string;
+    const tokenB = (await approvedTeacher(db, 'teacher_b', 'Thầy Nam')).token;
     const forbiddenDash = await apiCall(db, `/api/teacher/classes/${classroom.id}/dashboard`, { token: tokenB });
     expect(forbiddenDash.status).toBe(404);
   });
 
   it('lets the streak drop and accepts Boss submissions for every Unit', async () => {
     const db = createSqliteD1(':memory:');
-    const reg = await apiCall(db, '/api/auth/teacher/register', {
-      method: 'POST',
-      body: { username: 'gv2', displayName: 'GV 2', password: 'password123' },
-    });
+    const reg = await approvedTeacher(db, 'gv2', 'GV 2');
     await apiCall(db, '/api/teacher/classes', {
       method: 'POST',
-      token: reg.data.token as string,
+      token: reg.token,
       body: { name: '10A3', customCode: 'STREAK' },
     });
     const join = await apiCall(db, '/api/student/join', {
@@ -182,11 +194,7 @@ describe('PyHero Classroom API (D1/SQLite)', () => {
 
   it('enforces rate-limit on repeated wrong student PINs', async () => {
     const db = createSqliteD1(':memory:');
-    const reg = await apiCall(db, '/api/auth/teacher/register', {
-      method: 'POST',
-      body: { username: 'gv1', displayName: 'GV 1', password: 'password123' },
-    });
-    const token = reg.data.token as string;
+    const token = (await approvedTeacher(db, 'gv1', 'GV 1')).token;
     const cls = await apiCall(db, '/api/teacher/classes', {
       method: 'POST',
       token,

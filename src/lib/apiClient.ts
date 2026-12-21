@@ -72,11 +72,19 @@ export interface TeacherPublic {
   displayName: string;
   email?: string | null;
   isAdmin?: boolean;
+  /** 'pending' = chờ Admin duyệt, 'active' = được làm GV, 'suspended' = bị khóa */
+  status?: 'pending' | 'active' | 'suspended';
+}
+
+/** Thông báo từ máy chủ liên quan đến việc chờ Admin duyệt giáo viên (hiển thị màu vàng thay vì đỏ) */
+export function isPendingApprovalMessage(message: string | null | undefined): boolean {
+  return Boolean(message && /chờ Admin duyệt/.test(message));
 }
 
 export interface AdminOverviewData {
   stats: {
     teacherCount: number;
+    pendingTeacherCount?: number;
     classCount: number;
     studentCount: number;
     totalXp: number;
@@ -258,7 +266,7 @@ export const apiClient = {
 
   // Teacher & Admin
   teacherRegister: (payload: { username: string; displayName: string; password: string; inviteCode?: string }) =>
-    apiFetch<{ token: string; teacher: TeacherPublic }>(
+    apiFetch<{ pendingApproval: boolean; message: string; teacher: TeacherPublic }>(
       '/api/auth/teacher/register',
       { method: 'POST', body: JSON.stringify(payload) },
     ),
@@ -290,7 +298,7 @@ export const apiClient = {
   adminUpdateTeacher: (
     token: string,
     teacherId: string,
-    payload: { isAdmin?: boolean; password?: string; displayName?: string },
+    payload: { isAdmin?: boolean; password?: string; displayName?: string; status?: 'pending' | 'active' | 'suspended' },
   ) =>
     apiFetch<{ teacher: TeacherPublic }>(
       `/api/admin/teachers/${encodeURIComponent(teacherId)}`,

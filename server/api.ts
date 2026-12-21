@@ -11,6 +11,8 @@ import type { D1DatabaseLike, Env } from './d1Types.ts';
 import { verifyGoogleIdToken } from './googleAuth.ts';
 import {
   HttpError,
+  TEACHER_PENDING_MESSAGE,
+  assertTeacherActive,
   checkOrigin,
   checkRateLimit,
   clearFailures,
@@ -40,6 +42,8 @@ const VALID_UNIT_IDS: ReadonlySet<string> = new Set(UNIT_IDS);
 /** Một lượt đồng bộ có thể kèm code của nhiều bài vừa làm */
 const SYNC_BODY_LIMIT = 512 * 1024;
 const SAFE_AVATARS = new Set(['bibi']);
+const DEMO_ACCOUNT_IDS = ['t_demo_admin', 't_demo_gv', 'st_demo_hs', 'st_demo_hs2', 'st_demo_hs3'];
+const DEMO_ACCOUNT_SET = new Set(DEMO_ACCOUNT_IDS);
 
 interface TeacherRow {
   id: string;
@@ -48,6 +52,7 @@ interface TeacherRow {
   email?: string | null;
   google_sub?: string | null;
   is_admin?: number;
+  status?: string | null;
   pass_hash: string;
   salt: string;
   created_at: string;
@@ -201,6 +206,7 @@ function serializeTeacherPublic(t: {
   display_name: string;
   email?: string | null;
   is_admin?: number;
+  status?: string | null;
 }) {
   return {
     id: t.id,
@@ -208,6 +214,7 @@ function serializeTeacherPublic(t: {
     displayName: t.display_name,
     email: t.email || null,
     isAdmin: Number(t.is_admin) === 1,
+    status: t.status || 'active',
   };
 }
 
@@ -520,10 +527,18 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       if (!s) return json({ success: true, role: null });
       if (s.role === 'teacher') {
         const t = await db
-          .prepare('SELECT id, username, display_name, email, is_admin FROM teachers WHERE id = ?')
+          .prepare('SELECT id, username, display_name, email, is_admin, status FROM teachers WHERE id = ?')
           .bind(s.subjectId)
-          .first<{ id: string; username: string; display_name: string; email: string | null; is_admin: number }>();
-        if (!t) return json({ success: true, role: null });
+          .first<{
+            id: string;
+            username: string;
+            display_name: string;
+            email: string | null;
+            is_admin: number;
+            status: string | null;
+          }>();
+        // Tài khoản chưa được duyệt hoặc bị khóa không được coi là đã đăng nhập
+        if (!t || (t.status && t.status !== 'active')) return json({ success: true, role: null });
         const serialized = serializeTeacherPublic(t);
         return json({
           success: true,
@@ -586,6 +601,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           .first<TeacherRow>();
 
         const shouldBeAdmin = isConfiguredAdminEmail(profile.email, settings.adminEmails);
+        let justRequested = false;
 
         if (!teacher) {
           if (requestedRole === 'admin' && !shouldBeAdmin) {
@@ -595,31 +611,47 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           const { hash, salt } = await hashSecret(randomHex(24));
           const id = `t_${randomHex(8)}`;
           const now = new Date().toISOString();
+          // Email nằm trong danh sách Admin được dùng ngay; mọi email khác chỉ tạo yêu cầu CHỜ DUYỆT
+          const initialStatus = shouldBeAdmin ? 'active' : 'pending';
+          justRequested = !shouldBeAdmin;
           await db
             .prepare(
-              'INSERT INTO teachers (id, username, display_name, email, google_sub, is_admin, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              'INSERT INTO teachers (id, username, display_name, email, google_sub, is_admin, status, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             )
-            .bind(id, username, profile.name, profile.email, profile.sub, shouldBeAdmin ? 1 : 0, hash, salt, now)
+            .bind(id, username, profile.name, profile.email, profile.sub, shouldBeAdmin ? 1 : 0, initialStatus, hash, salt, now)
             .run();
           teacher = (await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(id).first<TeacherRow>())!;
         } else {
           const nextIsAdmin = shouldBeAdmin ? 1 : Number(teacher.is_admin || 0);
+          const nextStatus = shouldBeAdmin ? 'active' : teacher.status || 'active';
           if (
             teacher.google_sub !== profile.sub ||
             teacher.email !== profile.email ||
-            Number(teacher.is_admin || 0) !== nextIsAdmin
+            Number(teacher.is_admin || 0) !== nextIsAdmin ||
+            (teacher.status || 'active') !== nextStatus
           ) {
             await db
-              .prepare('UPDATE teachers SET google_sub = ?, email = ?, is_admin = ? WHERE id = ?')
-              .bind(profile.sub, profile.email, nextIsAdmin, teacher.id)
+              .prepare('UPDATE teachers SET google_sub = ?, email = ?, is_admin = ?, status = ? WHERE id = ?')
+              .bind(profile.sub, profile.email, nextIsAdmin, nextStatus, teacher.id)
               .run();
             teacher.google_sub = profile.sub;
             teacher.email = profile.email;
             teacher.is_admin = nextIsAdmin;
+            teacher.status = nextStatus;
           }
-          if (requestedRole === 'admin' && Number(teacher.is_admin) !== 1) {
-            throw new HttpError(403, `Tài khoản Google (${profile.email}) không có quyền Admin.`);
-          }
+        }
+
+        // Quyền giáo viên chỉ có hiệu lực sau khi Admin duyệt: chưa duyệt thì KHÔNG cấp phiên đăng nhập
+        if (justRequested) {
+          throw new HttpError(
+            403,
+            `Đã gửi yêu cầu làm giáo viên cho ${profile.email}. ${TEACHER_PENDING_MESSAGE}`,
+            { pendingApproval: true, justRequested: true },
+          );
+        }
+        assertTeacherActive(teacher.status);
+        if (requestedRole === 'admin' && Number(teacher.is_admin) !== 1) {
+          throw new HttpError(403, `Tài khoản Google (${profile.email}) không có quyền Admin.`);
         }
 
         const token = await createSession(db, 'teacher', teacher.id);
@@ -739,6 +771,10 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       if (Number(row.is_admin) !== 1) {
         throw new HttpError(403, 'Tài khoản này không có quyền Quản trị viên (Admin).');
       }
+      if (!settings.demoAccountsEnabled && DEMO_ACCOUNT_SET.has(row.id)) {
+        throw new HttpError(403, 'Tài khoản mẫu đang bị tắt trong Cấu hình hệ thống.');
+      }
+      assertTeacherActive(row.status);
       await clearFailures(db, rateKey);
       const token = await createSession(db, 'teacher', row.id);
       return json({
@@ -753,11 +789,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const [teachersRes, classesRes, statsRow] = await Promise.all([
         db
           .prepare(
-            `SELECT t.id, t.username, t.display_name, t.email, t.is_admin, t.created_at,
+            `SELECT t.id, t.username, t.display_name, t.email, t.is_admin, t.status, t.created_at,
                     (SELECT COUNT(*) FROM classrooms c WHERE c.teacher_id = t.id) AS class_count,
                     (SELECT COUNT(*) FROM students st JOIN classrooms c2 ON st.classroom_id = c2.id WHERE c2.teacher_id = t.id) AS student_count
              FROM teachers t
-             ORDER BY t.is_admin DESC, t.created_at DESC`,
+             ORDER BY CASE t.status WHEN 'pending' THEN 0 ELSE 1 END, t.is_admin DESC, t.created_at DESC`,
           )
           .all<{
             id: string;
@@ -792,6 +828,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           .prepare(
             `SELECT
                (SELECT COUNT(*) FROM teachers) AS teacher_count,
+               (SELECT COUNT(*) FROM teachers WHERE status = 'pending') AS pending_teacher_count,
                (SELECT COUNT(*) FROM classrooms) AS class_count,
                (SELECT COUNT(*) FROM students) AS student_count,
                (SELECT COALESCE(SUM(xp), 0) FROM student_progress) AS total_xp,
@@ -801,6 +838,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           .bind(Date.now())
           .first<{
             teacher_count: number;
+            pending_teacher_count: number;
             class_count: number;
             student_count: number;
             total_xp: number;
@@ -813,6 +851,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         success: true,
         stats: {
           teacherCount: Number(statsRow?.teacher_count || 0),
+          pendingTeacherCount: Number(statsRow?.pending_teacher_count || 0),
           classCount: Number(statsRow?.class_count || 0),
           studentCount: Number(statsRow?.student_count || 0),
           totalXp: Number(statsRow?.total_xp || 0),
@@ -885,26 +924,59 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const target = await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(targetId).first<TeacherRow>();
       if (!target) throw new HttpError(404, 'Không tìm thấy tài khoản giáo viên.');
 
-      const body = await readJson<{ isAdmin?: boolean; password?: string; displayName?: string }>(request);
+      const body = await readJson<{
+        isAdmin?: boolean;
+        password?: string;
+        displayName?: string;
+        status?: string;
+      }>(request);
       if (body.isAdmin === false && target.id === admin.id) {
         throw new HttpError(400, 'Không thể tự hạ quyền Admin của chính mình.');
       }
+      if (body.status !== undefined && !['active', 'pending', 'suspended'].includes(body.status)) {
+        throw new HttpError(400, 'Trạng thái tài khoản không hợp lệ.');
+      }
+      if (body.status !== undefined && body.status !== 'active' && target.id === admin.id) {
+        throw new HttpError(400, 'Không thể tự khóa tài khoản Admin của chính mình.');
+      }
 
-      const nextIsAdmin = body.isAdmin !== undefined ? (body.isAdmin ? 1 : 0) : Number(target.is_admin || 0);
+      let nextIsAdmin = body.isAdmin !== undefined ? (body.isAdmin ? 1 : 0) : Number(target.is_admin || 0);
+      let nextStatus = body.status !== undefined ? body.status : target.status || 'active';
+      // Cấp quyền Admin cho một tài khoản đồng nghĩa với việc duyệt tài khoản đó
+      if (body.isAdmin === true && body.status === undefined) nextStatus = 'active';
+      if (nextIsAdmin === 1 && nextStatus !== 'active' && Number(target.is_admin) !== 1) {
+        nextIsAdmin = 0;
+      }
+      // Luôn phải còn ít nhất một Admin đang hoạt động
+      const losesAdmin =
+        Number(target.is_admin) === 1 && (nextIsAdmin !== 1 || nextStatus !== 'active') && (target.status || 'active') === 'active';
+      if (losesAdmin) {
+        const others = await db
+          .prepare("SELECT COUNT(*) AS n FROM teachers WHERE is_admin = 1 AND COALESCE(status, 'active') = 'active' AND id != ?")
+          .bind(target.id)
+          .first<{ n: number }>();
+        if (Number(others?.n || 0) < 1) {
+          throw new HttpError(400, 'Phải còn ít nhất một Admin đang hoạt động.');
+        }
+      }
       const nextDisplayName = body.displayName !== undefined ? str(body.displayName, 80) || target.display_name : target.display_name;
       if (body.password !== undefined) {
         const pwd = String(body.password);
         if (pwd.length < 8) throw new HttpError(400, 'Mật khẩu mới cần ít nhất 8 ký tự.');
         const { hash, salt } = await hashSecret(pwd);
         await db
-          .prepare('UPDATE teachers SET is_admin = ?, display_name = ?, pass_hash = ?, salt = ? WHERE id = ?')
-          .bind(nextIsAdmin, nextDisplayName, hash, salt, target.id)
+          .prepare('UPDATE teachers SET is_admin = ?, status = ?, display_name = ?, pass_hash = ?, salt = ? WHERE id = ?')
+          .bind(nextIsAdmin, nextStatus, nextDisplayName, hash, salt, target.id)
           .run();
       } else {
         await db
-          .prepare('UPDATE teachers SET is_admin = ?, display_name = ? WHERE id = ?')
-          .bind(nextIsAdmin, nextDisplayName, target.id)
+          .prepare('UPDATE teachers SET is_admin = ?, status = ?, display_name = ? WHERE id = ?')
+          .bind(nextIsAdmin, nextStatus, nextDisplayName, target.id)
           .run();
+      }
+      // Thu hồi quyền: khóa/đưa về chờ duyệt hoặc hạ quyền Admin thì buộc đăng nhập lại
+      if (nextStatus !== 'active' || (Number(target.is_admin) === 1 && nextIsAdmin !== 1)) {
+        await db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(target.id).run();
       }
 
       const updated = (await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(target.id).first<TeacherRow>())!;
@@ -955,7 +1027,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     }
 
     if (path === '/api/admin/settings' && method === 'PUT') {
-      await requireAdmin(db, request);
+      const { admin } = await requireAdmin(db, request);
       const body = await readJson<{
         googleClientId?: string;
         firebaseApiKey?: string;
@@ -965,6 +1037,13 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         teacherInviteCode?: string;
         demoAccountsEnabled?: boolean;
       }>(request);
+
+      if (body.demoAccountsEnabled === false && DEMO_ACCOUNT_SET.has(admin.id)) {
+        throw new HttpError(
+          400,
+          'Không thể tắt tài khoản mẫu khi đang đăng nhập bằng tài khoản admin mẫu. Hãy đăng nhập bằng Google Admin trước.',
+        );
+      }
 
       await updateRuntimeSettings(db, {
         ...(body.googleClientId !== undefined ? { googleClientId: body.googleClientId } : {}),
@@ -978,6 +1057,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const updated = await getRuntimeSettings(db, env);
       if (updated.demoAccountsEnabled) {
         await ensureDemoAccounts(db);
+      } else {
+        // Thu hồi ngay các phiên đăng nhập của tài khoản mẫu để mật khẩu công khai không còn dùng được
+        await db.batch(
+          DEMO_ACCOUNT_IDS.map((id) => db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(id)),
+        );
       }
       return json({ success: true, settings: updated });
     }
@@ -985,6 +1069,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     // ---------------- TEACHER AUTH ----------------
     if (path === '/api/auth/teacher/register' && method === 'POST') {
       const body = await readJson<{ username?: string; displayName?: string; password?: string; inviteCode?: string }>(request);
+      // Chống spam yêu cầu: mỗi IP chỉ gửi vài yêu cầu mỗi 15 phút
+      const regKey = `r:${clientIp(request)}`;
+      await checkRateLimit(db, regKey, 5);
       if (settings.teacherInviteCode && !safeEqual(str(body.inviteCode, 100), settings.teacherInviteCode)) {
         throw new HttpError(403, 'Mã mời Giáo viên chưa đúng.');
       }
@@ -1002,12 +1089,23 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const displayName = str(body.displayName, 80) || username;
       const { hash, salt } = await hashSecret(password);
       const id = `t_${randomHex(8)}`;
+      // Đăng ký tự do chỉ tạo yêu cầu CHỜ DUYỆT, không cấp phiên đăng nhập cho đến khi Admin duyệt
       await db
-        .prepare('INSERT INTO teachers (id, username, display_name, is_admin, pass_hash, salt, created_at) VALUES (?, ?, ?, 0, ?, ?, ?)')
+        .prepare(
+          "INSERT INTO teachers (id, username, display_name, is_admin, status, pass_hash, salt, created_at) VALUES (?, ?, ?, 0, 'pending', ?, ?, ?)",
+        )
         .bind(id, username, displayName, hash, salt, new Date().toISOString())
         .run();
-      const token = await createSession(db, 'teacher', id);
-      return json({ success: true, token, teacher: { id, username, displayName, email: null, isAdmin: false } }, 201);
+      await recordFailure(db, regKey);
+      return json(
+        {
+          success: true,
+          pendingApproval: true,
+          message: `Đã gửi yêu cầu tạo tài khoản giáo viên @${username}. ${TEACHER_PENDING_MESSAGE}`,
+          teacher: { id, username, displayName, email: null, isAdmin: false, status: 'pending' },
+        },
+        202,
+      );
     }
 
     if (path === '/api/auth/teacher/login' && method === 'POST') {
@@ -1023,6 +1121,10 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         throw new HttpError(401, 'Tên đăng nhập hoặc mật khẩu giáo viên chưa đúng.');
       }
       await clearFailures(db, rateKey);
+      if (!settings.demoAccountsEnabled && DEMO_ACCOUNT_SET.has(row.id)) {
+        throw new HttpError(403, 'Tài khoản mẫu đang bị tắt trong Cấu hình hệ thống.');
+      }
+      assertTeacherActive(row.status);
       const token = await createSession(db, 'teacher', row.id);
       return json({
         success: true,
@@ -1471,6 +1573,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
       await clearFailures(db, ipKey);
       await clearFailures(db, accountKey);
+      if (!settings.demoAccountsEnabled && DEMO_ACCOUNT_SET.has(row.id)) {
+        throw new HttpError(403, 'Tài khoản mẫu đang bị tắt trong Cấu hình hệ thống.');
+      }
       if (Math.random() < 0.05) {
         await pruneExpiredSessions(db).catch(() => {});
       }
