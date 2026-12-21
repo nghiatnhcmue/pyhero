@@ -107,6 +107,9 @@ export default defineConfig(({ mode }) => {
             if (id.includes('/src/data/curriculum/') || id.includes('\\src\\data\\curriculum\\')) return 'curriculum';
             const bankMatch = id.match(/[/\\]src[/\\]data[/\\]bank[/\\]bank(\d+)b?\.ts$/);
             if (bankMatch) return `bank-u${bankMatch[1]}`;
+            if (/[/\\]src[/\\]data[/\\](?:contest[/\\](?:realGraded|originalSets\d*|originalBuild)|vnoi[/\\]graded)\.ts$/.test(id)) {
+              return 'contest-items';
+            }
             return undefined;
           },
         },
@@ -141,7 +144,7 @@ export default defineConfig(({ mode }) => {
         navigateFallback: null,
         importScripts: ['/sw-guard.js'],
         globPatterns: ['**/*.{js,css,svg,woff2,png,py}'],
-        globIgnores: ['**/bank-u*.js'],
+        globIgnores: ['**/bank-u*.js', '**/contest-items-*.js'],
         runtimeCaching: [
           {
             urlPattern: ({ request }) => request.mode === 'navigate',
@@ -155,6 +158,15 @@ export default defineConfig(({ mode }) => {
               cacheName: 'pyhero-bank-chunks-v1',
               cacheableResponse: { statuses: [0, 200] },
               expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 60 },
+            },
+          },
+          {
+            urlPattern: ({ url }) => /\/assets\/contest-items-.*\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'pyhero-contest-chunks-v1',
+              cacheableResponse: { statuses: [0, 200] },
+              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 60 },
             },
           },
           {

@@ -12,6 +12,7 @@ import { ClassroomPage } from './pages/ClassroomPage.tsx';
 import { TeacherPage } from './pages/TeacherPage.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
 import { BankPage, SetPlayPage } from './pages/BankPage.tsx';
+import { TeamPage } from './pages/TeamPage.tsx';
 
 const AppRoutes: React.FC = () => {
   const { authLoading, isAuthenticated } = useAppStore();
@@ -72,6 +73,14 @@ const AppRoutes: React.FC = () => {
         element={
           <AppShell>
             <PlaygroundPage />
+          </AppShell>
+        }
+      />
+      <Route
+        path="/team"
+        element={
+          <AppShell>
+            <TeamPage />
           </AppShell>
         }
       />

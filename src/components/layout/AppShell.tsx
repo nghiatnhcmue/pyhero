@@ -19,6 +19,7 @@ import {
   PyHeroWordmark,
   Sound3DIcon,
   Sun3DIcon,
+  TrophyPodium3DIcon,
 } from '../icons/PyHeroIcons.tsx';
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -36,7 +37,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const isWideRoute =
     location.pathname.startsWith('/teacher') ||
     location.pathname.startsWith('/admin') ||
-    location.pathname.startsWith('/bank');
+    location.pathname.startsWith('/bank') ||
+    location.pathname.startsWith('/team');
 
   const isAdminSession = Boolean(state.teacherSession?.teacher.isAdmin);
   const isTeacherSession = Boolean(state.teacherSession);
@@ -52,6 +54,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       visible: true,
     },
     { to: '/playground', label: 'Sân chơi', Icon: NavPlayground3DIcon, badge: 0, desktopOnly: false, visible: true },
+    { to: '/team', label: 'Đội tuyển', Icon: TrophyPodium3DIcon, badge: 0, desktopOnly: false, visible: true },
     { to: '/classroom', label: 'Lớp học', Icon: NavClassroom3DIcon, badge: 0, desktopOnly: false, visible: true },
     { to: '/teacher', label: 'Giáo viên', Icon: NavTeacher3DIcon, badge: 0, desktopOnly: true, visible: isTeacherSession },
     { to: '/admin', label: 'Quản trị', Icon: NavAdmin3DIcon, badge: 0, desktopOnly: true, visible: isAdminSession },
@@ -274,7 +277,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
       {/* Bottom Tab Mobile */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#101927]/95 backdrop-blur border-t-2 border-slate-200 dark:border-slate-800 safe-bottom">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-6">
           {navItems
             .filter((item) => !item.desktopOnly)
             .map((item) => {
@@ -285,17 +288,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 to={item.to}
                 end={item.to === '/'}
                 className={({ isActive }) =>
-                  `relative flex flex-col items-center justify-center py-2 text-[11px] font-black transition-transform ${
+                  `relative flex flex-col items-center justify-center py-2 px-0.5 text-[10px] tracking-tight font-black transition-transform ${
                     isActive
                       ? 'text-[#58CC02] scale-105'
                       : 'text-slate-500 dark:text-slate-400'
                   }`
                 }
               >
-                <Icon size={24} className="mb-0.5" />
-                <span>{item.label}</span>
+                <Icon size={22} className="mb-0.5" />
+                <span className="truncate max-w-full">{item.label}</span>
                 {item.badge > 0 && (
-                  <span className="absolute top-1.5 right-3 h-4 min-w-[16px] rounded-full bg-rose-500 px-1 text-[10px] font-black text-white flex items-center justify-center">
+                  <span className="absolute top-1 right-2 h-4 min-w-[16px] rounded-full bg-rose-500 px-1 text-[10px] font-black text-white flex items-center justify-center">
                     {item.badge}
                   </span>
                 )}

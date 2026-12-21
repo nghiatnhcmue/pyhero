@@ -12,6 +12,7 @@ import {
   Plus,
   ShieldCheck,
   Trash2,
+  Trophy,
   UserPlus,
   Users,
   X,
@@ -35,6 +36,7 @@ import type { Exercise, ExerciseLevel } from '../types/curriculum.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import { AssignmentResultsModal } from '../components/teacher/AssignmentResultsModal.tsx';
 import { TeacherBankTab } from '../components/teacher/TeacherBankTab.tsx';
+import { TeacherContestPanel } from '../components/teacher/TeacherContestPanel.tsx';
 import { GoogleSignInButton, useAuthConfig } from '../components/auth/GoogleSignInButton.tsx';
 import { StudentAvatarMedallion } from '../components/icons/HeroAvatars.tsx';
 import {
@@ -125,7 +127,7 @@ export const TeacherPage: React.FC = () => {
   const [classes, setClasses] = useState<TeacherClassSummary[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
-  const [dashTab, setDashTab] = useState<'roster' | 'assign' | 'mistakes' | 'students' | 'bank'>('roster');
+  const [dashTab, setDashTab] = useState<'roster' | 'assign' | 'mistakes' | 'students' | 'bank' | 'contest'>('roster');
   const [notice, setNotice] = useState<string | null>(null);
 
   // Modal Tạo lớp mới
@@ -790,6 +792,7 @@ export const TeacherPage: React.FC = () => {
                 { id: 'roster', label: 'Bảng điểm & Code Boss', icon: Users },
                 { id: 'assign', label: 'Giao bài & Mở Chuyên đề', icon: BookOpenCheck },
                 { id: 'bank', label: 'Soạn bài & Kho GV', icon: FileEdit },
+                { id: 'contest', label: 'Đội tuyển (Đề thi)', icon: Trophy },
                 { id: 'mistakes', label: 'Phân tích Lỗi sai', icon: BarChart3 },
                 { id: 'students', label: 'Quản lý Học sinh', icon: UserPlus },
               ].map((t) => {
@@ -1250,6 +1253,11 @@ export const TeacherPage: React.FC = () => {
                   void refreshBankForAssign();
                 }}
               />
+            )}
+
+            {/* Tab 6: Đội tuyển (Đề thi) */}
+            {dashTab === 'contest' && state.teacherSession && (
+              <TeacherContestPanel token={state.teacherSession.token} />
             )}
           </div>
         </div>

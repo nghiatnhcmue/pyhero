@@ -7,6 +7,7 @@ import {
   sanitizeAssignedItems,
   saveItemResults,
 } from './bankRoutes.ts';
+import { contestCleanupStatements, ensureContestSchema, handleContestApi } from './contestRoutes.ts';
 import type { D1DatabaseLike, Env } from './d1Types.ts';
 import { verifyGoogleIdToken } from './googleAuth.ts';
 import {
@@ -996,9 +997,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         .prepare('SELECT id FROM classrooms WHERE teacher_id = ?')
         .bind(targetId)
         .all<{ id: string }>();
+      await ensureContestSchema(db);
       await db.batch([
-        ...clsRows.results.flatMap((c) => deleteClassroomStatements(db, c.id)),
+        ...clsRows.results.flatMap((c) => [...deleteClassroomStatements(db, c.id), ...contestCleanupStatements(db, { classroomId: c.id })]),
         ...deleteAuthorStatements(db, targetId),
+        db.prepare('DELETE FROM contest_sets WHERE teacher_id = ?').bind(targetId),
         db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(targetId),
         db.prepare('DELETE FROM teachers WHERE id = ?').bind(targetId),
       ]);
@@ -1011,7 +1014,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const classId = adminClassMatch[1];
       const cls = await db.prepare('SELECT id FROM classrooms WHERE id = ?').bind(classId).first();
       if (!cls) throw new HttpError(404, 'Không tìm thấy lớp học.');
-      await db.batch(deleteClassroomStatements(db, classId));
+      await ensureContestSchema(db);
+      await db.batch([...deleteClassroomStatements(db, classId), ...contestCleanupStatements(db, { classroomId: classId })]);
       return json({ success: true });
     }
 
@@ -1290,9 +1294,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const st = await db.prepare('SELECT * FROM students WHERE id = ?').bind(deleteStudentMatch[1]).first<StudentRow>();
       if (!st) throw new HttpError(404, 'Không tìm thấy học sinh.');
       await requireTeacherClassroom(db, s.subjectId, st.classroom_id);
+      await ensureContestSchema(db);
       await db.batch([
         db.prepare('DELETE FROM boss_submissions WHERE student_id = ?').bind(st.id),
         db.prepare('DELETE FROM item_results WHERE student_id = ?').bind(st.id),
+        ...contestCleanupStatements(db, { studentId: st.id }),
         db.prepare('DELETE FROM student_progress WHERE student_id = ?').bind(st.id),
         db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(st.id),
         db.prepare('DELETE FROM students WHERE id = ?').bind(st.id),
@@ -1779,7 +1785,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       return json({ success: true, id, createdAt: now }, 201);
     }
 
-    return (await handleBankApi(db, request, path, url)) ?? fail(404, 'Không tìm thấy API.');
+    return (
+      (await handleBankApi(db, request, path, url)) ??
+      (await handleContestApi(db, request, path, env)) ??
+      fail(404, 'Không tìm thấy API.')
+    );
   } catch (err) {
     if (err instanceof HttpError) {
       return fail(err.status, err.message, err.extra);
