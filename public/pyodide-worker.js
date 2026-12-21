@@ -32,10 +32,12 @@ async function fetchRuntimeSource() {
  */
 function lockDownWorker(pyodide) {
   pyodide.runPython(`
-import sys
-for _name in ('js', 'pyodide_js', 'pyodide', 'pyodide.code', 'pyodide.ffi', 'pyodide.http', '_pyodide', '_pyodide_core'):
-    sys.modules[_name] = None
-del sys, _name
+def _pyhero_lockdown():
+    import sys as _sys
+    for _name in ('js', 'pyodide_js', 'pyodide', 'pyodide.code', 'pyodide.ffi', 'pyodide.http', '_pyodide', '_pyodide_core'):
+        _sys.modules[_name] = None
+_pyhero_lockdown()
+del _pyhero_lockdown
 `);
   const blocked = ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebTransport', 'EventSource', 'caches', 'indexedDB', 'importScripts', 'Worker', 'BroadcastChannel'];
   for (const name of blocked) {

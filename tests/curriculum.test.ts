@@ -82,6 +82,21 @@ describe.skipIf(!hasPython())('Bộ chạy Python', () => {
     expect(run('print("A")\nexit()\nprint("B")')).toMatchObject({ ok: true, stdout: 'A\n' });
   });
 
+  it('lockDownWorker trong pyodide-worker.js không làm mất sys của pyhero_exec', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const workerSrc = fs.readFileSync(path.join(process.cwd(), 'public', 'pyodide-worker.js'), 'utf-8');
+    const match = workerSrc.match(/pyodide\.runPython\(`([\s\S]*?)`\);/);
+    expect(match).not.toBeNull();
+    const lockdownPy = match![1];
+    const r = runPythonBatch([
+      {
+        code: `${fs.readFileSync(path.join(process.cwd(), 'public', 'pyhero-runtime.py'), 'utf-8')}\n${lockdownPy}\nres = pyhero_exec('print("OK")')\nassert res['ok'], res['errorRaw']\nassert res['stdout'] == 'OK\\n', res\nprint('LOCKDOWN_OK')`,
+      },
+    ])[0];
+    expect(r).toMatchObject({ ok: true, stdout: 'LOCKDOWN_OK\n' });
+  });
+
   it('giữ phần đã in trước khi lỗi và chỉ ra đúng dòng trong code học sinh', () => {
     const r = run('def f(x):\n    return 10 / x\n\nprint("A")\nprint(f(0))');
     expect(r).toMatchObject({ ok: false, stdout: 'A\n', errorLine: 2 });
