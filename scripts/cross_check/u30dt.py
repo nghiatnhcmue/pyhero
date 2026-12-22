@@ -160,17 +160,15 @@ def _(stdin):
 
 # ===== TP.HCM =====
 def _hcm21a(r):
-    p = r.randint(4, 2777)
+    p = r.randint(4, r.choice([12, 120, 2777]))
     return f"{sum(len(str(x)) for x in range(4, p + 1))}\n"
 
 
 @check("dt-hcm21-a", _hcm21a)
 def _(stdin):
     n = int(stdin)
-    p = 3
-    while sum(len(str(x)) for x in range(4, p + 1)) != n:
-        p += 1
-    return str(p)
+    # Hàng chục có từ trang 10, hàng trăm có từ trang 100...; bỏ 3 chữ số của ba trang đầu
+    return str(next(p for p in range(3, n + 4) if sum(max(0, p + 1 - 10 ** k) for k in range(6)) - 3 == n))
 
 
 def _hcm21b(r):

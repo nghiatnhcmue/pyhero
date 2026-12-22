@@ -4,11 +4,17 @@ import type { ContestProblemRef, ContestScoring } from '../../data/contest/types
 /** AC đúng, WA sai kết quả, TLE quá giờ, RE lỗi khi chạy, SKIP không chấm vì đã quá giờ nhiều lần */
 export type TestVerdict = 'AC' | 'WA' | 'TLE' | 'RE' | 'SKIP';
 
-export interface SubmissionRecord {
-  /** Phút thứ mấy kể từ lúc bắt đầu thi (làm tròn xuống) */
-  atMin: number;
+/** Kết quả chấm một lần nộp */
+export interface TestTally {
   passed: number;
   total: number;
+  /** Phần điểm đạt được, từ 0 tới 1, khi các test không bằng điểm nhau. Không ghi thì mỗi test một phần bằng nhau. */
+  share?: number;
+}
+
+export interface SubmissionRecord extends TestTally {
+  /** Phút thứ mấy kể từ lúc bắt đầu thi (làm tròn xuống) */
+  atMin: number;
   verdicts: TestVerdict[];
 }
 
@@ -20,16 +26,21 @@ export interface ProblemStanding {
   submissions: SubmissionRecord[];
 }
 
-/** Điểm OI: điểm tối đa nhân tỉ lệ test đạt, làm tròn 2 chữ số như Themis */
-export function oiScore(points: number, passed: number, total: number): number {
+/** Phần điểm đạt được, từ 0 tới 1 */
+export function shareOf({ passed, total, share }: TestTally): number {
   if (total <= 0 || passed <= 0) return 0;
-  return Math.round(((points * Math.min(passed, total)) / total) * 100) / 100;
+  return passed >= total ? 1 : (share ?? passed / total);
+}
+
+/** Điểm OI: điểm tối đa nhân phần điểm đạt được, làm tròn 2 chữ số như Themis */
+export function oiScore(points: number, tally: TestTally): number {
+  return Math.round(points * shareOf(tally) * 100) / 100;
 }
 
 /** OI tính theo lần nộp cuối, giống chấm bài thi thật: chấm tệp còn lại trong máy lúc hết giờ */
 export function problemOiScore(p: ProblemStanding): number {
   const last = p.submissions[p.submissions.length - 1];
-  return last ? oiScore(p.points, last.passed, last.total) : 0;
+  return last ? oiScore(p.points, last) : 0;
 }
 
 export interface IcpcProblemResult {

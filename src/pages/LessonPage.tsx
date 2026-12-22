@@ -55,6 +55,7 @@ import { CodeBossView, type CodeSubmission } from '../components/lesson/CodeBoss
 import { LessonSummary, type LessonSummaryData } from '../components/lesson/LessonSummary.tsx';
 import { TheoryIntro } from '../components/lesson/TheoryIntro.tsx';
 import { BibiMascot } from '../components/ui/BibiMascot.tsx';
+import { Dialog } from '../components/ui/Dialog.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
 import { MacCodeWindow } from '../components/ui/MacCodeWindow.tsx';
 
@@ -805,33 +806,37 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
 
       {/* Modal Hết Tim */}
       {outOfHearts && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="max-w-md w-full rounded-3xl border-2 border-rose-300 dark:border-rose-800 bg-white dark:bg-[#131F2E] p-6 text-center space-y-4 shadow-2xl animate-pop">
-            <BibiMascot mood="encouraging" size={114} className="justify-center" />
-            <div className="flex justify-center gap-1.5">
-              {Array.from({ length: 5 }, (_, i) => (
-                <Heart3DIcon key={i} size={26} filled={false} />
-              ))}
-            </div>
-            <h2 className="text-xl font-black text-slate-900 dark:text-white">Bạn đã hết 5 Tim rồi!</h2>
-            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-              Đừng lo! Hãy vào <strong>Phòng luyện Hồi tim</strong> ôn nhanh 5 câu để nhận ngay +1 Tim và tiếp tục chinh phục Python.
-            </p>
-            <div className="space-y-3 pt-1">
-              <DuoButton
-                variant="green"
-                size="lg"
-                fullWidth
-                onClick={() => navigate('/practice/hearts')}
-              >
-                <NavPractice3DIcon size={22} /> LUYỆN TẬP HỒI TIM NGAY (+1 TIM)
-              </DuoButton>
-              <DuoButton variant="outline" fullWidth onClick={() => navigate('/')}>
-                Quay về Bản đồ học
-              </DuoButton>
-            </div>
+        <Dialog
+          label="Đã hết tim"
+          onClose={() => navigate('/')}
+          closeOnEscape={false}
+          tone="danger"
+          className="max-w-md p-6 text-center space-y-4"
+        >
+          <BibiMascot mood="encouraging" size={114} className="justify-center" />
+          <div className="flex justify-center gap-1.5">
+            {Array.from({ length: 5 }, (_, i) => (
+              <Heart3DIcon key={i} size={26} filled={false} />
+            ))}
           </div>
-        </div>
+          <h2 className="text-xl font-black text-slate-900 dark:text-white">Bạn đã hết 5 Tim rồi!</h2>
+          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+            Đừng lo! Hãy vào <strong>Phòng luyện Hồi tim</strong> ôn nhanh 5 câu để nhận ngay +1 Tim và tiếp tục chinh phục Python.
+          </p>
+          <div className="space-y-3 pt-1">
+            <DuoButton
+              variant="green"
+              size="lg"
+              fullWidth
+              onClick={() => navigate('/practice/hearts')}
+            >
+              <NavPractice3DIcon size={22} /> LUYỆN TẬP HỒI TIM NGAY (+1 TIM)
+            </DuoButton>
+            <DuoButton variant="outline" fullWidth onClick={() => navigate('/')}>
+              Quay về Bản đồ học
+            </DuoButton>
+          </div>
+        </Dialog>
       )}
     </div>
   );

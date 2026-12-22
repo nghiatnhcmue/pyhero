@@ -43,6 +43,10 @@ def _convex_and_queries(r):
             break
     queries = [(r.randint(-14, 14), r.randint(-14, 14)) for _ in range(r.randint(0, 12))]
     queries.extend(r.sample(poly, min(len(poly), 2)))
+    # Điểm nằm trên đường kéo dài của một cạnh
+    k = r.randrange(len(poly))
+    (x1, y1), (x2, y2) = poly[k - 1], poly[k]
+    queries.append(r.choice([(2 * x2 - x1, 2 * y2 - y1), (2 * x1 - x2, 2 * y1 - y2)]))
     return poly, queries
 
 

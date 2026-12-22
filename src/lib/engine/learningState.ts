@@ -11,7 +11,10 @@ import {
 export interface CompletedNodeRecord {
   bestAccuracy: number;
   xpEarned: number;
+  /** Lần làm gần nhất */
   completedAt: string;
+  /** Lần đầu xong, do máy chủ ghi */
+  firstAt?: string;
   attempts: number;
 }
 
@@ -191,6 +194,8 @@ export function applyItemAttempt<T extends LearningProgress>(state: T, attempt: 
   const xpGain = previewItemXp(state, attempt);
   const next = xpGain > 0 ? applyActivity(state, xpGain, toDateStr(now)) : state;
   const code = attempt.code?.slice(0, MAX_SAVED_CODE) ?? existing?.code;
+  // Bài được sửa bộ test thì số đạt cũ có thể vượt quá tổng số test mới
+  const passedTests = Math.min(attempt.totalTests, Math.max(attempt.passedTests, existing?.passedTests ?? 0));
   return {
     ...next,
     itemResults: {
@@ -199,7 +204,7 @@ export function applyItemAttempt<T extends LearningProgress>(state: T, attempt: 
         passed: attempt.passed || Boolean(existing?.passed),
         firstTry: existing ? existing.firstTry : attempt.passed,
         attempts: (existing?.attempts ?? 0) + 1,
-        passedTests: Math.max(attempt.passedTests, existing?.passedTests ?? 0),
+        passedTests,
         totalTests: attempt.totalTests,
         ...(code === undefined ? {} : { code }),
         updatedAt: now.toISOString(),
@@ -242,9 +247,19 @@ export function mergeItemResults(
   const next = { ...local };
   for (const [id, theirs] of Object.entries(other ?? {})) {
     const mine = next[id];
-    next[id] = mine
-      ? { ...mine, passed: mine.passed || theirs.passed, attempts: Math.max(mine.attempts, theirs.attempts) }
-      : theirs;
+    if (!mine) {
+      next[id] = theirs;
+      continue;
+    }
+    // Số test đạt và tổng số test phải đi cùng nhau: lấy trọn cặp của bên làm được nhiều hơn
+    const best = theirs.passedTests / (theirs.totalTests || 1) > mine.passedTests / (mine.totalTests || 1) ? theirs : mine;
+    next[id] = {
+      ...mine,
+      passed: mine.passed || theirs.passed,
+      attempts: Math.max(mine.attempts, theirs.attempts),
+      passedTests: best.passedTests,
+      totalTests: best.totalTests,
+    };
   }
   return next;
 }

@@ -36,6 +36,11 @@ export const TOTAL_UNITS_COUNT = UNIT_IDS.length;
  */
 export const BOSS_NODE_IDS: ReadonlySet<string> = new Set(UNIT_IDS.map((id) => `${id}-node-5`));
 
+/** Chặng phải xong để coi là đã học xong Unit; Thực hành và Luyện thêm là phần cộng thêm */
+export function requiredNodeIds(unitId: string, withBoss = true): string[] {
+  return (withBoss ? [1, 2, 3, 4, 5] : [1, 2, 3, 4]).map((n) => `${unitId}-node-${n}`);
+}
+
 /** Câu có sẵn của PyHero: trong lộ trình (u6-n2-e1, u6-n6-c1, u6-n5-boss) hoặc trong kho riêng (b6-07) */
 export const SYSTEM_ITEM_ID = /^(?:u(?:[1-9]|1\d|2[0-3])-n[1-7]-(?:e\d{1,2}|c\d|boss)|b(?:[1-9]|1\d|2[0-3])-\d{2})$/;
 

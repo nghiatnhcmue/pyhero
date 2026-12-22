@@ -5,6 +5,12 @@
 @layer base {
   :root {
     font-family: 'Nunito Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    color-scheme: light;
+  }
+
+  /* Thanh cuộn, lịch chọn ngày và danh sách thả xuống do trình duyệt vẽ cũng tối theo */
+  :root.dark {
+    color-scheme: dark;
   }
 
   code, pre, textarea.code-font, .font-mono {

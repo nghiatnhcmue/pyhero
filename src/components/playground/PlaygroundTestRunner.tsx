@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardPlus,
@@ -37,9 +37,8 @@ interface PlaygroundTestRunnerProps {
   useFileMode: boolean;
   otherFiles: Record<string, string>;
   currentStdin: string;
-  currentStdout: string;
   tests: PlaygroundTestCase[];
-  onTestsChange: (next: PlaygroundTestCase[]) => void;
+  onTestsChange: React.Dispatch<React.SetStateAction<PlaygroundTestCase[]>>;
   onLoadIntoConsole: (tc: PlaygroundTestCase) => void;
 }
 
@@ -53,72 +52,72 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
   useFileMode,
   otherFiles,
   currentStdin,
-  currentStdout,
   tests,
   onTestsChange,
   onLoadIntoConsole,
 }) => {
   const [runningAll, setRunningAll] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [records, setRecords] = useState<Record<string, TestRunRecord>>({});
+  /** Tăng lên mỗi khi code đổi, để kết quả chấm của code cũ không hiện lên code mới */
+  const codeVersion = useRef(0);
 
-  const addEmptyTest = () => {
-    onTestsChange([
-      ...tests,
-      { id: makeTestId(), label: `Test #${tests.length + 1}`, input: '', expected: '' },
-    ]);
-  };
+  useEffect(() => {
+    codeVersion.current += 1;
+    setRecords({});
+    setNotice(null);
+  }, [code, ioFile, useFileMode, otherFiles]);
 
-  const addFromCurrent = () => {
-    onTestsChange([
-      ...tests,
-      {
-        id: makeTestId(),
-        label: `Test #${tests.length + 1}`,
-        input: currentStdin,
-        expected: normalizeOutput(currentStdout),
-      },
-    ]);
+  const runWith = (stdin: string) =>
+    runPythonCode(code, {
+      stdin,
+      echoPrompt: false,
+      ioFile: useFileMode && ioFile.trim() ? ioFile.trim() : undefined,
+      virtualFiles: Object.keys(otherFiles).length > 0 ? otherFiles : undefined,
+    });
+
+  const addTest = (input: string, expected: string) =>
+    onTestsChange((prev) => [...prev, { id: makeTestId(), label: `Test #${prev.length + 1}`, input, expected }]);
+
+  // Chạy lại đúng như lúc chấm: màn hình Console có cả lời nhắc input() nên không dùng làm đáp án được
+  const addFromCurrent = async () => {
+    setCapturing(true);
+    setNotice(null);
+    const res = await runWith(currentStdin);
+    setCapturing(false);
+    if (res.ok) addTest(currentStdin, normalizeOutput(res.stdout));
+    else setNotice(`Chưa lấy được kết quả vì code đang lỗi: ${res.translatedError?.titleVi ?? res.errorRaw}`);
   };
 
   const updateTest = (id: string, patch: Partial<PlaygroundTestCase>) => {
-    onTestsChange(tests.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-    setRecords((prev) => {
-      if (!(id in prev)) return prev;
-      const copy = { ...prev };
-      delete copy[id];
-      return copy;
-    });
+    onTestsChange((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    // Đổi tên test thì kết quả chấm vẫn đúng, đổi dữ liệu thì phải chấm lại
+    if (patch.input === undefined && patch.expected === undefined) return;
+    setRecords(({ [id]: _old, ...rest }) => rest);
   };
 
   const removeTest = (id: string) => {
-    onTestsChange(tests.filter((t) => t.id !== id));
-    setRecords((prev) => {
-      const copy = { ...prev };
-      delete copy[id];
-      return copy;
-    });
+    onTestsChange((prev) => prev.filter((t) => t.id !== id));
+    setRecords(({ [id]: _old, ...rest }) => rest);
   };
 
   const runAllTests = async () => {
     if (tests.length === 0) return;
+    const version = codeVersion.current;
     setRunningAll(true);
-    const nextRecords: Record<string, TestRunRecord> = {};
-    const hasOther = Object.keys(otherFiles).length > 0;
+    setRecords({});
     for (const tc of tests) {
       const t0 = performance.now();
-      const res = await runPythonCode(code, {
-        stdin: tc.input,
-        echoPrompt: false,
-        ioFile: useFileMode && ioFile.trim() ? ioFile.trim() : undefined,
-        virtualFiles: hasOther ? otherFiles : undefined,
-      });
+      const res = await runWith(tc.input);
+      if (codeVersion.current !== version) break;
       const durationMs = res.durationMs ?? Math.round(performance.now() - t0);
-      const normActual = normalizeOutput(res.stdout);
-      const normExpected = normalizeOutput(tc.expected);
-      const passed = res.ok && normActual === normExpected;
+      const passed = res.ok && normalizeOutput(res.stdout) === normalizeOutput(tc.expected);
       const trailingDiff = passed && res.stdout.trimEnd() !== tc.expected.trimEnd();
-      nextRecords[tc.id] = { passed, ok: res.ok, actual: res.stdout, durationMs, trailingDiff, result: res };
-      setRecords({ ...nextRecords });
+      setRecords((prev) => ({
+        ...prev,
+        [tc.id]: { passed, ok: res.ok, actual: res.stdout, durationMs, trailingDiff, result: res },
+      }));
     }
     setRunningAll(false);
   };
@@ -131,17 +130,17 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <DuoButton type="button" variant="outline" size="sm" onClick={addEmptyTest}>
+          <DuoButton type="button" variant="outline" size="sm" onClick={() => addTest('', '')}>
             <Plus className="h-3.5 w-3.5" /> Thêm test
           </DuoButton>
           <button
             type="button"
-            onClick={addFromCurrent}
-            disabled={!currentStdin && !currentStdout}
-            title="Lấy dữ liệu nhập và kết quả in hiện tại tạo thành test"
+            onClick={() => void addFromCurrent()}
+            disabled={capturing || runningAll || !code.trim()}
+            title="Chạy code với dữ liệu nhập hiện tại rồi lấy kết quả làm đáp án"
             className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
           >
-            <ClipboardPlus className="h-3.5 w-3.5 text-sky-500" /> Lấy từ hiện tại
+            <ClipboardPlus className="h-3.5 w-3.5 text-sky-500" /> {capturing ? 'Đang chạy...' : 'Lấy từ hiện tại'}
           </button>
         </div>
 
@@ -156,6 +155,12 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
           {runningAll ? 'Đang chấm...' : `Chạy ${tests.length} test`}
         </DuoButton>
       </div>
+
+      {notice && (
+        <p role="alert" className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-1.5 text-[11px] font-bold text-rose-800 dark:text-rose-200">
+          {notice}
+        </p>
+      )}
 
       {useFileMode && ioFile.trim() && (
         <div className="text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-xl px-3 py-1.5">
@@ -185,7 +190,7 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
             Chưa có test case nào
           </p>
           <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            Thêm bộ dữ liệu riêng hoặc bấm <strong>Lấy từ hiện tại</strong> sau khi chạy code để tự chấm và so diff từng dòng.
+            Thêm bộ dữ liệu riêng hoặc bấm <strong>Lấy từ hiện tại</strong> để lấy kết quả của code làm đáp án, rồi tự chấm và so diff từng dòng.
           </p>
         </div>
       ) : (

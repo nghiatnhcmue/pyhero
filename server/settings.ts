@@ -51,10 +51,9 @@ export async function getRuntimeSettings(db: D1DatabaseLike, env: Env): Promise<
     return fallback;
   };
 
-  let demoAccountsEnabled = env.DISABLE_DEMO_ACCOUNTS !== '1';
-  if (map.has(SETTING_KEYS.demoAccountsEnabled)) {
-    demoAccountsEnabled = map.get(SETTING_KEYS.demoAccountsEnabled) !== '0';
-  }
+  // DISABLE_DEMO_ACCOUNTS=1 là công tắc tắt hẳn: trang Admin gửi cả biểu mẫu mỗi lần lưu, nên nếu giá trị đã lưu
+  // được ưu tiên hơn thì chỉ cần từng bấm Lưu một lần là biến này mất tác dụng
+  const demoAccountsEnabled = env.DISABLE_DEMO_ACCOUNTS !== '1' && map.get(SETTING_KEYS.demoAccountsEnabled) !== '0';
 
   const firebaseProjectId = pick(
     SETTING_KEYS.firebaseProjectId,

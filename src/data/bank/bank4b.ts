@@ -22,6 +22,7 @@ export const bank4b: Exercise[] = [
           ['3', '3\n2\n1\nPhóng!'],
           ['1', '1\nPhóng!'],
           ['5', '5\n4\n3\n2\n1\nPhóng!', 'Kiểm tra số cuối cùng trước chữ Phóng! phải là 1.'],
+          ['10', '10\n9\n8\n7\n6\n5\n4\n3\n2\n1\nPhóng!', 'n có hai chữ số.'],
         ],
         start: 'n = int(input())\n# Đếm ngược từ n về 1\n',
         sol: 'n = int(input())\nfor i in range(n, 0, -1):\n    print(i)\nprint("Phóng!")',
@@ -61,6 +62,7 @@ export const bank4b: Exercise[] = [
           ['3', '1 -> 1\n2 -> 4\n3 -> 9'],
           ['1', '1 -> 1'],
           ['5', '1 -> 1\n2 -> 4\n3 -> 9\n4 -> 16\n5 -> 25', 'Thử với n lớn hơn.'],
+          ['11', '1 -> 1\n2 -> 4\n3 -> 9\n4 -> 16\n5 -> 25\n6 -> 36\n7 -> 49\n8 -> 64\n9 -> 81\n10 -> 100\n11 -> 121', 'Có số từ hai chữ số trở lên.'],
         ],
         sol: 'n = int(input())\nfor i in range(1, n + 1):\n    print(i, "->", i * i)',
         hints: [
@@ -82,6 +84,9 @@ export const bank4b: Exercise[] = [
           ['3\n0\n0\n0', '0 0 3'],
           ['4\n-5\n-4\n-3\n-2', '0 4 0', 'Toàn số âm.'],
           ['1\n9', '1 0 0', 'Chỉ có một số.'],
+          ['1\n0', '0 0 1', 'Chỉ có một số 0.'],
+          ['3\n5\n1\n2', '3 0 0', 'Tất cả đều dương.'],
+          ['2\n-1\n-8', '0 2 0', 'Tất cả đều âm.'],
         ],
         sol: 'n = int(input())\nduong = 0\nam = 0\nkhong = 0\nfor i in range(n):\n    x = int(input())\n    if x > 0:\n        duong += 1\n    elif x < 0:\n        am += 1\n    else:\n        khong += 1\nprint(duong, am, khong)',
         hints: [
@@ -103,6 +108,8 @@ export const bank4b: Exercise[] = [
           ['1', '1'],
           ['10', '385', 'Mười số đầu tiên.'],
           ['100', '338350', 'Giá trị n lớn hơn.'],
+          ['2', '5', 'n bằng 2.'],
+          ['1000', '333833500', 'n lớn nhất theo đề.'],
         ],
         sol: 'n = int(input())\ntong = 0\nfor i in range(1, n + 1):\n    tong += i * i\nprint(tong)',
         hints: [
@@ -123,6 +130,9 @@ export const bank4b: Exercise[] = [
           ['fizz_buzz(5)', "'1 2 Fizz 4 Buzz'"],
           ['fizz_buzz(1)', "'1'"],
           ['fizz_buzz(15)', "'1 2 Fizz 4 Buzz Fizz 7 8 Fizz Buzz 11 Fizz 13 14 FizzBuzz'", 'Kiểm tra trường hợp chia hết cho cả 3 và 5.'],
+          ['fizz_buzz(3)', "'1 2 Fizz'", 'Kết thúc ngay tại Fizz đầu tiên.'],
+          ['fizz_buzz(16)', "'1 2 Fizz 4 Buzz Fizz 7 8 Fizz Buzz 11 Fizz 13 14 FizzBuzz 16'", 'Có số đứng sau FizzBuzz.'],
+          ['fizz_buzz(30)', "'1 2 Fizz 4 Buzz Fizz 7 8 Fizz Buzz 11 Fizz 13 14 FizzBuzz 16 17 Fizz 19 Buzz Fizz 22 23 Fizz Buzz 26 Fizz 28 29 FizzBuzz'", 'Có hai lần FizzBuzz.'],
         ],
         sol: 'def fizz_buzz(n):\n    kq = ""\n    for i in range(1, n + 1):\n        if i % 15 == 0:\n            tu = "FizzBuzz"\n        elif i % 3 == 0:\n            tu = "Fizz"\n        elif i % 5 == 0:\n            tu = "Buzz"\n        else:\n            tu = str(i)\n        if i == 1:\n            kq = tu\n        else:\n            kq = kq + " " + tu\n    return kq',
         hints: [
@@ -144,6 +154,9 @@ export const bank4b: Exercise[] = [
           ['5', '3'],
           ['1', '1', 'Chỉ có một số lẻ.'],
           ['100', '-50', 'Số chẵn lớn hơn.'],
+          ['2', '-1', 'n bằng 2.'],
+          ['3', '2', 'n lẻ thì tổng dương.'],
+          ['10000', '-5000', 'n lớn nhất theo đề.'],
         ],
         sol: 'n = int(input())\ntong = 0\nfor i in range(1, n + 1):\n    if i % 2 == 1:\n        tong += i\n    else:\n        tong -= i\nprint(tong)',
         hints: [
@@ -185,6 +198,8 @@ export const bank4b: Exercise[] = [
           ['3 4', '****\n ****\n  ****'],
           ['1 5', '*****'],
           ['4 2', '**\n **\n  **\n   **', 'Nhiều hàng nhưng độ rộng nhỏ.'],
+          ['1 1', '*', 'Chỉ có một dấu sao.'],
+          ['5 1', '*\n *\n  *\n   *\n    *', 'Độ rộng bằng 1 thì thành đường chéo.'],
         ],
         sol: 'h, w = map(int, input().split())\nfor i in range(h):\n    print(" " * i + "*" * w)',
         hints: [
@@ -205,6 +220,9 @@ export const bank4b: Exercise[] = [
           ['3', '1\n2 3\n4 5 6'],
           ['1', '1'],
           ['4', '1\n2 3\n4 5 6\n7 8 9 10', 'Số có hai chữ số xuất hiện ở dòng 4.'],
+          ['2', '1\n2 3', 'Tam giác hai dòng.'],
+          ['5', '1\n2 3\n4 5 6\n7 8 9 10\n11 12 13 14 15', 'Có số từ hai chữ số trở lên.'],
+          ['20', '1\n2 3\n4 5 6\n7 8 9 10\n11 12 13 14 15\n16 17 18 19 20 21\n22 23 24 25 26 27 28\n29 30 31 32 33 34 35 36\n37 38 39 40 41 42 43 44 45\n46 47 48 49 50 51 52 53 54 55\n56 57 58 59 60 61 62 63 64 65 66\n67 68 69 70 71 72 73 74 75 76 77 78\n79 80 81 82 83 84 85 86 87 88 89 90 91\n92 93 94 95 96 97 98 99 100 101 102 103 104 105\n106 107 108 109 110 111 112 113 114 115 116 117 118 119 120\n121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136\n137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153\n154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171\n172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190\n191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210', 'n lớn nhất: có số ba chữ số.'],
         ],
         sol: 'n = int(input())\nso = 1\nfor i in range(1, n + 1):\n    dong = ""\n    for j in range(i):\n        if j > 0:\n            dong += " "\n        dong += str(so)\n        so += 1\n    print(dong)',
         hints: [
@@ -226,6 +244,9 @@ export const bank4b: Exercise[] = [
           ['1', '1'],
           ['7', '13'],
           ['10', '55', 'Số Fibonacci thứ 10.'],
+          ['2', '1', 'F(2).'],
+          ['3', '2', 'F(3).'],
+          ['1000', '43466557686937456435688527675040625802564660517371780402481729089536555417949051890403879840079255169295922593080322634775209689623239873322471161642996440906533187938298969649928516003704476137795166849228875', 'n lớn nhất theo đề, kết quả có hơn 200 chữ số.'],
         ],
         large: [
           ['100', '354224848179261915075', 'Số Fibonacci rất lớn, cần lặp tuyến tính thay vì đệ quy.'],
@@ -249,6 +270,13 @@ export const bank4b: Exercise[] = [
           ['6', '4 12'],
           ['1', '1 1'],
           ['9', '3 13', 'Số chính phương: ước 3 chỉ được tính một lần.'],
+          ['2', '2 3', 'Số nguyên tố nhỏ nhất.'],
+          ['4', '3 7', 'Số chính phương nhỏ.'],
+          ['16', '5 31', 'Số chính phương: ước ở giữa chỉ tính một lần.'],
+          ['12', '6 28', 'Số có nhiều ước.'],
+          ['997', '2 998', 'Số nguyên tố có ba chữ số.'],
+          ['999983', '2 999984', 'Số nguyên tố rất lớn, cần duyệt ít bước.'],
+          ['1024', '11 2047', 'Số chính phương có nhiều ước.'],
         ],
         large: [
           ['1000000', '49 2480437', 'n lớn: duyệt đến n sẽ quá chậm, hãy duyệt đến căn bậc hai.'],
@@ -272,6 +300,9 @@ export const bank4b: Exercise[] = [
           ['tong_chu_so_doan(1, 10)', '46'],
           ['tong_chu_so_doan(12, 14)', '12'],
           ['tong_chu_so_doan(99, 101)', '21', 'Đoạn vắt qua mốc 100.'],
+          ['tong_chu_so_doan(5, 5)', '5', 'Đoạn chỉ có một số.'],
+          ['tong_chu_so_doan(20000, 20000)', '2', 'Hai đầu đều bằng số lớn nhất theo đề.'],
+          ['tong_chu_so_doan(1, 1)', '1', 'Đoạn chỉ có số 1.'],
         ],
         large: [
           ['tong_chu_so_doan(1, 20000)', '370002', 'Đoạn dữ liệu lớn.'],
@@ -295,6 +326,7 @@ export const bank4b: Exercise[] = [
           ['3', ' 1  2  3\n 2  4  6\n 3  6  9'],
           ['1', ' 1'],
           ['4', ' 1  2  3  4\n 2  4  6  8\n 3  6  9 12\n 4  8 12 16', 'Có cả số 1 chữ số và 2 chữ số.'],
+          ['9', ' 1  2  3  4  5  6  7  8  9\n 2  4  6  8 10 12 14 16 18\n 3  6  9 12 15 18 21 24 27\n 4  8 12 16 20 24 28 32 36\n 5 10 15 20 25 30 35 40 45\n 6 12 18 24 30 36 42 48 54\n 7 14 21 28 35 42 49 56 63\n 8 16 24 32 40 48 56 64 72\n 9 18 27 36 45 54 63 72 81', 'Bảng lớn nhất theo đề.'],
         ],
         sol: 'n = int(input())\nfor i in range(1, n + 1):\n    dong = ""\n    for j in range(1, n + 1):\n        if j > 1:\n            dong += " "\n        so = str(i * j)\n        if len(so) == 1:\n            so = " " + so\n        dong += so\n    print(dong)',
         hints: [
@@ -316,6 +348,8 @@ export const bank4b: Exercise[] = [
           ['2', '0.5000'],
           ['4', '0.5833'],
           ['10', '0.6456', 'Nhiều số hạng hơn.'],
+          ['3', '0.8333', 'Số hạng thứ ba được cộng vào.'],
+          ['98', '0.6881', 'Kết quả phải làm tròn, không cắt bớt chữ số.'],
         ],
         large: [
           ['100000', '0.6931', 'Khi n lớn, tổng tiến gần tới ln(2).'],
@@ -349,6 +383,7 @@ export const bank4b: Exercise[] = [
           ['3', ' *\n* *\n *'],
           ['5', '  *\n * *\n*   *\n * *\n  *'],
           ['7', '   *\n  * *\n *   *\n*     *\n *   *\n  * *\n   *', 'Hình thoi lớn hơn.'],
+          ['19', '         *\n        * *\n       *   *\n      *     *\n     *       *\n    *         *\n   *           *\n  *             *\n *               *\n*                 *\n *               *\n  *             *\n   *           *\n    *         *\n     *       *\n      *     *\n       *   *\n        * *\n         *', 'Hình thoi lớn nhất.'],
         ],
         sol: 'n = int(input())\ngiua = n // 2\nfor i in range(n):\n    kc = abs(i - giua)\n    if kc == giua:\n        print(" " * kc + "*")\n    else:\n        print(" " * kc + "*" + " " * (n - 2 * kc - 2) + "*")',
         hints: [
@@ -369,6 +404,7 @@ export const bank4b: Exercise[] = [
           ['1', '1'],
           ['4', '1\n1 1\n1 2 1\n1 3 3 1'],
           ['6', '1\n1 1\n1 2 1\n1 3 3 1\n1 4 6 4 1\n1 5 10 10 5 1', 'Kiểm tra các hệ số hai chữ số.'],
+          ['20', '1\n1 1\n1 2 1\n1 3 3 1\n1 4 6 4 1\n1 5 10 10 5 1\n1 6 15 20 15 6 1\n1 7 21 35 35 21 7 1\n1 8 28 56 70 56 28 8 1\n1 9 36 84 126 126 84 36 9 1\n1 10 45 120 210 252 210 120 45 10 1\n1 11 55 165 330 462 462 330 165 55 11 1\n1 12 66 220 495 792 924 792 495 220 66 12 1\n1 13 78 286 715 1287 1716 1716 1287 715 286 78 13 1\n1 14 91 364 1001 2002 3003 3432 3003 2002 1001 364 91 14 1\n1 15 105 455 1365 3003 5005 6435 6435 5005 3003 1365 455 105 15 1\n1 16 120 560 1820 4368 8008 11440 12870 11440 8008 4368 1820 560 120 16 1\n1 17 136 680 2380 6188 12376 19448 24310 24310 19448 12376 6188 2380 680 136 17 1\n1 18 153 816 3060 8568 18564 31824 43758 48620 43758 31824 18564 8568 3060 816 153 18 1\n1 19 171 969 3876 11628 27132 50388 75582 92378 92378 75582 50388 27132 11628 3876 969 171 19 1', 'n lớn nhất: số ở giữa có năm chữ số.'],
         ],
         sol: 'n = int(input())\nfor i in range(n):\n    val = 1\n    dong = ""\n    for j in range(i + 1):\n        if j > 0:\n            dong += " "\n        dong += str(val)\n        val = val * (i - j) // (j + 1)\n    print(dong)',
         hints: [
@@ -390,9 +426,16 @@ export const bank4b: Exercise[] = [
           ['la_than_thiet(6, 6)', 'False'],
           ['la_than_thiet(10, 12)', 'False'],
           ['la_than_thiet(1184, 1210)', 'True', 'Cặp số thân thiết thứ hai.'],
+          ['la_than_thiet(110, 214)', 'False', 'Tổng ước của a bằng b nhưng tổng ước của b lại khác a.'],
+          ['la_than_thiet(1210, 1184)', 'True', 'Cặp số thân thiết có số lớn đứng trước.'],
+          ['la_than_thiet(1, 1000000)', 'False', 'Số nhỏ nhất đi với số lớn nhất.'],
+          ['la_than_thiet(1000000, 1)', 'False', 'b nhỏ nhất.'],
+          ['la_than_thiet(1, 1)', 'False', 'Hai số nhỏ nhất và bằng nhau.'],
+          ['la_than_thiet(12, 16)', 'False', 'Tổng các ước thực sự của 12 là 16, nhưng của 16 lại là 15.'],
+          ['la_than_thiet(16, 15)', 'False', 'Số 16 là số chính phương nên ước 4 chỉ được tính một lần.'],
         ],
         large: [
-          ['la_than_thiet(63020, 76084)', 'True', 'Cặp số lớn, cần duyệt ước đến căn bậc hai.'],
+          ['la_than_thiet(63020, 76084)', 'True', 'Cặp số lớn, cần duyệt ước đến căn bậc hai.'], ['la_than_thiet(1000000, 1000000)', 'False', 'Hai số bằng nhau và lớn nhất.'],
         ],
         sol: 'def la_than_thiet(a, b):\n    if a == b or a <= 1 or b <= 1:\n        return False\n    tong_a = 1\n    for i in range(2, int(a ** 0.5) + 2):\n        if i * i > a:\n            break\n        if a % i == 0:\n            tong_a += i\n            if i != a // i:\n                tong_a += a // i\n    if tong_a != b:\n        return False\n    tong_b = 1\n    for i in range(2, int(b ** 0.5) + 2):\n        if i * i > b:\n            break\n        if b % i == 0:\n            tong_b += i\n            if i != b // i:\n                tong_b += b // i\n    return tong_b == a',
         hints: [
@@ -416,7 +459,7 @@ export const bank4b: Exercise[] = [
           ['2 1', '0', 'Trường hợp đặc biệt m = 1.'],
         ],
         large: [
-          ['100000 1000000007', '640602611', 'Nếu không lấy dư từng bước, số sẽ cực lớn và chạy chậm.'],
+          ['100000 1000000000', '757462976', 'Nếu không lấy dư từng bước, số sẽ cực lớn và chạy chậm.'],
         ],
         sol: 'n, m = map(int, input().split())\na, b, c = 0, 0, 1 % m\nfor i in range(n):\n    a, b, c = b, c, (a + b + c) % m\nprint(a)',
         hints: [
@@ -437,6 +480,8 @@ export const bank4b: Exercise[] = [
           ['5 3', '4'],
           ['10 4', '10'],
           ['1 5', '0', 'Không có cặp nào khi n = 1.'],
+          ['3 1', '3', 'Với k bằng 1 thì cặp nào cũng được tính.'],
+          ['6 2', '6', 'Đếm cả cặp cùng chẵn và cặp cùng lẻ.'],
         ],
         large: [
           ['200000 1000', '19999800', 'n lớn: hai vòng lặp duyệt cặp (i, j) sẽ quá thời gian.'],
@@ -460,9 +505,11 @@ export const bank4b: Exercise[] = [
           ['3 2 100', '14'],
           ['5 3 1000', '225'],
           ['1 10 7', '1', 'Chỉ có một số hạng.'],
+          ['5 1 100', '15', 'k = 1: chỉ là tổng các số từ 1 tới n.'],
+          ['3 2 1', '0', 'm = 1: số dư luôn bằng 0.'],
         ],
         large: [
-          ['10000 30 1000000007', '522014671', 'Tính lũy thừa kèm lấy dư từng bước.'],
+          ['10000 30 1000000000', '641025000', 'Tính lũy thừa kèm lấy dư từng bước.'],
         ],
         sol: 'n, k, m = map(int, input().split())\ntong = 0\nfor i in range(1, n + 1):\n    tong = (tong + pow(i, k, m)) % m\nprint(tong)',
         hints: [
@@ -499,6 +546,8 @@ export const bank4b: Exercise[] = [
           ['50', '2'],
           ['3', '0', 'Không biểu diễn được thành tổng hai bình phương.'],
           ['2', '1', 'Trường hợp x = y = 1.'],
+          ['98', '1', 'Hai số x và y bằng nhau.'],
+          ['1', '1', 'n nhỏ nhất: x có thể bằng 0.'],
         ],
         large: [
           ['10000000000', '6', 'n tới 10^10, chỉ cần duyệt x đến căn bậc hai của n // 2.'],
@@ -522,6 +571,7 @@ export const bank4b: Exercise[] = [
           ['9', '45'],
           ['15', '66'],
           ['100', '901', 'Qua mốc 100.'],
+          ['1', '1', 'n nhỏ nhất.'],
         ],
         large: [
           ['1000000000000', '54000000000001', 'n tới 10^12, chỉ được lặp theo số lượng chữ số.'],
@@ -546,6 +596,7 @@ export const bank4b: Exercise[] = [
           ['4', '8'],
           ['10', '27'],
           ['100', '482', 'Kiểm tra với n = 100.'],
+          ['6', '14', 'n nhỏ, không phải số chính phương.'],
         ],
         large: [
           ['10000000000', '231802823220', 'n tới 10^10, dùng đối xứng hyperbola quanh căn bậc hai.'],
@@ -570,6 +621,7 @@ export const bank4b: Exercise[] = [
           ['5', '1'],
           ['10', '7'],
           ['25', '56', 'Tại k = 25 có thêm hai thừa số 5.'],
+          ['1', '0', 'n nhỏ nhất.'],
         ],
         large: [
           ['1000000000000', '124999999991689941406247', 'n tới 10^12, chỉ lặp qua các lũy thừa của 5.'],

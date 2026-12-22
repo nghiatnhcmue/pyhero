@@ -26,6 +26,13 @@ function median(values: number[]): number {
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+/** Chênh dưới 10% chỉ là dao động của máy, không kết luận cách nào nhanh hơn */
+function speedLabel(msA: number, msB: number): string {
+  const ratio = Math.max(msA, msB) / Math.min(msA, msB);
+  if (ratio < 1.1) return 'Hai cách nhanh ngang nhau';
+  return `Cách ${msA > msB ? 'B' : 'A'} nhanh hơn ${ratio.toFixed(1)}×`;
+}
+
 export const PlaygroundBenchmark: React.FC<PlaygroundBenchmarkProps> = ({
   mainCode,
   mainFilename,
@@ -97,9 +104,7 @@ export const PlaygroundBenchmark: React.FC<PlaygroundBenchmarkProps> = ({
     result?.msB !== undefined &&
     result.msA > 0 &&
     result.msB > 0
-      ? result.msA > result.msB
-        ? `Cách B nhanh hơn ${(result.msA / result.msB).toFixed(1)}×`
-        : `Cách A nhanh hơn ${(result.msB / result.msA).toFixed(1)}×`
+      ? speedLabel(result.msA, result.msB)
       : null;
 
   return (

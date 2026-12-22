@@ -53,9 +53,11 @@ export const bank1b: Exercise[] = [
       'Phép toán "=" * n tạo ra chuỗi gồm n dấu = lặp lại liên tiếp mà không cần gõ tay.',
       {
         io: [['', 'Tổ 1: =====\nTổ 2: ========\nTổ 3: ====']],
+      given: [[{ to1: 1, to2: 10, to3: 7 }, 'Tổ 1: =\nTổ 2: ==========\nTổ 3: ======='], [{ to2: 0 }, 'Tổ 1: =====\nTổ 2:\nTổ 3: ====']],
         reqs: ['Dùng toán tử * để lặp dấu = theo giá trị các biến to1, to2, to3.'],
         start: 'to1 = 5\nto2 = 8\nto3 = 4\n# In biểu đồ ba tổ bằng phép nhân chuỗi\n',
         sol: 'to1 = 5\nto2 = 8\nto3 = 4\nprint(f"Tổ 1: {\'=\' * to1}")\nprint(f"Tổ 2: {\'=\' * to2}")\nprint(f"Tổ 3: {\'=\' * to3}")',
+      rules: [["operators('*') >= 1", 'Dùng phép nhân chuỗi * để lặp dấu =.'], ["uses('fstring')", 'Dùng f-string để ghép tên tổ với biểu đồ.']],
         hints: [
           'Chuỗi gồm to1 dấu = được viết là "=" * to1.',
           'Có thể dùng print("Tổ 1:", "=" * to1) hoặc f-string print(f"Tổ 1: {\'=\' * to1}").',
@@ -73,6 +75,7 @@ export const bank1b: Exercise[] = [
         reqs: ['Chỉ dùng một lệnh print().', 'Giữ nguyên từng dấu \\ và chữ hoa, chữ thường.'],
         start: '# Dùng \\\\ để in dấu gạch chéo ngược và \\n để xuống dòng\n',
         sol: 'print("C:\\\\Users\\\\HocSinh\\\\baitap.py\\nĐã lưu thành công!")',
+      rules: [["calls('print') == 1", 'Đề yêu cầu chỉ dùng một lệnh print().']],
         hints: [
           'Mỗi dấu \\ trong đường dẫn cần viết thành hai dấu \\\\ trong chuỗi Python.',
           'Chèn \\n ngay sau baitap.py để phần Đã lưu thành công! sang dòng thứ hai.',
@@ -87,9 +90,11 @@ export const bank1b: Exercise[] = [
       'Trong f-string có thể đặt cặp dấu nháy kép quanh {sach} nếu toàn bộ chuỗi được bọc bằng nháy đơn (hoặc dùng \\").',
       {
         io: [['', 'Bạn Huy mượn cuốn "Dế Mèn" trong 7 ngày.']],
+      given: [[{ ban: 'Thu Hà', sach: 'Đất rừng phương Nam', so_ngay: 14 }, 'Bạn Thu Hà mượn cuốn "Đất rừng phương Nam" trong 14 ngày.'], [{ so_ngay: 1 }, 'Bạn Huy mượn cuốn "Dế Mèn" trong 1 ngày.']],
         reqs: ['Lấy giá trị từ ba biến ban, sach, so_ngay.', 'Tên sách nằm trong cặp dấu nháy kép và cuối câu có dấu chấm.'],
         start: 'ban = "Huy"\nsach = "Dế Mèn"\nso_ngay = 7\n# In câu thông báo bằng f-string\n',
         sol: 'ban = "Huy"\nsach = "Dế Mèn"\nso_ngay = 7\nprint(f\'Bạn {ban} mượn cuốn "{sach}" trong {so_ngay} ngày.\')',
+      rules: [["uses('fstring')", 'Dùng f-string để tạo câu thông báo.']],
         hints: [
           'Dùng tiền tố f và bọc ngoài chuỗi bằng nháy đơn \'...\'.',
           'Chèn biến bằng {ban}, "{sach}", {so_ngay} và đừng quên dấu chấm cuối câu.',
@@ -104,6 +109,7 @@ export const bank1b: Exercise[] = [
       'Phép // cho phần thương nguyên khi chia, còn phép % cho phần dư.',
       {
         io: [['', 'Mỗi bạn: 6 chiếc\nCòn dư: 5 chiếc']],
+      given: [[{ tong_keo: 56 }, 'Mỗi bạn: 7 chiếc\nCòn dư: 0 chiếc'], [{ tong_keo: 5 }, 'Mỗi bạn: 0 chiếc\nCòn dư: 5 chiếc'], [{ so_ban: 1 }, 'Mỗi bạn: 53 chiếc\nCòn dư: 0 chiếc'], [{ tong_keo: 100, so_ban: 7 }, 'Mỗi bạn: 14 chiếc\nCòn dư: 2 chiếc']],
         reqs: ['Dùng phép // để tính moi_ban và phép % để tính con_du từ hai biến đã cho.'],
         start: 'tong_keo = 53\nso_ban = 8\n# Tính moi_ban và con_du\n',
         sol: 'tong_keo = 53\nso_ban = 8\nmoi_ban = tong_keo // so_ban\ncon_du = tong_keo % so_ban\nprint(f"Mỗi bạn: {moi_ban} chiếc")\nprint(f"Còn dư: {con_du} chiếc")',
@@ -121,9 +127,12 @@ export const bank1b: Exercise[] = [
       'Python hỗ trợ gán đồng thời a, b = b, a: vế phải được đọc xong rồi mới gán vào hai biến bên trái.',
       {
         io: [['', 'Đội A: Phượng Hồng\nĐội B: Sao Đỏ']],
+      given: [[{ doi_a: 'Sông Hồng', doi_b: 'Biển Xanh' }, 'Đội A: Biển Xanh\nĐội B: Sông Hồng'], [{ doi_a: 'Rồng' }, 'Đội A: Phượng Hồng\nĐội B: Rồng']],
+        final: [['doi_a', "'Phượng Hồng'"], ['doi_b', "'Sao Đỏ'"]],
         reqs: ['Hoán đổi hai biến bằng một lệnh gán đồng thời.', 'Không gán trực tiếp lại tên đội mới sau dòng 2.'],
         start: 'doi_a = "Sao Đỏ"\ndoi_b = "Phượng Hồng"\n# Hoán đổi trong 1 dòng\n\nprint(f"Đội A: {doi_a}")\nprint(f"Đội B: {doi_b}")\n',
         sol: 'doi_a = "Sao Đỏ"\ndoi_b = "Phượng Hồng"\ndoi_a, doi_b = doi_b, doi_a\nprint(f"Đội A: {doi_a}")\nprint(f"Đội B: {doi_b}")',
+      rules: [["variables() <= {'doi_a', 'doi_b'}", 'Hoán đổi bằng một lệnh gán đồng thời, không dùng biến tạm.']],
         hints: [
           'Viết tên hai biến cách nhau bằng dấu phẩy ở cả hai vế của dấu =.',
           'Dòng hoán đổi là: doi_a, doi_b = doi_b, doi_a',
@@ -163,6 +172,7 @@ export const bank1b: Exercise[] = [
         reqs: ['Tạo biến thong_bao bằng chuỗi nhiều dòng """...""".', 'Chỉ dùng một lệnh print(thong_bao).'],
         start: '# Khai báo biến thong_bao bằng ba dấu nháy kép\n',
         sol: 'thong_bao = """=== CLB TIN HỌC ===\nThứ: Thứ Ba & Thứ Năm\nGiờ: 16:30 - 18:00\nPhòng: Tin học 2"""\nprint(thong_bao)',
+      rules: [['multiline_text()', 'Viết đoạn thông báo bằng chuỗi nhiều dòng với ba dấu nháy kép.'], ["calls('print') == 1", 'Chỉ gọi print(thong_bao) một lần.'], ["'thong_bao' in variables()", 'Lưu cả đoạn thông báo vào biến thong_bao.']],
         hints: [
           'Viết dòng đầu tiên ngay sau """ để không tạo ra dòng trống ở đầu.',
           'Đóng """ ngay sau Tin học 2 để không tạo thêm dòng trống ở cuối.',
@@ -194,6 +204,7 @@ export const bank1b: Exercise[] = [
       'Kết hợp phép nhân chuỗi * và nối chuỗi + để ghép phần đã xong và phần còn lại.',
       {
         io: [['', '[######....] 60%']],
+      given: [[{ da_tai: 10 }, '[##########] 100%'], [{ da_tai: 0 }, '[..........] 0%'], [{ da_tai: 3, tong: 12 }, '[###.........] 25%'], [{ tong: 20 }, '[######..............] 30%']],
         reqs: ['Tính thanh và phần trăm từ hai biến da_tai và tong.', 'Không viết thẳng chuỗi ######.... hay số 60 trong lệnh print().'],
         start: 'da_tai = 6\ntong = 10\n# Tạo biến thanh và phan_tram\n',
         sol: 'da_tai = 6\ntong = 10\nthanh = "#" * da_tai + "." * (tong - da_tai)\nphan_tram = da_tai * 100 // tong\nprint(f"[{thanh}] {phan_tram}%")',
@@ -211,6 +222,7 @@ export const bank1b: Exercise[] = [
       'Tên hằng số thường viết IN_HOA để nhắc không nên thay đổi. Với hai số nguyên dương a và b, công thức (a + b - 1) // b cho kết quả chia làm tròn lên.',
       {
         io: [['', 'Cần thuê: 4 xe\nGhế trống: 15 chỗ']],
+      given: [[{ hoc_sinh: 160 }, 'Cần thuê: 4 xe\nGhế trống: 0 chỗ'], [{ hoc_sinh: 161 }, 'Cần thuê: 5 xe\nGhế trống: 39 chỗ'], [{ hoc_sinh: 1 }, 'Cần thuê: 1 xe\nGhế trống: 39 chỗ'], [{ CHO_NGOI: 16 }, 'Cần thuê: 10 xe\nGhế trống: 15 chỗ'], [{ hoc_sinh: 45, CHO_NGOI: 45 }, 'Cần thuê: 1 xe\nGhế trống: 0 chỗ']],
         reqs: ['Tính so_xe và ghe_trong từ hoc_sinh và CHO_NGOI bằng phép tính số nguyên.'],
         start: 'hoc_sinh = 145\nCHO_NGOI = 40\n# Tính so_xe và ghe_trong\n',
         sol: 'hoc_sinh = 145\nCHO_NGOI = 40\nso_xe = (hoc_sinh + CHO_NGOI - 1) // CHO_NGOI\nghe_trong = so_xe * CHO_NGOI - hoc_sinh\nprint(f"Cần thuê: {so_xe} xe")\nprint(f"Ghế trống: {ghe_trong} chỗ")',
@@ -228,6 +240,7 @@ export const bank1b: Exercise[] = [
       'Trong f-string, định dạng :02d thêm số 0 ở đầu nếu số nguyên có ít hơn 2 chữ số.',
       {
         io: [['', 'Mã thẻ: 10A3-07\nTài khoản: hs2026_10A3-07@pyhero.vn']],
+      given: [[{ STT: 12 }, 'Mã thẻ: 10A3-12\nTài khoản: hs2026_10A3-12@pyhero.vn'], [{ KHOI: '12', LOP: 'D1', STT: 1, NAM: 2030 }, 'Mã thẻ: 12D1-01\nTài khoản: hs2030_12D1-01@pyhero.vn']],
         reqs: ['Dùng biến KHOI, LOP, STT, NAM để ghép thành ma và tai_khoan.', 'STT được đệm số 0 thành 07 bằng f-string :02d.'],
         start: 'KHOI = "10"\nLOP = "A3"\nSTT = 7\nNAM = 2026\n# Tạo ma và tai_khoan\n',
         sol: 'KHOI = "10"\nLOP = "A3"\nSTT = 7\nNAM = 2026\nma = KHOI + LOP + "-" + f"{STT:02d}"\ntai_khoan = f"hs{NAM}_{ma}@pyhero.vn"\nprint(f"Mã thẻ: {ma}")\nprint(f"Tài khoản: {tai_khoan}")',
@@ -245,6 +258,7 @@ export const bank1b: Exercise[] = [
       'Trong f-string, thêm dấu :, sau tên biến số để Python tự chèn dấu phẩy ngăn cách từng nhóm 3 chữ số.',
       {
         io: [['', 'Số điện tiêu thụ: 175 kWh\nThành tiền: 437,500 đ']],
+      given: [[{ SO_DIEN_MOI: 1245 }, 'Số điện tiêu thụ: 0 kWh\nThành tiền: 0 đ'], [{ SO_DIEN_CU: 990, SO_DIEN_MOI: 1990 }, 'Số điện tiêu thụ: 1000 kWh\nThành tiền: 2,500,000 đ'], [{ SO_DIEN_MOI: 1246, DON_GIA: 900 }, 'Số điện tiêu thụ: 1 kWh\nThành tiền: 900 đ']],
         reqs: ['Tính da_dung và thanh_tien từ các hằng số đã cho.', 'Hiển thị thanh_tien theo định dạng 437,500 bằng :, trong f-string.'],
         start: 'SO_DIEN_CU = 1245\nSO_DIEN_MOI = 1420\nDON_GIA = 2500\n# Tính và in hóa đơn\n',
         sol: 'SO_DIEN_CU = 1245\nSO_DIEN_MOI = 1420\nDON_GIA = 2500\nda_dung = SO_DIEN_MOI - SO_DIEN_CU\nthanh_tien = da_dung * DON_GIA\nprint(f"Số điện tiêu thụ: {da_dung} kWh")\nprint(f"Thành tiền: {thanh_tien:,} đ")',
@@ -262,9 +276,11 @@ export const bank1b: Exercise[] = [
       'Trong Python, phép lũy thừa viết bằng ** và được ưu tiên tính trước phép nhân *, nên 6 * canh ** 2 bằng 6 * 25 = 150.',
       {
         io: [['', 'Tổng độ dài cạnh: 60 cm\nDiện tích toàn phần: 150 cm2\nThể tích: 125 cm3']],
+      given: [[{ canh: 1 }, 'Tổng độ dài cạnh: 12 cm\nDiện tích toàn phần: 6 cm2\nThể tích: 1 cm3'], [{ canh: 12 }, 'Tổng độ dài cạnh: 144 cm\nDiện tích toàn phần: 864 cm2\nThể tích: 1728 cm3']],
         reqs: ['Tính cả 3 giá trị từ biến canh.', 'Dùng ** cho diện tích toàn phần và thể tích.'],
         start: 'canh = 5\n# Tính tong_canh, dien_tich_tp, the_tich\n',
         sol: 'canh = 5\ntong_canh = 12 * canh\ndien_tich_tp = 6 * canh ** 2\nthe_tich = canh ** 3\nprint(f"Tổng độ dài cạnh: {tong_canh} cm")\nprint(f"Diện tích toàn phần: {dien_tich_tp} cm2")\nprint(f"Thể tích: {the_tich} cm3")',
+      rules: [["operators('**') >= 2", 'Dùng phép lũy thừa ** cho diện tích toàn phần và thể tích.']],
         hints: [
           'Diện tích một mặt là canh ** 2, hình lập phương có 6 mặt.',
           'Thể tích hình lập phương là canh ** 3.',
@@ -294,9 +310,11 @@ export const bank1b: Exercise[] = [
             '+-------+------+\n| Mũ k  |  2^k |\n+-------+------+\n| 2^1   |    2 |\n| 2^2   |    4 |\n| 2^3   |    8 |\n| 2^4   |   16 |\n| 2^5   |   32 |\n| 2^6   |   64 |\n+-------+------+',
           ],
         ],
+      given: [[{ p: 3 }, '+-------+------+\n| Mũ k  |  2^k |\n+-------+------+\n| 2^1   |    3 |\n| 2^2   |    6 |\n| 2^3   |   12 |\n| 2^4   |   24 |\n| 2^5   |   48 |\n| 2^6   |   96 |\n+-------+------+']],
         reqs: ['Cập nhật giá trị p = p * 2 sau mỗi hàng thay vì gõ sẵn các số 4, 8, 16, 32, 64.', 'Các đường viền và dấu | thẳng cột tuyệt đối.'],
         start: 'vien = "+-------+------+"\nprint(vien)\nprint(f"| {\'Mũ k\':<5} | {\'2^k\':>4} |")\nprint(vien)\np = 2\n',
         sol: 'vien = "+-------+------+"\nprint(vien)\nprint(f"| {\'Mũ k\':<5} | {\'2^k\':>4} |")\nprint(vien)\np = 2\nprint(f"| {\'2^1\':<5} | {p:>4} |")\np = p * 2\nprint(f"| {\'2^2\':<5} | {p:>4} |")\np = p * 2\nprint(f"| {\'2^3\':<5} | {p:>4} |")\np = p * 2\nprint(f"| {\'2^4\':<5} | {p:>4} |")\np = p * 2\nprint(f"| {\'2^5\':<5} | {p:>4} |")\np = p * 2\nprint(f"| {\'2^6\':<5} | {p:>4} |")\nprint(vien)',
+      rules: [['literals(4) + literals(8) + literals(16) + literals(32) + literals(64) == 0', 'Tính p = p * 2 cho mỗi hàng, không gõ sẵn 4, 8, 16, 32, 64.']],
         hints: [
           'Dùng biến vien = "+-------+------+" để in lại 3 lần ở đầu, dưới tiêu đề và cuối bảng.',
           'Mỗi dòng dữ liệu viết f"| {\'2^k\':<5} | {p:>4} |", rồi cập nhật p = p * 2.',
@@ -316,6 +334,7 @@ export const bank1b: Exercise[] = [
             'Mặt hàng        SL  Thành tiền\n------------------------------\nTruyện tranh     2      50,000\nBút màu          1      42,000\nThước kẻ         3      21,000\n==============================\nTổng cộng              113,000\nGiảm giá               -13,000\nCần trả                100,000',
           ],
         ],
+      given: [[{ sl_truyen: 10, gia_truyen: 30000 }, 'Mặt hàng        SL  Thành tiền\n------------------------------\nTruyện tranh    10     300,000\nBút màu          1      42,000\nThước kẻ         3      21,000\n==============================\nTổng cộng              363,000\nGiảm giá               -13,000\nCần trả                350,000'], [{ sl_but: 0, giam: 5000 }, 'Mặt hàng        SL  Thành tiền\n------------------------------\nTruyện tranh     2      50,000\nBút màu          0           0\nThước kẻ         3      21,000\n==============================\nTổng cộng               71,000\nGiảm giá                -5,000\nCần trả                 66,000'], [{ sl_thuoc: 12, gia_thuoc: 15500, giam: 100000 }, 'Mặt hàng        SL  Thành tiền\n------------------------------\nTruyện tranh     2      50,000\nBút màu          1      42,000\nThước kẻ        12     186,000\n==============================\nTổng cộng              278,000\nGiảm giá              -100,000\nCần trả                178,000']],
         reqs: ['Tính tiền từng món, tong và can_tra từ các biến đã cho.', 'Đường kẻ gồm đúng 30 dấu - và 30 dấu =.', 'Các cột thẳng hàng theo đúng mẫu.'],
         start: 'sl_truyen = 2\ngia_truyen = 25000\nsl_but = 1\ngia_but = 42000\nsl_thuoc = 3\ngia_thuoc = 7000\ngiam = 13000\n',
         sol: 'sl_truyen = 2\ngia_truyen = 25000\nsl_but = 1\ngia_but = 42000\nsl_thuoc = 3\ngia_thuoc = 7000\ngiam = 13000\nt_truyen = sl_truyen * gia_truyen\nt_but = sl_but * gia_but\nt_thuoc = sl_thuoc * gia_thuoc\ntong = t_truyen + t_but + t_thuoc\ncan_tra = tong - giam\nprint(f"{\'Mặt hàng\':<14}{\'SL\':>4}{\'Thành tiền\':>12}")\nprint("-" * 30)\nprint(f"{\'Truyện tranh\':<14}{sl_truyen:>4}{t_truyen:>12,}")\nprint(f"{\'Bút màu\':<14}{sl_but:>4}{t_but:>12,}")\nprint(f"{\'Thước kẻ\':<14}{sl_thuoc:>4}{t_thuoc:>12,}")\nprint("=" * 30)\nprint(f"{\'Tổng cộng\':<18}{tong:>12,}")\nprint(f"{\'Giảm giá\':<18}{-giam:>12,}")\nprint(f"{\'Cần trả\':<18}{can_tra:>12,}")',
@@ -333,6 +352,7 @@ export const bank1b: Exercise[] = [
       'Một giờ có 3600 giây. Phần giây còn lại sau khi chia lấy dư cho 3600 mới tiếp tục chia 60 để tìm số phút.',
       {
         io: [['', 'Thời lượng: 02:03:05']],
+      given: [[{ tong_giay: 59 }, 'Thời lượng: 00:00:59'], [{ tong_giay: 3600 }, 'Thời lượng: 01:00:00'], [{ tong_giay: 3599 }, 'Thời lượng: 00:59:59'], [{ tong_giay: 86399 }, 'Thời lượng: 23:59:59'], [{ tong_giay: 0 }, 'Thời lượng: 00:00:00']],
         reqs: ['Tính gio, phut, giay từ tong_giay bằng // và %.', 'Đệm số 0 thành 2 chữ số cho cả giờ, phút và giây.'],
         start: 'tong_giay = 7385\n# Tách gio, phut, giay\n',
         sol: 'tong_giay = 7385\ngio = tong_giay // 3600\ncon_lai = tong_giay % 3600\nphut = con_lai // 60\ngiay = con_lai % 60\nprint(f"Thời lượng: {gio:02d}:{phut:02d}:{giay:02d}")',
@@ -350,6 +370,7 @@ export const bank1b: Exercise[] = [
       'Sau mỗi mệnh giá, cập nhật lại con_lai = con_lai % menh_gia để bước sau chỉ chia số tiền chưa trả.',
       {
         io: [['', '200,000đ: 4 tờ\n100,000đ: 0 tờ\n50,000đ: 1 tờ\n20,000đ: 2 tờ']],
+      given: [[{ so_tien: 200000 }, '200,000đ: 1 tờ\n100,000đ: 0 tờ\n50,000đ: 0 tờ\n20,000đ: 0 tờ'], [{ so_tien: 20000 }, '200,000đ: 0 tờ\n100,000đ: 0 tờ\n50,000đ: 0 tờ\n20,000đ: 1 tờ'], [{ so_tien: 1570000 }, '200,000đ: 7 tờ\n100,000đ: 1 tờ\n50,000đ: 1 tờ\n20,000đ: 1 tờ'], [{ so_tien: 370000 }, '200,000đ: 1 tờ\n100,000đ: 1 tờ\n50,000đ: 1 tờ\n20,000đ: 1 tờ'], [{ so_tien: 0 }, '200,000đ: 0 tờ\n100,000đ: 0 tờ\n50,000đ: 0 tờ\n20,000đ: 0 tờ']],
         reqs: ['Tính số tờ từng loại từ so_tien bằng // và %.', 'In cả mệnh giá có 0 tờ (100,000đ: 0 tờ).'],
         start: 'so_tien = 890000\ncon_lai = so_tien\n# Tách số tờ từ lớn đến bé\n',
         sol: 'so_tien = 890000\ncon_lai = so_tien\nto_200 = con_lai // 200000\ncon_lai = con_lai % 200000\nto_100 = con_lai // 100000\ncon_lai = con_lai % 100000\nto_50 = con_lai // 50000\ncon_lai = con_lai % 50000\nto_20 = con_lai // 20000\nprint(f"200,000đ: {to_200} tờ")\nprint(f"100,000đ: {to_100} tờ")\nprint(f"50,000đ: {to_50} tờ")\nprint(f"20,000đ: {to_20} tờ")',
@@ -372,6 +393,7 @@ export const bank1b: Exercise[] = [
             '+==========================+\n|   CLB SÁNG TẠO PYHERO    |\n|    Nguyễn Minh Khang     |\n|    Lớp 10A2 - Khối 10    |\n|  "Code sạch - Nghĩ sâu"  |\n+==========================+',
           ],
         ],
+      given: [[{ WIDTH: 30 }, '+==============================+\n|     CLB SÁNG TẠO PYHERO      |\n|      Nguyễn Minh Khang       |\n|      Lớp 10A2 - Khối 10      |\n|    "Code sạch - Nghĩ sâu"    |\n+==============================+'], [{ WIDTH: 41 }, '+=========================================+\n|           CLB SÁNG TẠO PYHERO           |\n|            Nguyễn Minh Khang            |\n|           Lớp 10A2 - Khối 10            |\n|         "Code sạch - Nghĩ sâu"          |\n+=========================================+']],
         reqs: ['Dùng biến WIDTH = 26 cho cả đường viền và phần căn giữa.', 'Dòng khẩu hiệu giữ nguyên cặp dấu nháy kép.'],
         start: 'WIDTH = 26\nvien = "+" + "=" * WIDTH + "+"\n# In danh thiếp 6 dòng\n',
         sol: 'WIDTH = 26\nvien = "+" + "=" * WIDTH + "+"\ndong1 = "CLB SÁNG TẠO PYHERO"\ndong2 = "Nguyễn Minh Khang"\ndong3 = "Lớp 10A2 - Khối 10"\ndong4 = \'"Code sạch - Nghĩ sâu"\'\nprint(vien)\nprint(f"|{dong1:^{WIDTH}}|")\nprint(f"|{dong2:^{WIDTH}}|")\nprint(f"|{dong3:^{WIDTH}}|")\nprint(f"|{dong4:^{WIDTH}}|")\nprint(vien)',
@@ -389,9 +411,11 @@ export const bank1b: Exercise[] = [
       'Với số 3 chữ số n: hàng trăm là n // 100, hàng chục là (n // 10) % 10, hàng đơn vị là n % 10.',
       {
         io: [['', 'Số ban đầu: 472\nSố đảo ngược: 274\nTổng chữ số: 13']],
+      given: [[{ n: 100 }, 'Số ban đầu: 100\nSố đảo ngược: 1\nTổng chữ số: 1'], [{ n: 999 }, 'Số ban đầu: 999\nSố đảo ngược: 999\nTổng chữ số: 27'], [{ n: 505 }, 'Số ban đầu: 505\nSố đảo ngược: 505\nTổng chữ số: 10'], [{ n: 120 }, 'Số ban đầu: 120\nSố đảo ngược: 21\nTổng chữ số: 3'], [{ n: 987 }, 'Số ban đầu: 987\nSố đảo ngược: 789\nTổng chữ số: 24']],
         reqs: ['Tính tram, chuc, don_vi, dao và tong_cs từ n bằng phép toán số nguyên.'],
         start: 'n = 472\n# Tách tram, chuc, don_vi\n',
         sol: 'n = 472\ntram = n // 100\nchuc = (n // 10) % 10\ndon_vi = n % 10\ndao = don_vi * 100 + chuc * 10 + tram\ntong_cs = tram + chuc + don_vi\nprint(f"Số ban đầu: {n}")\nprint(f"Số đảo ngược: {dao}")\nprint(f"Tổng chữ số: {tong_cs}")',
+      rules: [["not mentions('str')", 'Không chuyển số sang chuỗi, chỉ dùng // và %.']],
         hints: [
           'n // 10 được 47; lấy 47 % 10 sẽ được chữ số hàng chục là 7.',
           'Ghép số đảo ngược: don_vi * 100 + chuc * 10 + tram.',
@@ -421,6 +445,8 @@ export const bank1b: Exercise[] = [
             '| Tuần | Sáng | Trưa | Chiều | Tối  |\n|------|------|------|-------|------|\n| T1   | Tổ 1 | Tổ 2 | Tổ 3  | Tổ 4 |\n| T2   | Tổ 4 | Tổ 1 | Tổ 2  | Tổ 3 |\n| T3   | Tổ 3 | Tổ 4 | Tổ 1  | Tổ 2 |\n| T4   | Tổ 2 | Tổ 3 | Tổ 4  | Tổ 1 |',
           ],
         ],
+      given: [[{ t1: 'Tổ A', t2: 'Tổ B', t3: 'Tổ C', t4: 'Tổ D' }, '| Tuần | Sáng | Trưa | Chiều | Tối  |\n|------|------|------|-------|------|\n| T1   | Tổ A | Tổ B | Tổ C  | Tổ D |\n| T2   | Tổ D | Tổ A | Tổ B  | Tổ C |\n| T3   | Tổ C | Tổ D | Tổ A  | Tổ B |\n| T4   | Tổ B | Tổ C | Tổ D  | Tổ A |']],
+        rules: [['group_assigns(4) >= 2', 'Xoay vòng ca trực bằng lệnh gán đồng thời cả 4 biến.']],
         reqs: ['Dùng lệnh gán đồng thời để xoay vòng 4 biến trước mỗi tuần mới.', 'Không gõ lại tên tổ cố định cho T2, T3, T4.'],
         start: 't1, t2, t3, t4 = "Tổ 1", "Tổ 2", "Tổ 3", "Tổ 4"\nprint("| Tuần | Sáng | Trưa | Chiều | Tối  |")\nprint("|------|------|------|-------|------|")\n',
         sol: 't1, t2, t3, t4 = "Tổ 1", "Tổ 2", "Tổ 3", "Tổ 4"\nprint("| Tuần | Sáng | Trưa | Chiều | Tối  |")\nprint("|------|------|------|-------|------|")\nprint(f"| T1   | {t1:<4} | {t2:<4} | {t3:<5} | {t4:<4} |")\nt1, t2, t3, t4 = t4, t1, t2, t3\nprint(f"| T2   | {t1:<4} | {t2:<4} | {t3:<5} | {t4:<4} |")\nt1, t2, t3, t4 = t4, t1, t2, t3\nprint(f"| T3   | {t1:<4} | {t2:<4} | {t3:<5} | {t4:<4} |")\nt1, t2, t3, t4 = t4, t1, t2, t3\nprint(f"| T4   | {t1:<4} | {t2:<4} | {t3:<5} | {t4:<4} |")',
@@ -441,6 +467,7 @@ export const bank1b: Exercise[] = [
         reqs: ['Dùng phép nhân chuỗi * để tạo các tầng lá và phần đế.', 'Không có dấu cách thừa ở cuối mỗi dòng.'],
         start: 'la = "*"\nthan = "|||"\nnen = " "\n# Vẽ 5 tầng lá, 2 dòng thân và 1 dòng đế\n',
         sol: 'la = "*"\nthan = "|||"\nnen = " "\nprint(nen * 4 + la * 1)\nprint(nen * 3 + la * 3)\nprint(nen * 2 + la * 5)\nprint(nen * 1 + la * 7)\nprint(la * 9)\nprint(nen * 3 + than)\nprint(nen * 3 + than)\nprint("=" * 9)',
+      rules: [["operators('*') >= 2", 'Dùng phép nhân chuỗi * để tạo các tầng lá và phần đế.']],
         hints: [
           'Tầng đáy rộng 9 ký tự nên tầng k sao cần (9 - k) // 2 dấu cách ở bên trái.',
           'Thân rộng 3 ký tự nên cần 3 dấu cách ở bên trái: nen * 3 + than.',
@@ -460,6 +487,7 @@ export const bank1b: Exercise[] = [
             '+-----------+------+-------+\n| Môn học   | Điểm | Hệ số |\n+-----------+------+-------+\n| Toán      |    9 |     2 |\n| Ngữ văn   |    8 |     2 |\n| Tiếng Anh |    8 |     1 |\n| Tin học   |    9 |     1 |\n+-----------+------+-------+\n| Trung bình (6 hs):   8.5 |\n+--------------------------+',
           ],
         ],
+      given: [[{ toan: 10 }, '+-----------+------+-------+\n| Môn học   | Điểm | Hệ số |\n+-----------+------+-------+\n| Toán      |   10 |     2 |\n| Ngữ văn   |    8 |     2 |\n| Tiếng Anh |    8 |     1 |\n| Tin học   |    9 |     1 |\n+-----------+------+-------+\n| Trung bình (6 hs):   8.8 |\n+--------------------------+'], [{ van: 5, tin: 6 }, '+-----------+------+-------+\n| Môn học   | Điểm | Hệ số |\n+-----------+------+-------+\n| Toán      |    9 |     2 |\n| Ngữ văn   |    5 |     2 |\n| Tiếng Anh |    8 |     1 |\n| Tin học   |    6 |     1 |\n+-----------+------+-------+\n| Trung bình (6 hs):   7.0 |\n+--------------------------+'], [{ hs_toan: 1, hs_van: 1 }, '+-----------+------+-------+\n| Môn học   | Điểm | Hệ số |\n+-----------+------+-------+\n| Toán      |    9 |     1 |\n| Ngữ văn   |    8 |     1 |\n| Tiếng Anh |    8 |     1 |\n| Tin học   |    9 |     1 |\n+-----------+------+-------+\n| Trung bình (4 hs):   8.5 |\n+--------------------------+'], [{ toan: 7, van: 7, anh: 7, tin: 7 }, '+-----------+------+-------+\n| Môn học   | Điểm | Hệ số |\n+-----------+------+-------+\n| Toán      |    7 |     2 |\n| Ngữ văn   |    7 |     2 |\n| Tiếng Anh |    7 |     1 |\n| Tin học   |    7 |     1 |\n+-----------+------+-------+\n| Trung bình (6 hs):   7.0 |\n+--------------------------+']],
         reqs: ['Tính tong_hs, tong_diem và tb từ điểm và hệ số từng môn.', 'Tất cả 10 dòng đều có độ dài chính xác 28 ký tự.'],
         start: 'toan, hs_toan = 9, 2\nvan, hs_van = 8, 2\nanh, hs_anh = 8, 1\ntin, hs_tin = 9, 1\n# Tính điểm trung bình và in bảng\n',
         sol: 'toan, hs_toan = 9, 2\nvan, hs_van = 8, 2\nanh, hs_anh = 8, 1\ntin, hs_tin = 9, 1\ntong_hs = hs_toan + hs_van + hs_anh + hs_tin\ntong_diem = toan * hs_toan + van * hs_van + anh * hs_anh + tin * hs_tin\ntb = tong_diem / tong_hs\nke = "+-----------+------+-------+"\nprint(ke)\nprint(f"| {\'Môn học\':<9} | {\'Điểm\':>4} | {\'Hệ số\':>5} |")\nprint(ke)\nprint(f"| {\'Toán\':<9} | {toan:>4} | {hs_toan:>5} |")\nprint(f"| {\'Ngữ văn\':<9} | {van:>4} | {hs_van:>5} |")\nprint(f"| {\'Tiếng Anh\':<9} | {anh:>4} | {hs_anh:>5} |")\nprint(f"| {\'Tin học\':<9} | {tin:>4} | {hs_tin:>5} |")\nprint(ke)\nprint(f"| {f\'Trung bình ({tong_hs} hs):\':<19} {tb:>4.1f} |")\nprint("+" + "-" * 26 + "+")',
@@ -482,6 +510,7 @@ export const bank1b: Exercise[] = [
             'Xuất phát:          22:45\nTrạm 1 (+50 phút):  23:35\nTrạm 2 (+95 phút):  01:10\nTrạm 3 (+140 phút): 03:30',
           ],
         ],
+      given: [[{ gio: 0, phut: 0 }, 'Xuất phát:          00:00\nTrạm 1 (+50 phút):  00:50\nTrạm 2 (+95 phút):  02:25\nTrạm 3 (+140 phút): 04:45'], [{ gio: 23, phut: 59 }, 'Xuất phát:          23:59\nTrạm 1 (+50 phút):  00:49\nTrạm 2 (+95 phút):  02:24\nTrạm 3 (+140 phút): 04:44'], [{ gio: 21, phut: 35 }, 'Xuất phát:          21:35\nTrạm 1 (+50 phút):  22:25\nTrạm 2 (+95 phút):  00:00\nTrạm 3 (+140 phút): 02:20'], [{ gio: 18, phut: 30 }, 'Xuất phát:          18:30\nTrạm 1 (+50 phút):  19:20\nTrạm 2 (+95 phút):  20:55\nTrạm 3 (+140 phút): 23:15']],
         reqs: ['Cập nhật gio, phut bằng công thức % 1440 qua từng trạm.', 'Giờ và phút luôn có 2 chữ số (:02d), nhãn căn trái 20 ký tự.'],
         start: 'gio = 22\nphut = 45\nprint(f"{\'Xuất phát:\':<20}{gio:02d}:{phut:02d}")\n# Cập nhật qua 3 trạm: +50, +95, +140 phút\n',
         sol: 'gio = 22\nphut = 45\nprint(f"{\'Xuất phát:\':<20}{gio:02d}:{phut:02d}")\ntong = (gio * 60 + phut + 50) % 1440\ngio, phut = tong // 60, tong % 60\nprint(f"{\'Trạm 1 (+50 phút):\':<20}{gio:02d}:{phut:02d}")\ntong = (gio * 60 + phut + 95) % 1440\ngio, phut = tong // 60, tong % 60\nprint(f"{\'Trạm 2 (+95 phút):\':<20}{gio:02d}:{phut:02d}")\ntong = (gio * 60 + phut + 140) % 1440\ngio, phut = tong // 60, tong % 60\nprint(f"{\'Trạm 3 (+140 phút):\':<20}{gio:02d}:{phut:02d}")',

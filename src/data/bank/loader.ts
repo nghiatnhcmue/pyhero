@@ -1,6 +1,7 @@
 import type { Exercise, ExerciseLevel } from '../../types/curriculum.ts';
 import type { UNIT_IDS } from '../curriculum/unitIds.ts';
 import { exerciseLevel, getExerciseById } from '../curriculum/index.ts';
+import { loadChunk } from '../../lib/chunks.ts';
 
 export type UnitId = (typeof UNIT_IDS)[number];
 
@@ -151,7 +152,7 @@ export async function loadSystemBankForUnit(unitId: UnitId | string): Promise<Re
 
   let inflight = unitPromises.get(unitId);
   if (!inflight) {
-    inflight = loader()
+    inflight = loadChunk(loader)
       .then((exercises) => {
         const resolved: ResolvedBankItem[] = exercises.map((exercise) => {
           const item: ResolvedBankItem = {

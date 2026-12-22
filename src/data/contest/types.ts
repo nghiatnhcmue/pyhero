@@ -17,7 +17,7 @@ export type ContestKind =
   | 'tu-luyen'
   | 'giao-vien';
 
-/** oi: điểm từng bài theo tỉ lệ test đạt. icpc: chỉ tính bài đạt hết test, hòa thì xét thời gian. */
+/** oi: điểm từng bài là tổng điểm các test đạt. icpc: chỉ tính bài đạt hết test, hòa thì xét thời gian. */
 export type ContestScoring = 'oi' | 'icpc';
 
 export interface ContestProblemRef {

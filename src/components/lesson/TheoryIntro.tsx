@@ -18,8 +18,13 @@ export const TheoryIntro: React.FC<TheoryIntroProps> = ({ unit, node, cards, onS
   const card = cards[index];
   const isLast = index === cards.length - 1;
 
-  useEffect(() => warmupPyodide(), []);
-  useEffect(() => window.scrollTo({ top: 0 }), [index]);
+  useEffect(() => {
+    warmupPyodide();
+  }, []);
+  // Phải có ngoặc nhọn: Chrome và Edge mới trả về Promise cho lệnh cuộn, React sẽ gọi nó như hàm dọn dẹp và làm sập màn hình
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [index]);
 
   return (
     <>

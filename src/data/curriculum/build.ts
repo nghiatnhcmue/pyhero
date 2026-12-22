@@ -7,6 +7,7 @@
 import type {
   BossTestCase,
   CodeBossExercise,
+  CodeRule,
   Exercise,
   ExerciseLevel,
   FillBlankChoiceExercise,
@@ -207,21 +208,33 @@ export function tokens(
 }
 
 /** [dữ liệu vào hoặc lời gọi hàm, kết quả, gợi ý nếu là test ẩn] */
-type TestSpec = [string, string, string?];
+export type TestSpec = [string, string, string?];
+
+/** Test dữ liệu lớn. Dữ liệu viết thành hàm chỉ được dựng khi chấm, vì dựng sẵn hết sẽ làm đứng trang lúc mở. */
+export type LargeTestSpec = [string | (() => string), string | (() => string), string];
 
 interface ProgramSpec {
   /** Chương trình đọc input() và in ra màn hình */
   io?: TestSpec[];
   /** Hàm: cột đầu là lời gọi, cột hai là repr của giá trị trả về */
   fn?: TestSpec[];
+  /**
+   * Bài cho sẵn số liệu trong biến: [giá trị khác cho các biến đó, kết quả].
+   * Máy chấm đổi giá trị rồi chạy lại nên bài gõ sẵn kết quả không qua được.
+   */
+  given?: [Record<string, number | string>, string][];
+  /** Giá trị của biến khi chương trình chạy xong: [biến, repr]. Dùng khi đề bắt đổi giá trị biến chứ không chỉ in ra. */
+  final?: [string, string][];
   /** Test dữ liệu lớn, luôn chạy sau cùng */
-  large?: TestSpec[];
+  large?: LargeTestSpec[];
   reqs?: string[];
   /** Bỏ trống thì code khởi đầu chỉ có dòng def (bài viết hàm) hoặc một dòng chú thích */
   start?: string;
   sol: string;
   hints: string[];
   mustUse?: RequiredConstruct[];
+  /** Điều kiện về cách viết code: [biểu thức kiểm tra, lời nhắc khi chưa đạt] */
+  rules?: [string, string][];
   /** Vào ra bằng tệp, ví dụ 'BAI1' cho BAI1.INP và BAI1.OUT */
   file?: string;
 }
@@ -242,12 +255,40 @@ export function prog(
   spec: ProgramSpec,
 ): CodeBossExercise {
   const isFunction = Boolean(spec.fn);
-  const toCase = ([input, expected, hintVi]: TestSpec, i: number, isLarge = false): BossTestCase => ({
+  const toCase = ([input, expected, hintVi]: TestSpec, i: number): BossTestCase => ({
     id: `${id}-t${i + 1}`,
     label: isFunction ? `${input} → ${expected}` : `Ví dụ ${i + 1}`,
     ...(isFunction ? { callExpr: input, expectedReturnRepr: expected } : { stdin: input, expectedStdout: expected }),
     ...(hintVi ? { isHidden: true, hintVi } : {}),
-    ...(isLarge ? { isLarge: true } : {}),
+  });
+  const toLarge = ([input, expected, hintVi]: LargeTestSpec, i: number): BossTestCase => {
+    const test: BossTestCase = { id: `${id}-t${i + 1}`, label: 'Dữ liệu lớn', isHidden: true, hintVi, isLarge: true };
+    const fields = isFunction ? ['callExpr', 'expectedReturnRepr'] : ['stdin', 'expectedStdout'];
+    [input, expected].forEach((data, k) => {
+      const get = typeof data === 'function' ? data : () => data;
+      Object.defineProperty(test, fields[k], { get, enumerable: true });
+    });
+    return test;
+  };
+  const toGiven = ([values, expected]: [Record<string, number | string>, string], i: number): BossTestCase => {
+    const given = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, JSON.stringify(value)]));
+    const change = Object.entries(given).map(([name, value]) => `${name} = ${value}`).join(', ');
+    return {
+      id: `${id}-g${i + 1}`,
+      label: `Khi ${change}`,
+      expectedStdout: expected,
+      given,
+      isHidden: true,
+      hintVi: `Khi đổi thành ${change} thì kết quả phải đổi theo. Hãy giữ tên biến và tính từ biến, đừng gõ sẵn kết quả.`,
+    };
+  };
+  const toFinal = ([variable, expected]: [string, string], i: number): BossTestCase => ({
+    id: `${id}-v${i + 1}`,
+    label: `Khi chạy xong, ${variable} là ${expected}`,
+    callExpr: variable,
+    expectedReturnRepr: expected,
+    isHidden: true,
+    hintVi: `Chương trình phải đổi giá trị của ${variable}, không chỉ đổi cách in.`,
   });
   const normal = spec.fn ?? spec.io ?? [];
   return {
@@ -261,10 +302,13 @@ export function prog(
     solutionCode: spec.sol,
     hints: spec.hints,
     testCases: [
-      ...normal.map((t, i) => toCase(t, i)),
-      ...(spec.large ?? []).map((t, i) => toCase(t, normal.length + i, true)),
+      ...normal.map(toCase),
+      ...(spec.given ?? []).map(toGiven),
+      ...(spec.final ?? []).map(toFinal),
+      ...(spec.large ?? []).map((t, i) => toLarge(t, normal.length + i)),
     ],
     mustUse: spec.mustUse,
+    ...(spec.rules ? { codeRules: spec.rules.map(([check, message]): CodeRule => ({ check, message })) } : {}),
     ...(spec.file ? { ioFile: spec.file } : {}),
     explanationVi: why,
   };

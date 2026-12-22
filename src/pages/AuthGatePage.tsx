@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Cloud, ShieldCheck, Sparkles, UserPlus, Users } from 'lucide-react';
-import { apiClient, isPendingApprovalMessage } from '../lib/apiClient.ts';
-import type { CompletedNodeRecord } from '../lib/engine/learningState.ts';
+import { ApiHttpError, apiClient, isPendingApprovalMessage } from '../lib/apiClient.ts';
+import { lastClassCode } from '../lib/deviceStorage.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import { GoogleSignInButton, useAuthConfig } from '../components/auth/GoogleSignInButton.tsx';
 import {
@@ -37,8 +37,8 @@ export const AuthGatePage: React.FC = () => {
   const [teacherMode, setTeacherMode] = useState<'login' | 'register'>('login');
 
   // Student fields
-  const [classMode, setClassMode] = useState<'tuhoc' | 'class'>('tuhoc');
-  const [classCode, setClassCode] = useState('TUHOC');
+  const [classCode, setClassCode] = useState(() => lastClassCode() ?? 'TUHOC');
+  const [classMode, setClassMode] = useState<'tuhoc' | 'class'>(classCode === 'TUHOC' ? 'tuhoc' : 'class');
   const [stDisplayName, setStDisplayName] = useState('');
   const [stUsername, setStUsername] = useState('');
   const [stPin, setStPin] = useState('');
@@ -57,7 +57,8 @@ export const AuthGatePage: React.FC = () => {
     else if (location.pathname.startsWith('/teacher')) setRole('teacher');
   }, [location.pathname]);
 
-  const effectiveClassCode = (classMode === 'tuhoc' ? 'TUHOC' : classCode.trim().toUpperCase()) || 'TUHOC';
+  const effectiveClassCode = classMode === 'tuhoc' ? 'TUHOC' : classCode.trim().toUpperCase();
+  const MISSING_CLASS_CODE = 'Hãy nhập mã lớp thầy/cô đưa, hoặc chọn Tự học cá nhân.';
 
   const applyStudentAuth = (res: Awaited<ReturnType<typeof apiClient.studentLogin>>) => {
     setStudentSession(
@@ -68,17 +69,7 @@ export const AuthGatePage: React.FC = () => {
         assignments: res.assignments,
         leaderboard: res.leaderboard,
       },
-      res.progress
-        ? {
-            xp: res.progress.xp,
-            streak: res.progress.streak,
-            hearts: res.progress.hearts,
-            completedNodes: res.progress.completedNodes as Record<string, CompletedNodeRecord>,
-            mistakeStats: res.progress.mistakeStats,
-            itemResults: res.progress.itemResults,
-            clientState: res.progress.clientState,
-          }
-        : null,
+      res.progress,
     );
     if (location.pathname.startsWith('/teacher') || location.pathname.startsWith('/admin')) {
       navigate('/', { replace: true });
@@ -87,6 +78,10 @@ export const AuthGatePage: React.FC = () => {
 
   const handleStudentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!effectiveClassCode) {
+      setError(MISSING_CLASS_CODE);
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -108,7 +103,10 @@ export const AuthGatePage: React.FC = () => {
         applyStudentAuth(res);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Đăng nhập học sinh thất bại.');
+      const reason = err instanceof Error ? err.message : 'Đăng nhập học sinh thất bại.';
+      // Tự học rồi đã chuyển vào lớp thì tài khoản nằm trong lớp đó, không còn ở mục Tự học
+      const movedToClass = studentMode === 'login' && classMode === 'tuhoc' && err instanceof ApiHttpError && err.status === 401;
+      setError(movedToClass ? `${reason} Nếu bạn đã vào lớp của thầy/cô thì chọn "Vào Lớp của Thầy/Cô" và nhập mã lớp.` : reason);
     } finally {
       setBusy(false);
     }
@@ -128,6 +126,10 @@ export const AuthGatePage: React.FC = () => {
   };
 
   const handleGoogleStudent = async (credential: string) => {
+    if (!effectiveClassCode) {
+      setError(MISSING_CLASS_CODE);
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -145,17 +147,7 @@ export const AuthGatePage: React.FC = () => {
             assignments: res.assignments || [],
             leaderboard: res.leaderboard || [],
           },
-          res.progress
-            ? {
-                xp: res.progress.xp,
-                streak: res.progress.streak,
-                hearts: res.progress.hearts,
-                completedNodes: res.progress.completedNodes as Record<string, CompletedNodeRecord>,
-                mistakeStats: res.progress.mistakeStats,
-                itemResults: res.progress.itemResults,
-                clientState: res.progress.clientState,
-              }
-            : null,
+          res.progress,
         );
         if (location.pathname.startsWith('/teacher') || location.pathname.startsWith('/admin')) {
           navigate('/', { replace: true });
@@ -270,7 +262,7 @@ export const AuthGatePage: React.FC = () => {
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         {/* Cột giới thiệu bên trái */}
-        <section className="lg:col-span-6 space-y-5">
+        <section className="order-last lg:order-none lg:col-span-6 space-y-5">
           <div className="inline-flex items-center gap-2 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 px-3.5 py-1 text-xs font-black text-emerald-800 dark:text-emerald-300">
             <Sparkles className="h-3.5 w-3.5" /> Đăng nhập để bắt đầu &amp; lưu tiến độ trên đám mây
           </div>
@@ -284,7 +276,7 @@ export const AuthGatePage: React.FC = () => {
           />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             {[
-              { title: '23 Chuyên đề', desc: 'Từ cơ bản tới thuật toán & Kho 1.380+ bài tập' },
+              { title: '23 Chuyên đề', desc: 'Kèm Kho hơn 1.380 bài tập chấm tự động' },
               { title: 'Python thật', desc: 'Chạy code & chấm Ải Boss ngay trên trình duyệt' },
               { title: 'Lưu Đám mây', desc: 'Đổi máy hay điện thoại vẫn giữ nguyên tiến độ' },
             ].map((item) => (
@@ -383,6 +375,8 @@ export const AuthGatePage: React.FC = () => {
                   {classMode === 'class' && (
                     <div className="flex items-center gap-2 pt-1">
                       <input
+                        aria-label="Mã lớp"
+                        autoCapitalize="characters"
                         value={classCode}
                         onChange={(e) => setClassCode(e.target.value.toUpperCase())}
                         placeholder="Nhập mã lớp (VD: DEMO10)"
@@ -444,9 +438,11 @@ export const AuthGatePage: React.FC = () => {
                 <form onSubmit={handleStudentSubmit} className="space-y-3">
                   {studentMode === 'register' && (
                     <div>
-                      <label className="block text-xs font-black uppercase text-slate-500 mb-1">Họ và tên</label>
+                      <label htmlFor="auth-st-display-name" className="block text-xs font-black uppercase text-slate-500 mb-1">Họ và tên</label>
                       <input
+                        id="auth-st-display-name"
                         required
+                        autoComplete="name"
                         value={stDisplayName}
                         onChange={(e) => setStDisplayName(e.target.value)}
                         placeholder="VD: Nguyễn Minh Anh"
@@ -456,9 +452,13 @@ export const AuthGatePage: React.FC = () => {
                   )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-black uppercase text-slate-500 mb-1">Tên đăng nhập</label>
+                      <label htmlFor="auth-st-username" className="block text-xs font-black uppercase text-slate-500 mb-1">Tên đăng nhập</label>
                       <input
+                        id="auth-st-username"
                         required
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
                         value={stUsername}
                         onChange={(e) => setStUsername(e.target.value)}
                         placeholder="VD: anh10a1"
@@ -466,10 +466,12 @@ export const AuthGatePage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-black uppercase text-slate-500 mb-1">Mã PIN (4–8 ký tự)</label>
+                      <label htmlFor="auth-st-pin" className="block text-xs font-black uppercase text-slate-500 mb-1">Mã PIN (4–8 ký tự)</label>
                       <input
+                        id="auth-st-pin"
                         required
                         type="password"
+                        autoComplete={studentMode === 'register' ? 'new-password' : 'current-password'}
                         value={stPin}
                         onChange={(e) => setStPin(e.target.value)}
                         placeholder="••••"
@@ -480,6 +482,13 @@ export const AuthGatePage: React.FC = () => {
                   <DuoButton type="submit" variant={studentMode === 'register' ? 'green' : 'blue'} size="lg" fullWidth disabled={busy}>
                     {busy ? 'Đang kết nối...' : studentMode === 'register' ? 'TẠO TÀI KHOẢN & VÀO HỌC' : 'ĐĂNG NHẬP NGAY'}
                   </DuoButton>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    {studentMode === 'register'
+                      ? 'Hãy nhớ tên đăng nhập và mã PIN này để học tiếp trên máy khác.'
+                      : classMode === 'class'
+                        ? 'Quên mã PIN hoặc tên đăng nhập? Nhờ thầy/cô xem và đặt lại giúp.'
+                        : 'Quên mã PIN? Tài khoản tự học nhờ quản trị viên đặt lại giúp.'}
+                  </p>
                 </form>
 
                 {authConfig.demoAccountsEnabled && (
@@ -552,9 +561,13 @@ export const AuthGatePage: React.FC = () => {
 
                 <form onSubmit={handleTeacherSubmit} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">Tên đăng nhập</label>
+                    <label htmlFor="auth-t-username" className="block text-xs font-black uppercase text-slate-500 mb-1">Tên đăng nhập</label>
                     <input
+                      id="auth-t-username"
                       required
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       value={tUsername}
                       onChange={(e) => setTUsername(e.target.value)}
                       placeholder="VD: thay_nghia"
@@ -563,9 +576,11 @@ export const AuthGatePage: React.FC = () => {
                   </div>
                   {teacherMode === 'register' && (
                     <div>
-                      <label className="block text-xs font-black uppercase text-slate-500 mb-1">Tên hiển thị</label>
+                      <label htmlFor="auth-t-display-name" className="block text-xs font-black uppercase text-slate-500 mb-1">Tên hiển thị</label>
                       <input
+                        id="auth-t-display-name"
                         required
+                        autoComplete="name"
                         value={tDisplayName}
                         onChange={(e) => setTDisplayName(e.target.value)}
                         placeholder="VD: Thầy Nghĩa"
@@ -574,10 +589,12 @@ export const AuthGatePage: React.FC = () => {
                     </div>
                   )}
                   <div>
-                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">Mật khẩu (≥ 8 ký tự)</label>
+                    <label htmlFor="auth-t-password" className="block text-xs font-black uppercase text-slate-500 mb-1">Mật khẩu (≥ 8 ký tự)</label>
                     <input
+                      id="auth-t-password"
                       required
                       type="password"
+                      autoComplete={teacherMode === 'register' ? 'new-password' : 'current-password'}
                       value={tPassword}
                       onChange={(e) => setTPassword(e.target.value)}
                       placeholder="••••••••"
@@ -586,9 +603,11 @@ export const AuthGatePage: React.FC = () => {
                   </div>
                   {teacherMode === 'register' && authConfig.requireTeacherInvite && (
                     <div>
-                      <label className="block text-xs font-black uppercase text-slate-500 mb-1">Mã mời Giáo viên</label>
+                      <label htmlFor="auth-t-invite-code" className="block text-xs font-black uppercase text-slate-500 mb-1">Mã mời Giáo viên</label>
                       <input
+                        id="auth-t-invite-code"
                         required
+                        autoComplete="off"
                         value={tInviteCode}
                         onChange={(e) => setTInviteCode(e.target.value)}
                         placeholder="Nhập mã mời từ Admin"
@@ -599,6 +618,11 @@ export const AuthGatePage: React.FC = () => {
                   <DuoButton type="submit" variant="blue" size="lg" fullWidth disabled={busy}>
                     {busy ? 'Đang xác thực...' : teacherMode === 'login' ? 'ĐĂNG NHẬP GIÁO VIÊN' : 'GỬI YÊU CẦU LÀM GIÁO VIÊN'}
                   </DuoButton>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    {teacherMode === 'register'
+                      ? 'Admin duyệt xong thì thầy/cô mới đăng nhập được.'
+                      : 'Quên mật khẩu? Nhờ Admin đặt lại, hoặc đăng nhập bằng Google.'}
+                  </p>
                 </form>
 
                 {authConfig.demoAccountsEnabled && (
@@ -626,9 +650,13 @@ export const AuthGatePage: React.FC = () => {
 
                 <form onSubmit={handleTeacherSubmit} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">Tài khoản Admin</label>
+                    <label htmlFor="auth-t-username" className="block text-xs font-black uppercase text-slate-500 mb-1">Tài khoản Admin</label>
                     <input
+                      id="auth-t-username"
                       required
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       value={tUsername}
                       onChange={(e) => setTUsername(e.target.value)}
                       placeholder="admin"
@@ -636,10 +664,12 @@ export const AuthGatePage: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">Mật khẩu Admin</label>
+                    <label htmlFor="auth-t-password" className="block text-xs font-black uppercase text-slate-500 mb-1">Mật khẩu Admin</label>
                     <input
+                      id="auth-t-password"
                       required
                       type="password"
+                      autoComplete="current-password"
                       value={tPassword}
                       onChange={(e) => setTPassword(e.target.value)}
                       placeholder="••••••••"

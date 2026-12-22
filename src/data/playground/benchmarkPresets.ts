@@ -68,7 +68,7 @@ print(tong)`,
   },
   {
     id: 'bench-prime',
-    title: 'Đếm số nguyên tố: O(n²) vs Sàng Eratosthenes',
+    title: 'Đếm số nguyên tố: O(n√n) vs Sàng Eratosthenes',
     desc: 'Tìm số lượng số nguyên tố từ 2 đến 8000.',
     stdin: '8000',
     labelA: 'Cách A — Thử chia đến √x',

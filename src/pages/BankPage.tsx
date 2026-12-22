@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Code2, Filter, Layers, Play } from 'lucide-react';
 import {
@@ -7,10 +7,13 @@ import {
   loadSystemItemsByIds,
   type ResolvedBankItem,
 } from '../data/bank/loader.ts';
+import { conceptLabel } from '../data/curriculum/conceptLabels.ts';
 import { CURRICULUM_UNITS } from '../data/curriculum/index.ts';
 import { apiClient } from '../lib/apiClient.ts';
 import type { PublicBankItem } from '../lib/bank/itemContent.ts';
+import { retryOrReload } from '../lib/chunks.ts';
 import { itemXp } from '../lib/engine/progress.ts';
+import { safeInternalPath } from '../lib/safePath.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import type { Exercise, ExerciseLevel } from '../types/curriculum.ts';
 import { BoltGem3DIcon, NavBank3DIcon } from '../components/icons/PyHeroIcons.tsx';
@@ -51,21 +54,26 @@ export const BankPage: React.FC = () => {
   );
   const [loadingSystem, setLoadingSystem] = useState(() => !getCachedSystemBankForUnit(selectedUnitId));
   const [loadingPublic, setLoadingPublic] = useState(false);
+  const [systemError, setSystemError] = useState(false);
+  const [publicError, setPublicError] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    // Đổi Unit thì bỏ ngay danh sách của Unit trước, không để bài cũ nằm dưới tên Unit mới
     const cached = getCachedSystemBankForUnit(selectedUnitId);
-    if (cached) {
-      setSystemItems(cached);
-      setLoadingSystem(false);
-    } else {
-      setLoadingSystem(true);
+    setSystemItems(cached ?? []);
+    setPublicItems([]);
+    setSystemError(false);
+    setPublicError(false);
+    setLoadingSystem(!cached);
+    if (!cached) {
       void loadSystemBankForUnit(selectedUnitId)
         .then((items) => {
           if (!cancelled) setSystemItems(items);
         })
         .catch(() => {
-          if (!cancelled) setSystemItems([]);
+          if (!cancelled) setSystemError(true);
         })
         .finally(() => {
           if (!cancelled) setLoadingSystem(false);
@@ -79,7 +87,7 @@ export const BankPage: React.FC = () => {
         if (!cancelled) setPublicItems(res.items || []);
       })
       .catch(() => {
-        if (!cancelled) setPublicItems([]);
+        if (!cancelled) setPublicError(true);
       })
       .finally(() => {
         if (!cancelled) setLoadingPublic(false);
@@ -87,7 +95,7 @@ export const BankPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [selectedUnitId]);
+  }, [selectedUnitId, reload]);
 
   const unit = CURRICULUM_UNITS.find((u) => u.id === selectedUnitId) ?? CURRICULUM_UNITS[0];
 
@@ -273,8 +281,23 @@ export const BankPage: React.FC = () => {
         </div>
       </div>
 
+      {(systemError || publicError) && (
+        <div
+          role="alert"
+          className="rounded-3xl border-2 border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm font-bold text-rose-800 dark:text-rose-200"
+        >
+          <span>
+            {systemError ? 'Chưa tải được kho bài của Unit này.' : 'Chưa tải được bài do giáo viên đóng góp.'} Kiểm tra mạng
+            rồi thử lại.
+          </span>
+          <DuoButton size="sm" variant="outline" onClick={() => retryOrReload(() => setReload((n) => n + 1))}>
+            Thử lại
+          </DuoButton>
+        </div>
+      )}
+
       {/* Danh sách bài tập */}
-      {loadingSystem && systemItems.length === 0 ? (
+      {systemError && allItems.length === 0 ? null : loadingSystem && systemItems.length === 0 ? (
         <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-6">
           <BibiMascot
             mood="thinking"
@@ -327,7 +350,7 @@ export const BankPage: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    <span>{item.exercise.conceptTag}</span>
+                    <span>{conceptLabel(item.exercise.conceptTag)}</span>
                     {!item.isSystem && (
                       <span className="rounded-md bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 px-1.5 py-0.5 text-[10px] font-black">
                         GV {item.authorName}
@@ -371,78 +394,87 @@ export const SetPlayPage: React.FC<{ assignmentMode?: boolean }> = ({ assignment
   const { assignmentId } = useParams();
   const [searchParams] = useSearchParams();
   const { state } = useAppStore();
-  const [set, setSet] = useState<LessonSet | null>(null);
-  const [loading, setLoading] = useState(true);
+  /** Bộ bài đã mở, kèm khóa để biết nó thuộc bài giao hay link nào */
+  const [loaded, setLoaded] = useState<{ key: string; ids: string; set: LessonSet } | null>(null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
 
   const itemsParam = searchParams.get('items') || '';
-  const backParam = searchParams.get('back') || '/bank';
+  const backParam = safeInternalPath(searchParams.get('back'), '/bank');
   const titleParam = searchParams.get('title') || 'Luyện tập Kho bài tập';
 
+  // Mỗi lần đồng bộ, kho lưu tạo lại phiên đăng nhập và danh sách bài giao. Chỉ dựa vào mã bài và khóa của bộ bài,
+  // nếu không thì cứ trả lời một câu là bài học khởi động lại từ câu 1.
+  const assignment = assignmentMode
+    ? state.studentSession?.assignments.find((a) => a.id === assignmentId)
+    : undefined;
+  const setKey = assignmentMode ? `asg:${assignmentId}` : `items:${itemsParam}`;
+  const idsParam = assignmentMode ? (assignment?.itemIds ?? []).join(',') : itemsParam;
+  const title = assignmentMode ? (assignment?.title ?? '') : titleParam;
+  const backTo = assignmentMode ? '/classroom' : backParam;
+  const latest = useRef({ title, backTo, token: '' });
+  latest.current = { title, backTo, token: state.studentSession?.token || state.teacherSession?.token || '' };
+  // Đang làm dở mà thầy cô xóa bài giao thì vẫn cho làm nốt; bộ rỗng thì tải lại khi danh sách bài giao về tới nơi
+  const isLoaded = loaded?.key === setKey && (loaded.set.items.length > 0 || loaded.ids === idsParam);
+
   useEffect(() => {
+    if (isLoaded) return;
     let cancelled = false;
-    (async () => {
-      setLoading(true);
-      let rawIds: string[] = [];
-      let title = titleParam;
-      let backTo = backParam;
-      let isAssignment = false;
-
-      if (assignmentMode && assignmentId) {
-        const asg = state.studentSession?.assignments.find((a) => a.id === assignmentId);
-        if (!asg || asg.itemIds.length === 0) {
-          if (!cancelled) {
-            setSet(null);
-            setLoading(false);
-          }
-          return;
-        }
-        rawIds = asg.itemIds;
-        title = asg.title;
-        backTo = '/classroom';
-        isAssignment = true;
-      } else {
-        rawIds = itemsParam
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
-      }
-
+    setFailedKey(null);
+    void (async () => {
+      const rawIds = idsParam
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       const teacherIds = rawIds.filter((id) => id.startsWith('tb_'));
       const [teacherRes, systemMap] = await Promise.all([
         teacherIds.length > 0
-          ? apiClient.bankItemsByIds(teacherIds, state.studentSession?.token || state.teacherSession?.token).catch(() => ({
-              items: [] as PublicBankItem[],
-            }))
+          ? apiClient.bankItemsByIds(teacherIds, latest.current.token)
           : Promise.resolve({ items: [] as PublicBankItem[] }),
         loadSystemItemsByIds(rawIds),
       ]);
-      const teacherMap = new Map<string, PublicBankItem>();
-      for (const it of teacherRes.items || []) teacherMap.set(it.id, it);
-
-      const resolved: Array<{ exercise: Exercise; level: ExerciseLevel }> = [];
-      for (const id of rawIds) {
-        const sys = systemMap.get(id);
-        if (sys) {
-          resolved.push({ exercise: sys.exercise, level: sys.level });
-          continue;
-        }
-        const tb = teacherMap.get(id);
-        if (tb) {
-          resolved.push({ exercise: tb.exercise, level: tb.level });
-        }
-      }
-
-      if (!cancelled) {
-        setSet({ title, items: resolved, backTo, isAssignment });
-        setLoading(false);
-      }
-    })();
+      if (cancelled) return;
+      const teacherMap = new Map((teacherRes.items || []).map((it) => [it.id, it]));
+      const items: Array<{ exercise: Exercise; level: ExerciseLevel }> = rawIds.flatMap((id) => {
+        const found = systemMap.get(id) ?? teacherMap.get(id);
+        return found ? [{ exercise: found.exercise, level: found.level }] : [];
+      });
+      setLoaded({
+        key: setKey,
+        ids: idsParam,
+        set: { title: latest.current.title, items, backTo: latest.current.backTo, isAssignment: assignmentMode },
+      });
+    })().catch(() => {
+      if (!cancelled) setFailedKey(setKey);
+    });
     return () => {
       cancelled = true;
     };
-  }, [assignmentId, itemsParam, backParam, titleParam, state.studentSession, state.teacherSession]);
+  }, [isLoaded, setKey, idsParam, assignmentMode, retry]);
 
-  if (loading) {
+  const set = isLoaded ? loaded.set : null;
+
+  if (failedKey === setKey) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F9FC] dark:bg-[#0B1220]">
+        <div className="max-w-md w-full rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-7 text-center space-y-4">
+          <BibiMascot mood="thinking" size={104} className="justify-center" />
+          <h1 className="text-xl font-black text-slate-900 dark:text-white">Chưa tải được bộ bài tập</h1>
+          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Kiểm tra kết nối mạng rồi thử lại nhé.</p>
+          <div className="flex justify-center gap-2.5">
+            <DuoButton variant="green" onClick={() => retryOrReload(() => setRetry((n) => n + 1))}>
+              Thử lại
+            </DuoButton>
+            <DuoButton variant="outline" onClick={() => navigate(backTo)}>
+              Quay lại
+            </DuoButton>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isLoaded) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F9FC] dark:bg-[#0B1220]">
         <BibiMascot mood="thinking" size={100} bubbleText="Đang tải bộ bài tập từ đám mây..." />
@@ -456,7 +488,7 @@ export const SetPlayPage: React.FC<{ assignmentMode?: boolean }> = ({ assignment
         <div className="max-w-md w-full rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-7 text-center space-y-4">
           <BibiMascot mood="happy" size={104} className="justify-center" />
           <h1 className="text-xl font-black text-slate-900 dark:text-white">Không tìm thấy bài tập</h1>
-          <DuoButton variant="green" onClick={() => navigate(assignmentMode ? '/classroom' : '/bank')}>
+          <DuoButton variant="green" onClick={() => navigate(backTo)}>
             Quay lại
           </DuoButton>
         </div>

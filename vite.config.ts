@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
-import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -35,50 +35,62 @@ function readIncomingBody(req: IncomingMessage): Promise<Buffer> {
   });
 }
 
+/** Thay cho binding ASSETS của Cloudflare khi chạy trên máy: máy chủ đọc danh mục đề thi từ thư mục public */
+const localAssets: NonNullable<Env['ASSETS']> = {
+  async fetch(request) {
+    const file = path.join(process.cwd(), 'public', path.basename(new URL(request.url).pathname));
+    return fs.existsSync(file) ? new Response(fs.readFileSync(file)) : new Response('Not Found', { status: 404 });
+  },
+};
+
 function pyheroLocalApiPlugin(envOverrides: Omit<Env, 'DB' | 'ASSETS'>): Plugin {
   let devDb: ReturnType<typeof createSqliteD1> | null = null;
 
+  const attachApi = (middlewares: Connect.Server) => {
+    if (!devDb) {
+      devDb = createSqliteD1(process.env.PYHERO_DB_PATH || '.wrangler/local-pyhero.sqlite');
+    }
+    middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
+      if (!req.url || !req.url.startsWith('/api/')) {
+        return next();
+      }
+      try {
+        const host = req.headers.host || 'localhost:5173';
+        const fullUrl = new URL(req.url, `http://${host}`);
+        const method = req.method || 'GET';
+        const headers = new Headers();
+        for (const [key, val] of Object.entries(req.headers)) {
+          if (Array.isArray(val)) {
+            for (const item of val) headers.append(key, item);
+          } else if (val !== undefined) {
+            headers.set(key, val);
+          }
+        }
+        const bodyBuf = method === 'GET' || method === 'HEAD' ? undefined : await readIncomingBody(req);
+        const webReq = new Request(fullUrl.toString(), {
+          method,
+          headers,
+          body: bodyBuf && bodyBuf.length > 0 ? new Uint8Array(bodyBuf) : undefined,
+        });
+        const webRes = await handleApi(webReq, { ...envOverrides, DB: devDb!, ASSETS: localAssets });
+        res.statusCode = webRes.status;
+        webRes.headers.forEach((v, k) => res.setHeader(k, v));
+        const buf = Buffer.from(await webRes.arrayBuffer());
+        res.end(buf);
+      } catch (err) {
+        console.error('Local API bridge error:', err);
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ success: false, error: 'Lỗi cầu nối API local.' }));
+      }
+    });
+  };
+
   return {
     name: 'pyhero-local-api',
-    configureServer(server) {
-      if (!devDb) {
-        devDb = createSqliteD1(process.env.PYHERO_DB_PATH || '.wrangler/local-pyhero.sqlite');
-      }
-      server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
-        if (!req.url || !req.url.startsWith('/api/')) {
-          return next();
-        }
-        try {
-          const host = req.headers.host || 'localhost:5173';
-          const fullUrl = new URL(req.url, `http://${host}`);
-          const method = req.method || 'GET';
-          const headers = new Headers();
-          for (const [key, val] of Object.entries(req.headers)) {
-            if (Array.isArray(val)) {
-              for (const item of val) headers.append(key, item);
-            } else if (val !== undefined) {
-              headers.set(key, val);
-            }
-          }
-          const bodyBuf = method === 'GET' || method === 'HEAD' ? undefined : await readIncomingBody(req);
-          const webReq = new Request(fullUrl.toString(), {
-            method,
-            headers,
-            body: bodyBuf && bodyBuf.length > 0 ? new Uint8Array(bodyBuf) : undefined,
-          });
-          const webRes = await handleApi(webReq, { ...envOverrides, DB: devDb! });
-          res.statusCode = webRes.status;
-          webRes.headers.forEach((v, k) => res.setHeader(k, v));
-          const buf = Buffer.from(await webRes.arrayBuffer());
-          res.end(buf);
-        } catch (err) {
-          console.error('Local API bridge error:', err);
-          res.statusCode = 500;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ success: false, error: 'Lỗi cầu nối API local.' }));
-        }
-      });
-    },
+    configureServer: (server) => attachApi(server.middlewares),
+    // `npm run preview` cũng cần API, vì ứng dụng bắt đăng nhập
+    configurePreviewServer: (server) => attachApi(server.middlewares),
   };
 }
 

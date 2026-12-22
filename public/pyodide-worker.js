@@ -82,7 +82,7 @@ self.onmessage = async (event) => {
   }
 
   if (msg.type === 'exec' || msg.type === 'trace') {
-    const { requestId, code, stdin, callExpr, echoPrompt, mustUse, ioFile, virtualFiles, maxSteps } = msg;
+    const { requestId, code, stdin, callExpr, echoPrompt, mustUse, ioFile, virtualFiles, keepFiles, given, codeRules, expectedReturn, maxOutput, maxSteps } = msg;
     try {
       const pyodide = await initPyodide();
       // Báo hiệu bắt đầu thực thi Python để luồng chính bật bộ đếm watchdog
@@ -90,7 +90,7 @@ self.onmessage = async (event) => {
       const filesPy = virtualFiles ? pyodide.toPy(virtualFiles) : undefined;
       if (msg.type === 'trace') {
         const traceFn = pyodide.globals.get('pyhero_trace');
-        const proxy = traceFn(String(code || ''), String(stdin || ''), Number(maxSteps || 400), ioFile || undefined, filesPy);
+        const proxy = traceFn(String(code || ''), String(stdin || ''), Number(maxSteps || 400), ioFile || undefined, filesPy, Boolean(keepFiles));
         const result = proxy.toJs({ dict_converter: Object.fromEntries });
         proxy.destroy();
         if (filesPy) filesPy.destroy();
@@ -100,38 +100,29 @@ self.onmessage = async (event) => {
       }
       const run = pyodide.globals.get('pyhero_exec');
       const mustUsePy = pyodide.toPy(mustUse || []);
-      const proxy = run(String(code || ''), String(stdin || ''), callExpr || undefined, Boolean(echoPrompt), mustUsePy, ioFile || undefined, filesPy);
+      const givenPy = given ? pyodide.toPy(given) : undefined;
+      const codeRulesPy = pyodide.toPy(codeRules || []);
+      const proxy = run(String(code || ''), String(stdin || ''), callExpr || undefined, Boolean(echoPrompt), mustUsePy, ioFile || undefined, filesPy, Boolean(keepFiles), givenPy, codeRulesPy, expectedReturn ?? undefined, Number(maxOutput || 0));
       const result = proxy.toJs({ dict_converter: Object.fromEntries });
-      proxy.destroy();
-      mustUsePy.destroy();
-      if (filesPy) filesPy.destroy();
+      for (const used of [proxy, mustUsePy, givenPy, codeRulesPy, filesPy]) used?.destroy();
       run.destroy();
       self.postMessage({ type: 'exec_result', requestId, result });
     } catch (err) {
       // Lỗi ở tầng này nghĩa là bộ chạy đã hỏng (thường do đệ quy quá sâu), luồng chính sẽ thay Worker mới
       const raw = String(err && err.message ? err.message : err);
+      const failed = {
+        ok: false,
+        stdout: '',
+        errorRaw: /call stack|recursion/i.test(raw) ? 'RecursionError: maximum recursion depth exceeded' : raw,
+        errorLine: null,
+      };
       self.postMessage({
         type: 'exec_result',
         requestId,
         crashed: true,
         result: msg.type === 'trace'
-          ? {
-              ok: false,
-              steps: [],
-              truncated: false,
-              stdout: '',
-              errorRaw: /call stack|recursion/i.test(raw) ? 'RecursionError: maximum recursion depth exceeded' : raw,
-              errorLine: null,
-            }
-          : {
-              ok: false,
-              stdout: '',
-              stderr: '',
-              returnRepr: null,
-              errorRaw: /call stack|recursion/i.test(raw) ? 'RecursionError: maximum recursion depth exceeded' : raw,
-              errorLine: null,
-              missingConstructs: [],
-            },
+          ? { ...failed, steps: [], truncated: false }
+          : { ...failed, stderr: '', returnRepr: null, missingConstructs: [], brokenRules: [] },
       });
     }
   }

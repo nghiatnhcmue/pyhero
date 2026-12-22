@@ -10,6 +10,7 @@ import {
   findStructureProblems,
   runPythonBatch,
 } from './curriculumChecks.ts';
+import { findTestGaps, loadCodeItems, loadLinkedItems } from './testCoverage.ts';
 
 const problems = findStructureProblems(CURRICULUM_UNITS, CONCEPT_LABELS);
 if (CURRICULUM_UNITS.map((u) => u.id).join() !== UNIT_IDS.join()) {
@@ -17,11 +18,16 @@ if (CURRICULUM_UNITS.map((u) => u.id).join() !== UNIT_IDS.join()) {
 }
 problems.push(...findBankProblems(SYSTEM_BANK_BY_UNIT, CURRICULUM_UNITS, CONCEPT_LABELS));
 
-const python = findPythonProblems(CURRICULUM_UNITS, ALL_SYSTEM_BANK_ITEMS);
+const linked = await loadLinkedItems();
+const python = findPythonProblems(CURRICULUM_UNITS, [...ALL_SYSTEM_BANK_ITEMS, ...linked]);
 problems.push(...python.problems);
 
-const cross = findCrossCheckProblems(ALL_SYSTEM_BANK_ITEMS);
-problems.push(...cross.problems);
+const crossBank = findCrossCheckProblems(ALL_SYSTEM_BANK_ITEMS);
+const crossLinked = findCrossCheckProblems(linked, 1);
+problems.push(...crossBank.problems, ...crossLinked.problems);
+
+const codeItems = await loadCodeItems();
+problems.push(...(await findTestGaps(codeItems)));
 
 runPythonBatch(PLAYGROUND_SAMPLES.map((s) => ({ code: s.code, stdin: s.stdin, ioFile: s.ioFile }))).forEach((r, i) => {
   if (!r.ok) problems.push(`${PLAYGROUND_SAMPLES[i].id}: mẫu Sân chơi chạy lỗi: ${r.errorRaw}`);
@@ -36,6 +42,7 @@ if (problems.length > 0) {
 const nodes = CURRICULUM_UNITS.flatMap((u) => u.nodes);
 console.log(
   `✅ Học liệu đạt: ${CURRICULUM_UNITS.length} Unit, ${CURRICULUM_UNITS.flatMap((u) => u.handbook).length} thẻ sổ tay, ` +
-    `${nodes.length} chặng, ${nodes.flatMap((n) => n.exercises).length} câu + ${ALL_SYSTEM_BANK_ITEMS.length} bài Kho. ` +
-    `Đã chạy ${python.programs} chương trình Python (đối chiếu chéo ${cross.checked} bài mức 4–5).`,
+    `${nodes.length} chặng, ${nodes.flatMap((n) => n.exercises).length} câu + ${ALL_SYSTEM_BANK_ITEMS.length} bài Kho + ${linked.length} bài Đội tuyển và VNOI. ` +
+    `Đã chạy ${python.programs} chương trình Python (đối chiếu ${crossBank.checked + crossLinked.checked} bài với lời giải thứ hai), ` +
+    `bộ test của ${codeItems.length} bài viết code đã bao hết điều kiện của đề.`,
 );

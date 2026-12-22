@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -16,59 +16,50 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  TriangleAlert,
   Users,
-  X,
   Zap,
 } from 'lucide-react';
 import {
+  ApiHttpError,
   apiClient,
   type AdminOverviewData,
   type AdminSettingsData,
 } from '../lib/apiClient.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
-import {
-  GoogleSignInButton,
-  invalidateAuthConfigCache,
-  useAuthConfig,
-} from '../components/auth/GoogleSignInButton.tsx';
+import { invalidateAuthConfigCache } from '../components/auth/GoogleSignInButton.tsx';
 import {
   BoltGem3DIcon,
   NavAdmin3DIcon,
-  NavClassroom3DIcon,
   NavTeacher3DIcon,
   NodeCrownSword3DIcon,
 } from '../components/icons/PyHeroIcons.tsx';
 import { AdminBankTab } from '../components/admin/AdminBankTab.tsx';
+import { CreateTeacherDialog, ResetPasswordDialog } from '../components/admin/AdminDialogs.tsx';
+import { ConfirmDialog } from '../components/ui/Dialog.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
+import { Toast, type ToastMessage } from '../components/ui/Toast.tsx';
+
+/** Lớp chung của người tự học, máy chủ không cho xóa */
+const SELF_STUDY_CODE = 'TUHOC';
 
 export const AdminPage: React.FC = () => {
   const navigate = useNavigate();
-  const authConfig = useAuthConfig();
-  const { state, setTeacherSession, signOutTeacher } = useAppStore();
+  const { state, setTeacherSession, signOutStudent, signOutTeacher } = useAppStore();
   const isAdminSession = Boolean(state.teacherSession?.teacher.isAdmin);
 
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [authError, setAuthError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
   const [tab, setTab] = useState<'teachers' | 'classes' | 'bank' | 'settings'>('teachers');
-  const [notice, setNotice] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [notice, setNotice] = useState<ToastMessage | null>(null);
 
-  // Modal Tạo GV / Admin
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newUsername, setNewUsername] = useState('');
-  const [newDisplayName, setNewDisplayName] = useState('');
-  const [newEmail, setNewEmail] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [newIsAdmin, setNewIsAdmin] = useState(false);
-
-  // Custom 3D modals thay window.prompt / window.confirm
-  const [pwdTarget, setPwdTarget] = useState<{ id: string; username: string; displayName: string } | null>(null);
-  const [pwdDraft, setPwdDraft] = useState('pyhero2026');
-  const [deleteTeacherTarget, setDeleteTeacherTarget] = useState<{ id: string; username: string } | null>(null);
-  const [deleteClassTarget, setDeleteClassTarget] = useState<{ id: string; code: string; name: string } | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [pwdTarget, setPwdTarget] = useState<AdminOverviewData['teachers'][number] | null>(null);
+  const [deleteTeacherTarget, setDeleteTeacherTarget] = useState<AdminOverviewData['teachers'][number] | null>(null);
+  const [deleteClassTarget, setDeleteClassTarget] = useState<AdminOverviewData['classrooms'][number] | null>(null);
+  const [showResetDemo, setShowResetDemo] = useState(false);
 
   // State Cấu hình Google & Hệ thống
   const [settingsForm, setSettingsForm] = useState<AdminSettingsData>({
@@ -84,96 +75,47 @@ export const AdminPage: React.FC = () => {
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [testingKey, setTestingKey] = useState(false);
 
+  /** Đang sửa cấu hình dở thì tải lại số liệu không được ghi đè lên biểu mẫu */
+  const settingsEdited = useRef(false);
+  const editSettings = (change: Partial<AdminSettingsData>) => {
+    settingsEdited.current = true;
+    setSettingsForm((prev) => ({ ...prev, ...change }));
+  };
+
+  const notify = useCallback((text: string, ok = true) => setNotice({ text, ok }), []);
+  const closeNotice = useCallback(() => setNotice(null), []);
+  /** Phiên hết hạn thì về màn hình đăng nhập, lỗi khác thì hiện cho Admin biết */
+  const notifyError = useCallback(
+    (err: unknown, fallback: string) => {
+      if (err instanceof ApiHttpError && err.status === 401) setTeacherSession(null);
+      else notify(err instanceof Error ? err.message : fallback, false);
+    },
+    [notify, setTeacherSession],
+  );
+
   const loadOverview = useCallback(async () => {
     if (!state.teacherSession || !state.teacherSession.teacher.isAdmin) return;
+    setLoadFailed(false);
     try {
       const [ovRes, cfgRes] = await Promise.all([
         apiClient.adminOverview(state.teacherSession.token),
         apiClient.adminGetSettings(state.teacherSession.token),
       ]);
       setOverview({ stats: ovRes.stats, teachers: ovRes.teachers, classrooms: ovRes.classrooms });
-      setSettingsForm(cfgRes.settings);
+      if (!settingsEdited.current) setSettingsForm(cfgRes.settings);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Không tải được dữ liệu quản trị.');
+      setLoadFailed(true);
+      notifyError(err, 'Không tải được dữ liệu quản trị.');
     }
-  }, [state.teacherSession]);
+  }, [state.teacherSession, notifyError]);
 
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
 
-  const handleAdminLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    setBusy(true);
-    try {
-      const res = await apiClient.adminLogin({ username: username.trim(), password });
-      setTeacherSession({ token: res.token, teacher: res.teacher });
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Đăng nhập Admin thất bại.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDemoAdminLogin = async () => {
-    setAuthError(null);
-    setBusy(true);
-    try {
-      const res = await apiClient.adminLogin({ username: 'admin', password: 'admin12345' });
-      setTeacherSession({ token: res.token, teacher: res.teacher });
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Không đăng nhập được Admin mẫu.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleGoogleAdmin = async (credential: string) => {
-    setAuthError(null);
-    setBusy(true);
-    try {
-      const res = await apiClient.googleAuth({ idToken: credential, role: 'admin' });
-      if (res.teacher) {
-        setTeacherSession({ token: res.token, teacher: res.teacher });
-      }
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Đăng nhập Google Admin thất bại.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleLogout = async () => {
     await signOutTeacher();
     setOverview(null);
-  };
-
-  const handleCreateTeacher = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!state.teacherSession) return;
-    setBusy(true);
-    try {
-      const res = await apiClient.adminCreateTeacher(state.teacherSession.token, {
-        username: newUsername.trim(),
-        displayName: newDisplayName.trim(),
-        email: newEmail.trim() || undefined,
-        password: newPassword,
-        isAdmin: newIsAdmin,
-      });
-      setShowCreateModal(false);
-      setNewUsername('');
-      setNewDisplayName('');
-      setNewEmail('');
-      setNewPassword('');
-      setNewIsAdmin(false);
-      setNotice(`Đã tạo tài khoản ${res.teacher.isAdmin ? 'Admin' : 'Giáo viên'} @${res.teacher.username}.`);
-      await loadOverview();
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Không tạo được tài khoản.');
-    } finally {
-      setBusy(false);
-    }
   };
 
   const handleSetStatus = async (
@@ -184,10 +126,10 @@ export const AdminPage: React.FC = () => {
     if (!state.teacherSession) return;
     try {
       await apiClient.adminUpdateTeacher(state.teacherSession.token, teacherId, { status });
-      setNotice(successMessage);
+      notify(successMessage);
       await loadOverview();
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Không cập nhật được trạng thái tài khoản.');
+      notifyError(err, 'Không cập nhật được trạng thái tài khoản.');
     }
   };
 
@@ -195,25 +137,10 @@ export const AdminPage: React.FC = () => {
     if (!state.teacherSession) return;
     try {
       await apiClient.adminUpdateTeacher(state.teacherSession.token, teacherId, { isAdmin: nextIsAdmin });
-      setNotice(nextIsAdmin ? 'Đã cấp quyền Admin.' : 'Đã thu hồi quyền Admin.');
+      notify(nextIsAdmin ? 'Đã cấp quyền Admin.' : 'Đã thu hồi quyền Admin.');
       await loadOverview();
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Không cập nhật được quyền.');
-    }
-  };
-
-  const submitResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!state.teacherSession || !pwdTarget) return;
-    setBusy(true);
-    try {
-      await apiClient.adminUpdateTeacher(state.teacherSession.token, pwdTarget.id, { password: pwdDraft });
-      setNotice(`Đã đặt lại mật khẩu cho @${pwdTarget.username}.`);
-      setPwdTarget(null);
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Không đổi được mật khẩu.');
-    } finally {
-      setBusy(false);
+      notifyError(err, 'Không cập nhật được quyền.');
     }
   };
 
@@ -222,11 +149,11 @@ export const AdminPage: React.FC = () => {
     setBusy(true);
     try {
       await apiClient.adminDeleteTeacher(state.teacherSession.token, deleteTeacherTarget.id);
-      setNotice(`Đã xóa tài khoản @${deleteTeacherTarget.username}.`);
+      notify(`Đã xóa tài khoản @${deleteTeacherTarget.username}.`);
       setDeleteTeacherTarget(null);
       await loadOverview();
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Không xóa được tài khoản.');
+      notifyError(err, 'Không xóa được tài khoản.');
     } finally {
       setBusy(false);
     }
@@ -237,11 +164,11 @@ export const AdminPage: React.FC = () => {
     setBusy(true);
     try {
       await apiClient.adminDeleteClass(state.teacherSession.token, deleteClassTarget.id);
-      setNotice(`Đã xóa lớp ${deleteClassTarget.code}.`);
+      notify(`Đã xóa lớp ${deleteClassTarget.code}.`);
       setDeleteClassTarget(null);
       await loadOverview();
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Không xóa được lớp học.');
+      notifyError(err, 'Không xóa được lớp học.');
     } finally {
       setBusy(false);
     }
@@ -252,10 +179,11 @@ export const AdminPage: React.FC = () => {
     setBusy(true);
     try {
       await apiClient.adminResetDemo(state.teacherSession.token);
-      setNotice('Đã khôi phục đầy đủ dữ liệu tài khoản mẫu (admin, gv, hs, lớp DEMO10).');
+      setShowResetDemo(false);
+      notify('Đã khôi phục đầy đủ dữ liệu tài khoản mẫu (admin, gv, hs, lớp DEMO10).');
       await loadOverview();
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Không khôi phục được dữ liệu mẫu.');
+      notifyError(err, 'Không khôi phục được dữ liệu mẫu.');
     } finally {
       setBusy(false);
     }
@@ -267,8 +195,7 @@ export const AdminPage: React.FC = () => {
     const projectIdMatch = raw.match(/projectId["']?\s*:\s*["']([^"']+)["']/);
     const authDomainMatch = raw.match(/authDomain["']?\s*:\s*["']([^"']+)["']/);
     if (apiKeyMatch || projectIdMatch || authDomainMatch) {
-      setSettingsForm((prev) => ({
-        ...prev,
+      editSettings({
         ...(apiKeyMatch ? { firebaseApiKey: apiKeyMatch[1].trim() } : {}),
         ...(projectIdMatch ? { firebaseProjectId: projectIdMatch[1].trim() } : {}),
         ...(authDomainMatch
@@ -276,8 +203,8 @@ export const AdminPage: React.FC = () => {
           : projectIdMatch
             ? { firebaseAuthDomain: `${projectIdMatch[1].trim()}.firebaseapp.com` }
             : {}),
-      }));
-      setNotice('Đã trích xuất cấu hình Firebase vào biểu mẫu bên dưới.');
+      });
+      notify('Đã trích xuất cấu hình Firebase vào biểu mẫu bên dưới.');
     }
   };
 
@@ -315,129 +242,40 @@ export const AdminPage: React.FC = () => {
     e.preventDefault();
     if (!state.teacherSession) return;
     setBusy(true);
-    setNotice(null);
     try {
       const res = await apiClient.adminUpdateSettings(state.teacherSession.token, settingsForm);
+      settingsEdited.current = false;
       setSettingsForm(res.settings);
       invalidateAuthConfigCache();
-      setNotice('Đã lưu cấu hình Google & Hệ thống lên D1! Toàn bộ ứng dụng đã áp dụng ngay.');
+      notify('Đã lưu cấu hình Google & Hệ thống lên D1! Toàn bộ ứng dụng đã áp dụng ngay.');
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Không lưu được cấu hình.');
+      notifyError(err, 'Không lưu được cấu hình.');
     } finally {
       setBusy(false);
     }
   };
 
-  if (!state.teacherSession && state.studentSession) {
-    return (
-      <div className="max-w-md mx-auto">
-        <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-6 space-y-4 text-center shadow-[0_5px_0_#E2E8F0] dark:shadow-[0_5px_0_#090F1A]">
-          <NavAdmin3DIcon size={48} className="mx-auto" />
-          <h1 className="text-xl font-black">Khu vực dành cho Quản trị viên</h1>
-          <p className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
-            Bạn đang đăng nhập bằng tài khoản Học sinh (<strong>{state.studentSession.student.displayName}</strong>).
-            Chỉ tài khoản Admin mới được truy cập trang này.
-          </p>
-          <div className="flex justify-center gap-2">
-            <DuoButton variant="green" size="sm" onClick={() => navigate('/')}>
-              Về bản đồ học
-            </DuoButton>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+  // Chưa đăng nhập thì App đã hiện màn đăng nhập, nên tới đây chỉ có học sinh hoặc giáo viên vào nhầm
   if (!state.teacherSession || !isAdminSession) {
+    const name = state.teacherSession?.teacher.displayName ?? state.studentSession?.student.displayName;
     return (
-      <div className="max-w-md mx-auto">
-        <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-6 space-y-5 shadow-[0_5px_0_#E2E8F0] dark:shadow-[0_5px_0_#090F1A]">
-          <div className="flex items-center gap-3.5">
-            <NavAdmin3DIcon size={48} />
-            <div>
-              <h1 className="text-xl font-black">Cổng Quản Trị Hệ Thống</h1>
-              <p className="text-xs font-semibold text-slate-500">
-                Quản lý tài khoản Giáo viên, lớp học và phân quyền Admin PyHero.
-              </p>
-            </div>
-          </div>
-
-          {state.teacherSession && !isAdminSession && (
-            <div className="rounded-2xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs font-bold text-amber-800 dark:text-amber-200 space-y-2">
-              <div>
-                Bạn đang đăng nhập bằng tài khoản Giáo viên{' '}
-                <strong className="font-mono">@{state.teacherSession.teacher.username}</strong> (không phải Admin).
-              </div>
-              <DuoButton size="sm" variant="outline" onClick={handleLogout}>
-                Đăng xuất để vào Admin
-              </DuoButton>
-            </div>
-          )}
-
-          {authError && (
-            <div className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border-2 border-rose-300 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-200">
-              {authError}
-            </div>
-          )}
-
-          <GoogleSignInButton
-            label="Đăng nhập Admin bằng Google"
-            disabled={busy}
-            onCredential={handleGoogleAdmin}
-            onError={setAuthError}
-          />
-
-          <div className="relative flex items-center gap-3 text-[11px] font-black uppercase text-slate-400">
-            <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
-            <span>hoặc tài khoản Admin</span>
-            <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
-          </div>
-
-          <form onSubmit={handleAdminLogin} className="space-y-3">
-            <div>
-              <label className="block text-xs font-black uppercase text-slate-500 mb-1">Tên đăng nhập Admin</label>
-              <input
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="VD: admin"
-                className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2.5 font-mono text-sm font-bold focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-black uppercase text-slate-500 mb-1">Mật khẩu Admin</label>
-              <input
-                required
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <DuoButton type="submit" variant="amber" size="lg" fullWidth disabled={busy}>
-              {busy ? 'Đang xác thực...' : 'ĐĂNG NHẬP QUẢN TRỊ VIÊN'}
-            </DuoButton>
-          </form>
-
-          {authConfig.demoAccountsEnabled && (
-            <div className="rounded-2xl border-2 border-amber-200 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 space-y-2">
-              <div className="text-[11px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                Tài khoản Admin Mẫu (Test nhanh)
-              </div>
-              <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-                <span>
-                  User: <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin</code> • Pass:{' '}
-                  <code className="font-mono font-black text-amber-700 dark:text-amber-300">admin12345</code>
-                </span>
-                <DuoButton type="button" size="sm" variant="amber" disabled={busy} onClick={handleDemoAdminLogin}>
-                  Vào ngay
-                </DuoButton>
-              </div>
-            </div>
-          )}
+      <div className="max-w-md mx-auto rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-6 space-y-4 text-center shadow-[0_5px_0_#E2E8F0] dark:shadow-[0_5px_0_#090F1A]">
+        <NavAdmin3DIcon size={48} className="mx-auto" />
+        <h1 className="text-xl font-black">Trang dành cho quản trị viên</h1>
+        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+          Bạn đang đăng nhập bằng tài khoản <strong>{name}</strong>, tài khoản này không có quyền quản trị.
+        </p>
+        <div className="flex flex-wrap justify-center gap-2.5">
+          <DuoButton variant="green" size="sm" onClick={() => navigate(state.teacherSession ? '/teacher' : '/')}>
+            {state.teacherSession ? 'Về cổng giáo viên' : 'Về bản đồ học'}
+          </DuoButton>
+          <DuoButton
+            variant="outline"
+            size="sm"
+            onClick={() => void (state.teacherSession ? signOutTeacher() : signOutStudent())}
+          >
+            Đăng nhập tài khoản khác
+          </DuoButton>
         </div>
       </div>
     );
@@ -458,10 +296,10 @@ export const AdminPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          <DuoButton variant="green" size="sm" onClick={() => setShowCreateModal(true)}>
+          <DuoButton variant="green" size="sm" onClick={() => setShowCreate(true)}>
             <Plus className="h-4 w-4" /> Tạo GV / Admin
           </DuoButton>
-          <DuoButton variant="blue" size="sm" onClick={handleResetDemo} disabled={busy}>
+          <DuoButton variant="blue" size="sm" onClick={() => setShowResetDemo(true)} disabled={busy}>
             <RotateCcw className="h-4 w-4" /> Reset Dữ liệu Mẫu
           </DuoButton>
           <DuoButton variant="outline" size="sm" onClick={() => navigate('/teacher')}>
@@ -476,12 +314,18 @@ export const AdminPage: React.FC = () => {
         </div>
       </div>
 
-      {notice && (
-        <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border-2 border-emerald-300 dark:border-emerald-800 px-4 py-3 text-sm font-bold text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
-          <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} className="cursor-pointer">
-            <X className="h-4 w-4" />
-          </button>
+      <Toast message={notice} onClose={closeNotice} />
+
+      {!overview && (
+        <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-8 text-center space-y-4">
+          <p className="text-sm font-bold text-slate-500">
+            {loadFailed ? 'Chưa tải được dữ liệu quản trị.' : 'Đang tải dữ liệu quản trị…'}
+          </p>
+          {loadFailed && (
+            <DuoButton variant="blue" size="md" onClick={() => void loadOverview()}>
+              Thử lại
+            </DuoButton>
+          )}
         </div>
       )}
 
@@ -594,7 +438,7 @@ export const AdminPage: React.FC = () => {
 
             {tab === 'teachers' && (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs sm:text-sm">
+                <table className="w-full min-w-[620px] text-left text-xs sm:text-sm">
                   <thead>
                     <tr className="border-b-2 border-slate-100 dark:border-slate-800 text-slate-500">
                       <th className="py-2.5 pr-3 font-black">Tài khoản</th>
@@ -615,11 +459,11 @@ export const AdminPage: React.FC = () => {
                           </td>
                           <td className="py-3 px-3">
                             {t.isAdmin ? (
-                              <span className="inline-flex items-center gap-1 rounded-xl bg-amber-100 dark:bg-amber-950/70 px-2.5 py-1 text-xs font-black text-amber-800 dark:text-amber-300">
+                              <span className="inline-flex whitespace-nowrap items-center gap-1 rounded-xl bg-amber-100 dark:bg-amber-950/70 px-2.5 py-1 text-xs font-black text-amber-800 dark:text-amber-300">
                                 <ShieldCheck className="h-3.5 w-3.5" /> Admin
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 rounded-xl bg-purple-100 dark:bg-purple-950/70 px-2.5 py-1 text-xs font-black text-purple-800 dark:text-purple-300">
+                              <span className="inline-flex whitespace-nowrap items-center gap-1 rounded-xl bg-purple-100 dark:bg-purple-950/70 px-2.5 py-1 text-xs font-black text-purple-800 dark:text-purple-300">
                                 <Shield className="h-3.5 w-3.5" /> Giáo viên
                               </span>
                             )}
@@ -655,7 +499,7 @@ export const AdminPage: React.FC = () => {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => setDeleteTeacherTarget({ id: t.id, username: t.username })}
+                                    onClick={() => setDeleteTeacherTarget(t)}
                                     className="rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 px-2.5 py-1 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                                   >
                                     Từ chối
@@ -694,11 +538,9 @@ export const AdminPage: React.FC = () => {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setPwdDraft('pyhero2026');
-                                  setPwdTarget({ id: t.id, username: t.username, displayName: t.displayName });
-                                }}
+                                onClick={() => setPwdTarget(t)}
                                 title="Đặt lại mật khẩu"
+                                aria-label={`Đặt lại mật khẩu cho ${t.displayName}`}
                                 className="rounded-xl border-2 border-slate-200 dark:border-slate-700 p-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                               >
                                 <KeyRound className="h-3.5 w-3.5" />
@@ -706,8 +548,9 @@ export const AdminPage: React.FC = () => {
                               <button
                                 type="button"
                                 disabled={isSelf}
-                                onClick={() => setDeleteTeacherTarget({ id: t.id, username: t.username })}
+                                onClick={() => setDeleteTeacherTarget(t)}
                                 title="Xóa tài khoản"
+                                aria-label={`Xóa tài khoản ${t.displayName}`}
                                 className="rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 cursor-pointer"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -724,7 +567,7 @@ export const AdminPage: React.FC = () => {
 
             {tab === 'classes' && (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs sm:text-sm">
+                <table className="w-full min-w-[620px] text-left text-xs sm:text-sm">
                   <thead>
                     <tr className="border-b-2 border-slate-100 dark:border-slate-800 text-slate-500">
                       <th className="py-2.5 pr-3 font-black">Lớp học</th>
@@ -758,13 +601,15 @@ export const AdminPage: React.FC = () => {
                             >
                               <Eye className="h-3.5 w-3.5" /> Xem lớp
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteClassTarget({ id: c.id, code: c.code, name: c.name })}
-                              className="inline-flex items-center gap-1 rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 px-2.5 py-1 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" /> Xóa
-                            </button>
+                            {c.code !== SELF_STUDY_CODE && (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteClassTarget(c)}
+                                className="inline-flex items-center gap-1 rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 px-2.5 py-1 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" /> Xóa
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -789,10 +634,11 @@ export const AdminPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                  <label htmlFor="setting-firebase-paste" className="block text-xs font-black uppercase text-slate-500 mb-1">
                     Dán nhanh JSON cấu hình Firebase (tùy chọn)
                   </label>
                   <textarea
+                    id="setting-firebase-paste"
                     rows={3}
                     value={firebasePaste}
                     onChange={(e) => handleFirebasePaste(e.target.value)}
@@ -803,15 +649,14 @@ export const AdminPage: React.FC = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-firebase-api-key" className="block text-xs font-black uppercase text-slate-500 mb-1">
                       Firebase Web API Key
                     </label>
                     <div className="flex gap-2">
                       <input
+                        id="setting-firebase-api-key"
                         value={settingsForm.firebaseApiKey}
-                        onChange={(e) =>
-                          setSettingsForm((prev) => ({ ...prev, firebaseApiKey: e.target.value }))
-                        }
+                        onChange={(e) => editSettings({ firebaseApiKey: e.target.value })}
                         placeholder="AIzaSy..."
                         className="flex-1 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs font-bold focus:outline-none focus:border-emerald-500"
                       />
@@ -828,68 +673,65 @@ export const AdminPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-firebase-project-id" className="block text-xs font-black uppercase text-slate-500 mb-1">
                       Firebase Project ID
                     </label>
                     <input
+                      id="setting-firebase-project-id"
                       value={settingsForm.firebaseProjectId}
-                      onChange={(e) =>
-                        setSettingsForm((prev) => ({ ...prev, firebaseProjectId: e.target.value }))
-                      }
+                      onChange={(e) => editSettings({ firebaseProjectId: e.target.value })}
                       placeholder="on-tap-nghiaedu-tin-hoc"
                       className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs font-bold focus:outline-none focus:border-emerald-500"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-firebase-auth-domain" className="block text-xs font-black uppercase text-slate-500 mb-1">
                       Firebase Auth Domain
                     </label>
                     <input
+                      id="setting-firebase-auth-domain"
                       value={settingsForm.firebaseAuthDomain}
-                      onChange={(e) =>
-                        setSettingsForm((prev) => ({ ...prev, firebaseAuthDomain: e.target.value }))
-                      }
+                      onChange={(e) => editSettings({ firebaseAuthDomain: e.target.value })}
                       placeholder="on-tap-nghiaedu-tin-hoc.firebaseapp.com"
                       className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs focus:outline-none focus:border-emerald-500"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-google-client-id" className="block text-xs font-black uppercase text-slate-500 mb-1">
                       Google OAuth Client ID (tuỳ chọn cho GIS trực tiếp)
                     </label>
                     <input
+                      id="setting-google-client-id"
                       value={settingsForm.googleClientId}
-                      onChange={(e) =>
-                        setSettingsForm((prev) => ({ ...prev, googleClientId: e.target.value }))
-                      }
+                      onChange={(e) => editSettings({ googleClientId: e.target.value })}
                       placeholder="....apps.googleusercontent.com"
                       className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs focus:outline-none focus:border-emerald-500"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-admin-emails" className="block text-xs font-black uppercase text-slate-500 mb-1">
                       Email cấp quyền Admin (cách nhau dấu phẩy)
                     </label>
                     <input
+                      id="setting-admin-emails"
                       value={settingsForm.adminEmails}
-                      onChange={(e) => setSettingsForm((prev) => ({ ...prev, adminEmails: e.target.value }))}
-                      placeholder="nghiatnhcmue@gmail.com"
+                      onChange={(e) => editSettings({ adminEmails: e.target.value })}
+                      placeholder="VD: ten.cua.ban@gmail.com"
                       className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs focus:outline-none focus:border-emerald-500"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-teacher-invite-code" className="block text-xs font-black uppercase text-slate-500 mb-1">
                       Mã mời tùy chọn (thêm 1 lớp chặn spam; mọi tài khoản GV mới vẫn phải chờ Admin duyệt)
                     </label>
                     <input
+                      id="setting-teacher-invite-code"
                       value={settingsForm.teacherInviteCode}
-                      onChange={(e) =>
-                        setSettingsForm((prev) => ({ ...prev, teacherInviteCode: e.target.value }))
-                      }
+                      onChange={(e) => editSettings({ teacherInviteCode: e.target.value })}
                       placeholder="VD: PYHERO-GV"
                       className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs focus:outline-none focus:border-emerald-500"
                     />
@@ -904,7 +746,7 @@ export const AdminPage: React.FC = () => {
                         : 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-700 dark:bg-rose-950/50 dark:text-rose-200'
                     }`}
                   >
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    {testResult.ok ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <TriangleAlert className="h-4 w-4 shrink-0" />}
                     <span>{testResult.msg}</span>
                   </div>
                 )}
@@ -913,9 +755,7 @@ export const AdminPage: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={settingsForm.demoAccountsEnabled}
-                    onChange={(e) =>
-                      setSettingsForm((prev) => ({ ...prev, demoAccountsEnabled: e.target.checked }))
-                    }
+                    onChange={(e) => editSettings({ demoAccountsEnabled: e.target.checked })}
                     className="h-4 w-4 accent-emerald-500"
                   />
                   <div>
@@ -935,173 +775,80 @@ export const AdminPage: React.FC = () => {
             )}
 
             {tab === 'bank' && state.teacherSession && (
-              <AdminBankTab token={state.teacherSession.token} onNotice={setNotice} />
+              <AdminBankTab token={state.teacherSession.token} onNotice={notify} />
             )}
           </div>
         </>
       )}
 
-      {/* Modal Tạo Giáo viên / Admin */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
-          <form
-            onSubmit={handleCreateTeacher}
-            className="w-full max-w-md rounded-3xl bg-white dark:bg-[#131F2E] border-2 border-slate-200 dark:border-slate-700 p-6 space-y-4 shadow-2xl animate-pop"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <NavClassroom3DIcon size={28} />
-                <h2 className="text-lg font-black">Tạo Tài khoản GV / Admin</h2>
-              </div>
-              <button type="button" onClick={() => setShowCreateModal(false)} className="cursor-pointer">
-                <X className="h-5 w-5 text-slate-400" />
-              </button>
-            </div>
-
-            <div>
-              <label className="block text-xs font-black uppercase text-slate-500 mb-1">Tên đăng nhập</label>
-              <input
-                required
-                value={newUsername}
-                onChange={(e) => setNewUsername(e.target.value)}
-                placeholder="VD: co_lan"
-                className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-sm font-bold focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-black uppercase text-slate-500 mb-1">Họ tên hiển thị</label>
-              <input
-                required
-                value={newDisplayName}
-                onChange={(e) => setNewDisplayName(e.target.value)}
-                placeholder="VD: Cô Lan — Tin học 10"
-                className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 text-sm font-bold focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-black uppercase text-slate-500 mb-1">Email Google (tùy chọn)</label>
-              <input
-                type="email"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="VD: colan@gmail.com"
-                className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-sm focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-black uppercase text-slate-500 mb-1">Mật khẩu (≥ 8 ký tự)</label>
-              <input
-                required
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 text-sm font-bold focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <label className="flex items-center gap-2.5 text-xs font-extrabold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={newIsAdmin}
-                onChange={(e) => setNewIsAdmin(e.target.checked)}
-                className="h-4 w-4 accent-amber-500"
-              />
-              <span>Cấp quyền Quản trị viên (Admin)</span>
-            </label>
-
-            <div className="flex gap-2.5 pt-2">
-              <DuoButton type="button" variant="outline" fullWidth onClick={() => setShowCreateModal(false)}>
-                Hủy
-              </DuoButton>
-              <DuoButton type="submit" variant="green" fullWidth disabled={busy}>
-                Tạo tài khoản
-              </DuoButton>
-            </div>
-          </form>
-        </div>
+      {showCreate && (
+        <CreateTeacherDialog
+          token={state.teacherSession.token}
+          notify={notify}
+          notifyError={notifyError}
+          onCreated={loadOverview}
+          onClose={() => setShowCreate(false)}
+        />
       )}
 
-      {/* Modal Đặt lại mật khẩu GV / Admin */}
       {pwdTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
-          <form
-            onSubmit={submitResetPassword}
-            className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#131F2E] border-2 border-slate-200 dark:border-slate-700 p-6 space-y-4 shadow-2xl animate-pop"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black">Đặt lại mật khẩu</h3>
-              <button type="button" onClick={() => setPwdTarget(null)} className="cursor-pointer">
-                <X className="h-5 w-5 text-slate-400" />
-              </button>
-            </div>
-            <p className="text-xs font-semibold text-slate-500">
-              Nhập mật khẩu mới (tối thiểu 8 ký tự) cho <strong>{pwdTarget.displayName}</strong> (
-              <span className="font-mono">@{pwdTarget.username}</span>):
-            </p>
-            <input
-              required
-              minLength={8}
-              value={pwdDraft}
-              onChange={(e) => setPwdDraft(e.target.value)}
-              className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3.5 py-2.5 font-mono text-sm font-bold focus:outline-none focus:border-amber-500"
-            />
-            <div className="flex justify-end gap-2.5">
-              <DuoButton type="button" variant="outline" size="sm" onClick={() => setPwdTarget(null)}>
-                Hủy
-              </DuoButton>
-              <DuoButton type="submit" variant="amber" size="sm" disabled={busy}>
-                Lưu mật khẩu
-              </DuoButton>
-            </div>
-          </form>
-        </div>
+        <ResetPasswordDialog
+          token={state.teacherSession.token}
+          teacher={pwdTarget}
+          notify={notify}
+          notifyError={notifyError}
+          onClose={() => setPwdTarget(null)}
+        />
       )}
 
-      {/* Modal Xác nhận xóa GV */}
       {deleteTeacherTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#131F2E] border-2 border-rose-300 dark:border-rose-800 p-6 space-y-4 shadow-2xl animate-pop">
-            <h3 className="text-lg font-black text-rose-600 dark:text-rose-400">Xóa tài khoản giáo viên?</h3>
-            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-              Tài khoản <strong className="font-mono">@{deleteTeacherTarget.username}</strong> cùng toàn bộ lớp học
-              và dữ liệu học sinh của giáo viên này sẽ bị xóa vĩnh viễn.
-            </p>
-            <div className="flex justify-end gap-2.5">
-              <DuoButton type="button" variant="outline" size="sm" onClick={() => setDeleteTeacherTarget(null)}>
-                Hủy
-              </DuoButton>
-              <DuoButton type="button" variant="red" size="sm" disabled={busy} onClick={confirmDeleteTeacher}>
-                Xóa tài khoản
-              </DuoButton>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title={deleteTeacherTarget.status === 'pending' ? 'Từ chối và xóa tài khoản?' : 'Xóa tài khoản giáo viên?'}
+          confirmLabel="Xóa tài khoản"
+          busy={busy}
+          typeToConfirm={deleteTeacherTarget.classCount ? deleteTeacherTarget.username : undefined}
+          onConfirm={() => void confirmDeleteTeacher()}
+          onClose={() => setDeleteTeacherTarget(null)}
+        >
+          <p>
+            Tài khoản <strong className="font-mono">@{deleteTeacherTarget.username}</strong>
+            {deleteTeacherTarget.classCount
+              ? ` cùng ${deleteTeacherTarget.classCount} lớp, ${deleteTeacherTarget.studentCount} học sinh và toàn bộ tiến độ, bài soạn, đề thi của các lớp đó sẽ bị xóa, không lấy lại được.`
+              : ' sẽ bị xóa, không lấy lại được.'}
+          </p>
+        </ConfirmDialog>
       )}
 
-      {/* Modal Xác nhận xóa Lớp */}
+      {showResetDemo && (
+        <ConfirmDialog
+          title="Khôi phục dữ liệu mẫu?"
+          confirmLabel="Khôi phục"
+          busy={busy}
+          onConfirm={() => void handleResetDemo()}
+          onClose={() => setShowResetDemo(false)}
+        >
+          <p>
+            Các tài khoản mẫu và lớp <span className="font-mono font-black">DEMO10</span> trở về trạng thái ban đầu. Tiến độ
+            của học sinh mẫu, bài tập và đề thi đã giao cho lớp này cùng kết quả sẽ bị xóa, không lấy lại được. Ai đang dùng
+            tài khoản mẫu phải đăng nhập lại.
+          </p>
+        </ConfirmDialog>
+      )}
+
       {deleteClassTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#131F2E] border-2 border-rose-300 dark:border-rose-800 p-6 space-y-4 shadow-2xl animate-pop">
-            <h3 className="text-lg font-black text-rose-600 dark:text-rose-400">Xóa lớp học?</h3>
-            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-              Lớp <strong>{deleteClassTarget.name}</strong> (
-              <span className="font-mono font-black">{deleteClassTarget.code}</span>) cùng toàn bộ học sinh và bài
-              nộp Boss sẽ bị xóa hoàn toàn.
-            </p>
-            <div className="flex justify-end gap-2.5">
-              <DuoButton type="button" variant="outline" size="sm" onClick={() => setDeleteClassTarget(null)}>
-                Hủy
-              </DuoButton>
-              <DuoButton type="button" variant="red" size="sm" disabled={busy} onClick={confirmDeleteClass}>
-                Xóa lớp học
-              </DuoButton>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title={`Xóa lớp ${deleteClassTarget.name}?`}
+          confirmLabel="Xóa lớp"
+          busy={busy}
+          typeToConfirm={deleteClassTarget.studentCount ? deleteClassTarget.code : undefined}
+          onConfirm={() => void confirmDeleteClass()}
+          onClose={() => setDeleteClassTarget(null)}
+        >
+          <p>
+            Lớp này có {deleteClassTarget.studentCount} học sinh. Tài khoản, tiến độ, bài đã giao và kết quả thi của lớp sẽ bị
+            xóa, không lấy lại được.
+          </p>
+        </ConfirmDialog>
       )}
     </div>
   );

@@ -101,22 +101,25 @@ export const unit15: CurriculumUnit = {
     ]),
     node(15, 6, 'lab', 'Viết hàm đệ quy', 'Chữ số, lũy thừa lớn, tập con', [], [
       prog('u15-n6-c1', 'Đệ quy trên chữ số', 'Tổng chữ số bằng đệ quy', 'Viết hàm tong_cs(n) trả về tổng các chữ số của số nguyên không âm n. Hãy dùng đệ quy, không dùng vòng lặp.', 'Chữ số cuối là n % 10, phần còn lại là n // 10. Số có một chữ số là trường hợp dừng.', {
-        fn: [['tong_cs(507)', '12'], ['tong_cs(8)', '8'], ['tong_cs(0)', '0', 'Thử với số 0.'], ['tong_cs(999999)', '54', 'Thử với số nhiều chữ số.']],
+        fn: [['tong_cs(507)', '12'], ['tong_cs(8)', '8'], ['tong_cs(0)', '0', 'Thử với số 0.'], ['tong_cs(999999)', '54', 'Thử với số nhiều chữ số.'], ['tong_cs(9)', '9', 'Số có một chữ số.'], ['tong_cs(10)', '1', 'Số có hai chữ số nhỏ nhất.'], ['tong_cs(99)', '18', 'Mọi chữ số đều là 9.'], ['tong_cs(1000)', '1', 'Có nhiều chữ số 0.'], ['tong_cs(123456789)', '45', 'Số có nhiều chữ số khác nhau.']],
         reqs: ['Hàm gọi lại chính nó.', 'Có điều kiện dừng cho số có một chữ số.'],
         start: 'def tong_cs(n):\n    # Trường hợp dừng: n có một chữ số\n\n    # Chữ số cuối cộng với tổng của phần còn lại\n    return 0\n',
         sol: 'def tong_cs(n):\n    if n < 10:\n        return n\n    return n % 10 + tong_cs(n // 10)',
+        rules: [['recursive()', 'Đề yêu cầu dùng đệ quy: hàm phải gọi lại chính nó.'], ["not uses('loop')", 'Đề yêu cầu không dùng vòng lặp.']],
         hints: ['Nếu n < 10 thì return n.', 'Ngược lại, return n % 10 + tong_cs(n // 10).'],
         mustUse: ['return', 'if'],
       }),
       prog('u15-n6-c2', 'Chia để trị', 'Lũy thừa lấy dư', 'Viết hàm mu(a, n, m) trả về số dư khi chia a mũ n cho m, với n có thể tới 10 ** 18. Không dùng hàm pow() có sẵn. Biết m > 1.', 'Lấy dư sau mỗi phép nhân để các số luôn nhỏ. Chia đôi n nên n = 10 ** 18 chỉ cần khoảng 60 lời gọi.', {
-        fn: [['mu(2, 10, 1000)', '24'], ['mu(3, 5, 7)', '5'], ['mu(5, 0, 9)', '1', 'Mọi số mũ 0 bằng 1.'], ['mu(10, 3, 10)', '0', 'Kết quả có thể bằng 0.'], ['mu(7, 10 ** 18, 1000007)', '676084', 'n rất lớn: phải chia đôi n, không nhân n lần.']],
+        fn: [['mu(2, 10, 1000)', '24'], ['mu(3, 5, 7)', '5'], ['mu(5, 0, 9)', '1', 'Mọi số mũ 0 bằng 1.'], ['mu(10, 3, 10)', '0', 'Kết quả có thể bằng 0.'], ['mu(7, 10 ** 18, 1000007)', '676084', 'n rất lớn: phải chia đôi n, không nhân n lần.'], ['mu(5, 0, 7)', '1', 'n bằng 0.'], ['mu(5, 1, 7)', '5', 'n bằng 1.'], ['mu(12, 1, 5)', '2', 'n bằng 1 và a lớn hơn m.'], ['mu(3, 2, 100)', '9', 'n bằng 2.'], ['mu(0, 5, 7)', '0', 'a bằng 0.'], ['mu(2, 7, 1000)', '128', 'n là số lẻ.'], ['mu(7, 3, 7)', '0', 'a chia hết cho m.'], ['mu(10, 9, 13)', '12', 'n lẻ và m là số nguyên tố.'], ['mu(3, 5, 2)', '1', 'Chia cho 2, số nhỏ nhất đề cho phép.']],
         start: 'def mu(a, n, m):\n    if n == 0:\n        return 1\n    # Tính cho n // 2 rồi ghép lại\n\n    return 0\n',
         sol: 'def mu(a, n, m):\n    if n == 0:\n        return 1\n    nua = mu(a, n // 2, m)\n    kq = nua * nua % m\n    if n % 2 == 1:\n        kq = kq * a % m\n    return kq',
+        rules: [["not mentions('pow')", 'Đề yêu cầu không dùng hàm pow().']],
         hints: ['nua = mu(a, n // 2, m), chỉ gọi một lần.', 'kq = nua * nua % m.', 'Nếu n lẻ thì nhân thêm a: kq = kq * a % m.'],
         mustUse: ['return', 'if'],
       }),
       prog('u15-n6-c3', 'Quay lui trên tập con', 'Chọn món đủ tiền', 'Danh sách gia gồm tối đa 18 số nguyên dương. Viết hàm so_cach(gia, tien) trả về số cách chọn một số món (mỗi món tối đa một lần, có thể không chọn món nào) để tổng giá đúng bằng tien.', 'Mỗi món có hai nhánh. Cắt nhánh khi số tiền còn lại âm giúp giảm nhiều lời gọi.', {
-        fn: [['so_cach([2, 3, 5], 5)', '2'], ['so_cach([4, 6], 5)', '0'], ['so_cach([], 0)', '1', 'Không chọn món nào cũng là một cách khi tien = 0.'], ['so_cach([1, 1, 1], 2)', '3', 'Các món cùng giá vẫn là các món khác nhau.'], ['so_cach([1] * 14, 7)', '3432', 'Thử với nhiều món hơn.']],
+        fn: [['so_cach([2, 3, 5], 5)', '2'], ['so_cach([4, 6], 5)', '0'], ['so_cach([], 0)', '1', 'Không chọn món nào cũng là một cách khi tien = 0.'], ['so_cach([1, 1, 1], 2)', '3', 'Các món cùng giá vẫn là các món khác nhau.'], ['so_cach([1] * 14, 7)', '3432', 'Thử với nhiều món hơn.'], ['so_cach([], 5)', '0', 'Không có món nào nhưng cần trả tiền.'], ['so_cach([4], 4)', '1', 'Một món vừa đúng giá.'], ['so_cach([4], 3)', '0', 'Một món đắt hơn số tiền.'], ['so_cach([4, 2], 0)', '1', 'Tiền bằng 0 thì chỉ có cách không chọn món nào.'], ['so_cach([3, 3, 3], 3)', '3', 'Ba món cùng giá, chọn một món.'], ['so_cach([3, 3, 3], 6)', '3', 'Ba món cùng giá, chọn hai món.'], ['so_cach([1, 2, 3], 6)', '1', 'Phải chọn mọi món.'], ['so_cach([1, 2, 3], 7)', '0', 'Tổng mọi món vẫn thiếu.'], ['so_cach([9, 1, 2], 3)', '1', 'Món đầu tiên quá đắt.']],
+        large: [['so_cach(list(range(1, 19)), 85)', '4441', 'Đủ 18 món: có 262144 cách chọn.']],
         start: 'def so_cach(gia, tien):\n    def thu(i, con):\n        # Trả về số cách khi xét từ món i, còn lại con đồng\n        return 0\n\n    return thu(0, tien)\n',
         sol: 'def so_cach(gia, tien):\n    def thu(i, con):\n        if con < 0:\n            return 0\n        if i == len(gia):\n            return 1 if con == 0 else 0\n        return thu(i + 1, con) + thu(i + 1, con - gia[i])\n\n    return thu(0, tien)',
         hints: ['Dừng khi i == len(gia): trả về 1 nếu con == 0, ngược lại 0.', 'Cắt nhánh: con < 0 thì return 0.', 'Hai nhánh: không lấy món i và lấy món i.'],
@@ -133,7 +136,7 @@ export const unit15: CurriculumUnit = {
     ]),
     node(15, 5, 'boss', 'Ải Boss Unit 15: Xếp hậu', 'Quay lui có cắt nhánh', [], [
       prog('u15-n5-boss', 'Boss: Xếp n quân hậu', 'Boss: Xếp hậu', 'Viết hàm xep_hau(n) trả về số cách đặt n quân hậu lên bàn cờ n × n sao cho không hai quân nào cùng hàng, cùng cột hay cùng đường chéo. n từ 1 đến 8.', 'Đặt lần lượt từng hàng nên không bao giờ trùng hàng. Hai ô cùng đường chéo khi có cùng hiệu hoặc cùng tổng của hàng và cột, nhờ đó kiểm tra rất nhanh.', {
-        fn: [['xep_hau(4)', '2'], ['xep_hau(1)', '1'], ['xep_hau(2)', '0', 'Có bàn cờ không xếp được cách nào.'], ['xep_hau(6)', '4', 'Kiểm tra cả hai loại đường chéo.'], ['xep_hau(8)', '92', 'Bàn cờ 8 × 8: cần cắt nhánh ngay khi vị trí bị ăn.']],
+        fn: [['xep_hau(4)', '2'], ['xep_hau(1)', '1'], ['xep_hau(2)', '0', 'Có bàn cờ không xếp được cách nào.'], ['xep_hau(6)', '4', 'Kiểm tra cả hai loại đường chéo.'], ['xep_hau(8)', '92', 'Bàn cờ 8 × 8: cần cắt nhánh ngay khi vị trí bị ăn.'], ['xep_hau(3)', '0', 'Bàn cờ 3 x 3 không xếp được.'], ['xep_hau(5)', '10', 'Bàn cờ 5 x 5.'], ['xep_hau(7)', '40', 'Bàn cờ 7 x 7.']],
         reqs: ['Đặt mỗi hàng đúng một quân hậu.', 'Bỏ ngay vị trí bị quân đã đặt ăn được.'],
         start: 'def xep_hau(n):\n    cot = set()\n    cheo1 = set()   # hàng - cột\n    cheo2 = set()   # hàng + cột\n\n    def dat(h):\n        # Đặt quân hậu ở hàng h, trả về số cách\n        return 0\n\n    return dat(0)\n',
         sol: 'def xep_hau(n):\n    cot = set()\n    cheo1 = set()\n    cheo2 = set()\n\n    def dat(h):\n        if h == n:\n            return 1\n        dem = 0\n        for c in range(n):\n            if c in cot or h - c in cheo1 or h + c in cheo2:\n                continue\n            cot.add(c)\n            cheo1.add(h - c)\n            cheo2.add(h + c)\n            dem += dat(h + 1)\n            cot.remove(c)\n            cheo1.remove(h - c)\n            cheo2.remove(h + c)\n        return dem\n\n    return dat(0)',

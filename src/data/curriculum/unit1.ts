@@ -419,6 +419,7 @@ export const unit1: CurriculumUnit = {
       }),
       prog('u1-n6-c2', 'Khai báo biến rồi in', 'Thẻ học sinh', 'Tạo biến ten có giá trị "Lan" và biến lop có giá trị "10A1". Sau đó dùng hai biến này để in ra: Lan - 10A1', 'Khi in nhiều giá trị, print() chèn dấu cách vào giữa, nên print(ten, "-", lop) cho đúng mẫu.', {
         io: [['', 'Lan - 10A1']],
+        given: [[{ ten: 'Minh Anh', lop: '11B2' }, 'Minh Anh - 11B2'], [{ lop: '12C' }, 'Lan - 12C']],
         reqs: ['Khai báo hai biến ten và lop.', 'In bằng tên biến, không gõ lại Lan và 10A1 trong lệnh print().'],
         start: '# Khai báo biến ten\n\n# Khai báo biến lop\n\n# In ra theo mẫu\n',
         sol: 'ten = "Lan"\nlop = "10A1"\nprint(ten, "-", lop)',
@@ -426,9 +427,11 @@ export const unit1: CurriculumUnit = {
       }),
       prog('u1-n6-c3', 'Tính toán với biến', 'Tính tuổi', 'Cho nam_sinh = 2010 và nam_nay = 2026. Tính tuổi, lưu vào biến tuoi rồi in ra: Tuổi: 16', 'Tính trước, lưu vào biến có tên rõ nghĩa, rồi mới in. Cách viết này giúp code dễ đọc và dễ sửa.', {
         io: [['', 'Tuổi: 16']],
+        given: [[{ nam_sinh: 2012 }, 'Tuổi: 14'], [{ nam_nay: 2030 }, 'Tuổi: 20'], [{ nam_sinh: 1975, nam_nay: 2000 }, 'Tuổi: 25']],
         reqs: ['Biến tuoi được tính từ hai biến đã cho.', 'In đúng mẫu: Tuổi: 16'],
         start: 'nam_sinh = 2010\nnam_nay = 2026\n# Tính tuổi và lưu vào biến tuoi\n\n# In kết quả\n',
         sol: 'nam_sinh = 2010\nnam_nay = 2026\ntuoi = nam_nay - nam_sinh\nprint("Tuổi:", tuoi)',
+        rules: [["'tuoi' in variables()", 'Lưu kết quả vào biến tuoi trước khi in.']],
         hints: ['Tuổi bằng năm nay trừ năm sinh.', 'Viết tuoi = nam_nay - nam_sinh', 'In chữ và biến cùng lúc: print("Tuổi:", tuoi)'],
       }),
     ]),

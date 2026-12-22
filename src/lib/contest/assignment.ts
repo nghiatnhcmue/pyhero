@@ -2,7 +2,7 @@
 // Chỉ nhập danh mục bộ đề, không nhập test, để gói máy chủ nhẹ.
 import type { ContestProblemRef, ContestScoring, ContestSet } from '../../data/contest/types.ts';
 import type { ExamAttempt } from './examStore.ts';
-import { examTotals, icpcProblemResult, type ExamTotals, type ProblemStanding } from './scoring.ts';
+import { examTotals, icpcProblemResult, type ExamTotals, type ProblemStanding, type TestTally } from './scoring.ts';
 
 export const MAX_TEACHER_SET_PROBLEMS = 12;
 export const MIN_DURATION_MIN = 15;
@@ -27,10 +27,8 @@ export interface TeacherContestSet {
 }
 
 /** Kết quả một bài, gửi từ trình duyệt; máy chủ tự tính điểm theo điểm tối đa trong bản chụp đề */
-export interface ResultProblem {
-  /** Lần nộp cuối: số test đạt trên tổng số test */
-  passed: number;
-  total: number;
+export interface ResultProblem extends TestTally {
+  /** Số lần nộp. passed, total và share là của lần nộp cuối. */
   attempts: number;
   /** ICPC: phút nộp đúng đầu tiên, null nếu chưa đúng */
   solvedAtMin: number | null;
@@ -54,8 +52,9 @@ export interface ContestAssignmentInfo {
   classroomName: string;
   title: string;
   setRef: string;
-  /** Bản chụp đề lúc giao: giáo viên sửa đề sau đó không làm đổi bài đang thi */
+  /** Bản chụp đề lúc giao: giáo viên sửa đề sau đó không làm đổi bài đang thi. Chưa đến giờ mở thì học sinh nhận danh sách bài trống. */
   set: ContestSet;
+  problemCount: number;
   opensAt: string | null;
   closesAt: string | null;
   hideResults: boolean;
@@ -127,7 +126,7 @@ export function standingsFromResult(set: ContestSet, problems: ResultProblem[]):
         for (let k = 0; k < r.wrongBefore; k += 1) subs.push({ atMin: 0, passed: 0, total: 1, verdicts: [] });
         if (r.solvedAtMin !== null) subs.push({ atMin: r.solvedAtMin, passed: 1, total: 1, verdicts: [] });
       } else if (r.total > 0) {
-        subs.push({ atMin: 0, passed: r.passed, total: r.total, verdicts: [] });
+        subs.push({ atMin: 0, passed: r.passed, total: r.total, share: r.share, verdicts: [] });
       }
     }
     return { label: p.label, points: p.points, graded: Boolean(p.itemId), submissions: subs };
@@ -147,10 +146,26 @@ export function resultFromAttempt(set: ContestSet, a: ExamAttempt): ResultProble
     return {
       passed: last?.passed ?? 0,
       total: last?.total ?? 0,
+      share: last?.share,
       attempts: subs.length,
       solvedAtMin: icpc.solved ? (icpc.solvedAtMin ?? 0) : null,
       wrongBefore: icpc.wrong,
     };
+  });
+}
+
+/**
+ * Gộp kết quả vừa gửi với kết quả đã có trên lớp. Đổi máy giữa chừng thì máy mới bắt đầu từ trang trắng:
+ * bài nào máy này chưa nộp thì giữ kết quả cũ, không để điểm tụt về 0.
+ */
+export function mergeResultProblems(scoring: ContestScoring, saved: ResultProblem[], sent: ResultProblem[]): ResultProblem[] {
+  return sent.map((r, i) => {
+    const old = saved[i];
+    if (!old || old.attempts === 0) return r;
+    if (r.attempts === 0) return old;
+    // ICPC: bài đã đúng thì tính theo lần đúng sớm nhất
+    if (scoring === 'icpc' && old.solvedAtMin !== null && (r.solvedAtMin === null || r.solvedAtMin > old.solvedAtMin)) return old;
+    return r;
   });
 }
 

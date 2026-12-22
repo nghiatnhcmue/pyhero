@@ -1,49 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { handleApi } from '../server/api.ts';
 import { createSqliteD1 } from '../server/sqliteAdapter.ts';
-import type { D1DatabaseLike } from '../server/d1Types.ts';
 import { BOSS_NODE_IDS } from '../src/data/curriculum/unitIds.ts';
-
-async function apiCall(
-  db: D1DatabaseLike,
-  path: string,
-  options: { method?: string; body?: unknown; token?: string } = {},
-) {
-  const headers = new Headers();
-  if (options.body !== undefined) headers.set('Content-Type', 'application/json');
-  if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
-  const req = new Request(`http://localhost${path}`, {
-    method: options.method || 'GET',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
-  const res = await handleApi(req, { DB: db });
-  const data = (await res.json()) as Record<string, unknown>;
-  return { status: res.status, data };
-}
-
-/** GV tự đăng ký phải được Admin duyệt mới đăng nhập được: mô phỏng đúng quy trình thật */
-async function approvedTeacher(db: D1DatabaseLike, username: string, displayName: string) {
-  const reg = await apiCall(db, '/api/auth/teacher/register', {
-    method: 'POST',
-    body: { username, displayName, password: 'password123' },
-  });
-  expect(reg.status).toBe(202);
-  expect(reg.data.token).toBeUndefined();
-  const before = await apiCall(db, '/api/auth/teacher/login', { method: 'POST', body: { username, password: 'password123' } });
-  expect(before.status).toBe(403);
-  const admin = await apiCall(db, '/api/auth/admin/login', { method: 'POST', body: { username: 'admin', password: 'admin12345' } });
-  const id = (reg.data.teacher as { id: string }).id;
-  const approve = await apiCall(db, `/api/admin/teachers/${id}`, {
-    method: 'PATCH',
-    token: admin.data.token as string,
-    body: { status: 'active' },
-  });
-  expect(approve.status).toBe(200);
-  const login = await apiCall(db, '/api/auth/teacher/login', { method: 'POST', body: { username, password: 'password123' } });
-  expect(login.status).toBe(200);
-  return { id, token: login.data.token as string };
-}
+import { apiCall, approvedTeacher } from './support.ts';
 
 describe('PyHero Classroom API (D1/SQLite)', () => {
   it('runs full teacher -> classroom -> student -> boss submission -> dashboard flow', async () => {
@@ -136,16 +94,27 @@ describe('PyHero Classroom API (D1/SQLite)', () => {
     const dash = await apiCall(db, `/api/teacher/classes/${classroom.id}/dashboard`, { token: tokenA });
     expect(dash.status).toBe(200);
     const students = dash.data.students as Array<{
+      id: string;
       displayName: string;
       xp: number;
       bossPassedCount: number;
-      bossSubmissions: Array<{ code: string; passed: boolean }>;
+      bossSubmissionCount: number;
     }>;
     expect(students).toHaveLength(1);
     expect(students[0].displayName).toBe('Nguyễn Minh An');
     expect(students[0].xp).toBe(120);
     expect(students[0].bossPassedCount).toBe(1);
-    expect(students[0].bossSubmissions[0].passed).toBe(true);
+    expect(students[0].bossSubmissionCount).toBe(1);
+    const boss = await apiCall(db, `/api/teacher/students/${students[0].id}/boss`, { token: tokenA });
+    expect(boss.data.submissions).toHaveLength(1);
+    expect(boss.data.submissions[0]).toMatchObject({ nodeId: 'unit-4-node-5', passed: true, passedTests: 4, totalTests: 4 });
+    expect(boss.data.submissions[0].code).toContain('tong_chia_het_3');
+
+    // Bài nhiều test: số liệu giáo viên thấy phải đúng như học sinh thấy
+    const manyTests = { nodeId: 'unit-8-node-5', code: 'pass', passedTests: 37, totalTests: 39, passed: false };
+    await apiCall(db, '/api/student/boss-submit', { method: 'POST', token: stToken, body: manyTests });
+    const again = await apiCall(db, `/api/teacher/students/${students[0].id}/boss`, { token: tokenA });
+    expect(again.data.submissions).toContainEqual(expect.objectContaining({ passedTests: 37, totalTests: 39, passed: false }));
     expect((dash.data.commonMistakes as Array<{ exerciseId: string; count: number }>)[0]).toEqual({
       exerciseId: 'u4-n1-e2',
       count: 2,
@@ -220,5 +189,49 @@ describe('PyHero Classroom API (D1/SQLite)', () => {
       body: { classCode: 'TEST10', username: 'binh', pin: '9999' },
     });
     expect(locked.status).toBe(429);
+  });
+
+  it('từ chối hạn nộp không có thật, chỉ lưu phần ngày', async () => {
+    const db = createSqliteD1(':memory:');
+    const token = (await approvedTeacher(db, 'gv_han', 'GV Hạn')).token;
+    const cls = await apiCall(db, '/api/teacher/classes', { method: 'POST', token, body: { name: '10A4', customCode: 'HANNOP' } });
+    const assign = (dueAt?: string) =>
+      apiCall(db, `/api/teacher/classes/${(cls.data.classroom as { id: string }).id}/assignments`, {
+        method: 'POST',
+        token,
+        body: { title: 'Bài về nhà', unitIds: ['unit-1'], dueAt },
+      });
+    for (const bad of ['2026-02-30', '30/09/2026', '2026-13-01', 'mai', '2026-09-300']) {
+      expect(await assign(bad), bad).toMatchObject({ status: 400, data: { error: 'Hạn nộp không hợp lệ.' } });
+    }
+    expect((await assign('2026-09-30T23:59:00Z')).data.assignment).toMatchObject({ dueAt: '2026-09-30' });
+    expect((await assign()).data.assignment).toMatchObject({ dueAt: null });
+  });
+
+  it('vào lớp khi máy đã có nhiều bài làm, và số tim gửi lên không hợp lệ thì dùng giá trị cũ', async () => {
+    const db = createSqliteD1(':memory:');
+    const token = (await approvedTeacher(db, 'gv_tim', 'GV Tim')).token;
+    await apiCall(db, '/api/teacher/classes', { method: 'POST', token, body: { name: '10A5', customCode: 'NHIEU1' } });
+    const mistakes = Object.fromEntries(
+      Array.from({ length: 400 }, (_, i) => [
+        `u1-n1-e${i}`,
+        { exerciseId: `u1-n1-e${i}`, unitId: 'unit-1', nodeId: 'unit-1-node-1', conceptTag: 'u1-assignment', wrongCount: 1, consecutiveCorrect: 0, lastWrongAt: '2026-12-16T08:00:00.000Z' },
+      ]),
+    );
+    const body = {
+      classCode: 'NHIEU1',
+      displayName: 'Dũng',
+      username: 'dung10a5',
+      pin: '2026',
+      initialProgress: { xp: 50, streak: 1, hearts: 'nhiều', completedNodes: {}, mistakeStats: {}, clientState: { mistakes } },
+    };
+    expect(JSON.stringify(body).length).toBeGreaterThan(64 * 1024);
+    const join = await apiCall(db, '/api/student/join', { method: 'POST', body });
+    expect(join.status).toBe(201);
+    const sync = (hearts: unknown) =>
+      apiCall(db, '/api/student/sync', { method: 'POST', token: join.data.token as string, body: { xp: 50, hearts } });
+    expect((await sync(3)).data.progress).toMatchObject({ hearts: 3 });
+    expect((await sync('abc')).data.progress).toMatchObject({ hearts: 3 });
+    expect((await sync(99)).data.progress).toMatchObject({ hearts: 5 });
   });
 });

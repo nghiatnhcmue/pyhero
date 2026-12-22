@@ -164,7 +164,7 @@ else:
     unitNumber: 10,
     category: 'Cơ bản',
     title: 'Dò lỗi bằng print()',
-    description: 'Thử bấm Chạy từng bước để phát hiện lỗi dòng 7.',
+    description: 'Thử bấm Chạy từng bước để phát hiện lỗi dòng 6.',
     stdin: '',
     code: `# Cần tính trung bình của 6, 8, 10 (đúng là 8.0)
 # nhưng kết quả in ra lại sai. Bạn tìm được lỗi không?

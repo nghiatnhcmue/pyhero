@@ -1,11 +1,15 @@
 // Chấm một lần nộp trong phòng thi Đội tuyển: mỗi test chạy độc lập như Themis,
 // để một test bị treo không xóa điểm của các test sau.
-import type { CodeBossExercise } from '../../types/curriculum.ts';
-import { isTestCasePassed, runPythonCode, type PythonExecResult } from '../pyodide/pythonRunner.ts';
-import type { TestVerdict } from './scoring.ts';
+import type { BossTestCase, CodeBossExercise } from '../../types/curriculum.ts';
+import {
+  engineErrorOf,
+  isTestCasePassed,
+  runOptionsFor,
+  runPythonCode,
+  type PythonExecResult,
+} from '../pyodide/pythonRunner.ts';
+import type { TestTally, TestVerdict } from './scoring.ts';
 
-const SMALL_TIMEOUT_MS = 3500;
-const LARGE_TIMEOUT_MS = 6000;
 /**
  * Mỗi lần quá giờ, bộ chạy Python phải khởi động lại mất vài giây.
  * Quá giờ đến lần thứ ba thì gần như chắc code bị lặp vô hạn: các test còn lại ghi SKIP, 0 điểm.
@@ -20,9 +24,7 @@ export interface ExamTestResult {
   error?: string;
 }
 
-export interface ExamGradeResult {
-  passed: number;
-  total: number;
+export interface ExamGradeResult extends TestTally {
   results: ExamTestResult[];
   /** Lỗi của bộ chạy chứ không phải của bài làm: không tính là một lần nộp */
   systemError?: string;
@@ -47,24 +49,23 @@ export async function gradeExamSubmission(
   const results: ExamTestResult[] = [];
   let timeouts = 0;
   let passed = 0;
+  const pointsOf = (tc: BossTestCase) => tc.points ?? 1;
+  let earned = 0;
   for (const tc of item.testCases) {
     if (timeouts >= MAX_TIMEOUTS) {
       results.push({ verdict: 'SKIP' });
       continue;
     }
-    const res = await run(code, {
-      stdin: tc.stdin,
-      callExpr: tc.callExpr,
-      ioFile: item.ioFile,
-      timeoutMs: tc.isLarge ? LARGE_TIMEOUT_MS : SMALL_TIMEOUT_MS,
-    });
+    const res = await run(code, { ...runOptionsFor(tc), ioFile: item.ioFile });
     // Bộ chạy không tải được (mất mạng, trình duyệt cũ): dừng, báo lỗi hệ thống, không ghi lần nộp
-    if (!res.ok && /^EngineLoadError/.test(res.errorRaw) && !res.timedOut) {
-      return { passed: 0, total, results: [], systemError: res.errorRaw.replace(/^EngineLoadError:\s*/, '') };
-    }
+    const systemError = engineErrorOf(res);
+    if (systemError) return { passed: 0, total, results: [], systemError };
     const ok = isTestCasePassed(tc, res);
     if (res.timedOut) timeouts += 1;
-    if (ok) passed += 1;
+    if (ok) {
+      passed += 1;
+      earned += pointsOf(tc);
+    }
     results.push({
       verdict: verdictOf(res, ok),
       timeMs: res.durationMs,
@@ -73,7 +74,8 @@ export async function gradeExamSubmission(
     });
     onProgress?.(results.length, total);
   }
-  return { passed, total, results };
+  const all = item.testCases.reduce((sum, tc) => sum + pointsOf(tc), 0);
+  return { passed, total, share: earned / all, results };
 }
 
 function errorText(res: PythonExecResult): string {

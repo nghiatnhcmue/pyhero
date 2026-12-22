@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, EyeOff, RotateCcw } from 'lucide-react';
 import { CURRICULUM_UNITS } from '../../data/curriculum/index.ts';
 import { apiClient } from '../../lib/apiClient.ts';
@@ -9,33 +9,44 @@ import { MacCodeWindow } from '../ui/MacCodeWindow.tsx';
 
 export const AdminBankTab: React.FC<{
   token: string;
-  onNotice: (msg: string) => void;
+  onNotice: (msg: string, ok?: boolean) => void;
 }> = ({ token, onNotice }) => {
   const [filter, setFilter] = useState<'pending' | 'published'>('pending');
   const [items, setItems] = useState<TeacherBankItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [overrides, setOverrides] = useState<Record<string, { unitId: string; level: ExerciseLevel; note: string }>>({});
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [overrides, setOverrides] = useState<
+    Record<string, { unitId: string; level: ExerciseLevel; note: string; updatedAt: string }>
+  >({});
 
+  const request = useRef(0);
   const loadList = useCallback(async () => {
+    const current = ++request.current;
     setLoading(true);
     try {
       const res = await apiClient.adminBankList(token, filter);
+      if (current !== request.current) return;
+      setLoadFailed(false);
       const list = res.items || [];
       setItems(list);
       setOverrides((prev) => {
         const next = { ...prev };
         for (const it of list) {
-          if (!next[it.id]) {
-            next[it.id] = { unitId: it.unitId, level: it.level, note: '' };
+          // Giáo viên đã sửa bài thì lấy lại Unit và mức độ mới của bài
+          if (next[it.id]?.updatedAt !== it.updatedAt) {
+            next[it.id] = { unitId: it.unitId, level: it.level, note: '', updatedAt: it.updatedAt };
           }
         }
         return next;
       });
     } catch (err) {
-      onNotice(err instanceof Error ? err.message : 'Không tải được danh sách Kho bài.');
+      if (current !== request.current) return;
+      setItems([]);
+      setLoadFailed(true);
+      onNotice(err instanceof Error ? err.message : 'Không tải được danh sách Kho bài.', false);
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   }, [token, filter, onNotice]);
 
@@ -47,7 +58,7 @@ export const AdminBankTab: React.FC<{
     item: TeacherBankItem,
     action: 'approve' | 'reject' | 'unpublish',
   ) => {
-    const ov = overrides[item.id] ?? { unitId: item.unitId, level: item.level, note: '' };
+    const ov = overrides[item.id] ?? { unitId: item.unitId, level: item.level, note: '', updatedAt: item.updatedAt };
     setBusyId(item.id);
     try {
       await apiClient.adminBankReview(token, item.id, {
@@ -66,7 +77,7 @@ export const AdminBankTab: React.FC<{
       );
       await loadList();
     } catch (err) {
-      onNotice(err instanceof Error ? err.message : 'Thao tác duyệt thất bại.');
+      onNotice(err instanceof Error ? err.message : 'Thao tác duyệt thất bại.', false);
     } finally {
       setBusyId(null);
     }
@@ -112,12 +123,16 @@ export const AdminBankTab: React.FC<{
         <div className="text-xs font-bold text-slate-500 py-4">Đang tải...</div>
       ) : items.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 p-6 text-center text-xs font-bold text-slate-500">
-          {filter === 'pending' ? 'Hiện không có bài nào đang chờ duyệt.' : 'Chưa có bài giáo viên nào trong Kho chung.'}
+          {loadFailed
+            ? 'Chưa tải được danh sách. Bấm "Làm mới" để thử lại.'
+            : filter === 'pending'
+              ? 'Hiện không có bài nào đang chờ duyệt.'
+              : 'Chưa có bài giáo viên nào trong Kho chung.'}
         </div>
       ) : (
         <div className="space-y-4">
           {items.map((item) => {
-            const ov = overrides[item.id] ?? { unitId: item.unitId, level: item.level, note: '' };
+            const ov = overrides[item.id] ?? { unitId: item.unitId, level: item.level, note: '', updatedAt: item.updatedAt };
             const ex = item.exercise;
             const busy = busyId === item.id;
             return (
@@ -127,7 +142,7 @@ export const AdminBankTab: React.FC<{
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    <div className="text-sm font-black text-slate-900 dark:text-white">
+                    <div className="text-sm font-black text-slate-900 dark:text-white whitespace-pre-line">
                       {ex.type === 'code_boss' ? ex.title : ex.prompt}
                     </div>
                     <div className="text-xs font-bold text-slate-500">
@@ -172,7 +187,7 @@ export const AdminBankTab: React.FC<{
 
                 {ex.type === 'code_boss' ? (
                   <div className="space-y-2">
-                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">{ex.prompt}</p>
+                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-pre-line">{ex.prompt}</p>
                     <MacCodeWindow filename="loi_giai_de_xuat.py" code={ex.solutionCode} />
                   </div>
                 ) : (

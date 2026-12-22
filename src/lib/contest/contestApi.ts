@@ -1,5 +1,5 @@
 // Gọi API Đội tuyển (đề giáo viên ghép, đề giao cho lớp). Máy chủ: server/contestRoutes.ts.
-import { ApiHttpError } from '../apiClient.ts';
+import { apiFetch } from '../apiClient.ts';
 import type {
   ContestAssignmentInfo,
   ContestResultInfo,
@@ -10,21 +10,8 @@ import type {
 } from './assignment.ts';
 import type { ContestScoring } from '../../data/contest/types.ts';
 
-async function request<T>(method: string, url: string, token: string, body?: unknown): Promise<T> {
-  const headers = new Headers({ Authorization: `Bearer ${token}` });
-  if (body !== undefined) headers.set('Content-Type', 'application/json');
-  let res: Response;
-  try {
-    res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch {
-    throw new ApiHttpError(0, 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
-  }
-  const data = (await res.json().catch(() => ({ success: false, error: 'Lỗi đọc phản hồi máy chủ.' }))) as T & {
-    success: boolean;
-    error?: string;
-  };
-  if (!res.ok || !data.success) throw new ApiHttpError(res.status, data.error || `Lỗi máy chủ (${res.status})`, data as Record<string, unknown>);
-  return data;
+function request<T>(method: string, url: string, token: string, body?: unknown): Promise<T> {
+  return apiFetch<T>(url, { method, body: body === undefined ? undefined : JSON.stringify(body) }, token);
 }
 
 export interface TeacherSetInput {
@@ -60,7 +47,8 @@ export const contestApi = {
 
   studentAssignments: (token: string) =>
     request<{ assignments: ContestAssignmentInfo[]; now: string }>('GET', '/api/student/contests', token),
-  start: (token: string, id: string) => request<{ result: ContestResultInfo }>('POST', `/api/student/contests/${id}/start`, token),
+  start: (token: string, id: string) =>
+    request<{ result: ContestResultInfo; now: string }>('POST', `/api/student/contests/${id}/start`, token),
   submitResult: (token: string, id: string, problems: ResultProblem[], ended: boolean) =>
     request<{ result: ContestResultInfo }>('PUT', `/api/student/contests/${id}/result`, token, { problems, ended }),
 };

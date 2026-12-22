@@ -1,13 +1,18 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { findContestSet, loadContestItems, ORIGINAL_CONTEST_SETS, REAL_CONTEST_SETS } from '../src/data/contest/index.ts';
 import { CONTEST_ITEM_ID } from '../src/data/contest/types.ts';
+import { mergeResultProblems, type ResultProblem } from '../src/lib/contest/assignment.ts';
 import { gradeExamSubmission, MAX_TIMEOUTS } from '../src/lib/contest/examGrader.ts';
 import {
+  addAutoSubmission,
   addSubmission,
   finishAttempt,
+  hasPendingCode,
   isExpired,
   loadContestStore,
   newAttempt,
+  setCode,
   standingsOf,
 } from '../src/lib/contest/examStore.ts';
 import {
@@ -23,14 +28,18 @@ import {
 } from '../src/lib/contest/scoring.ts';
 import type { PythonExecResult } from '../src/lib/pyodide/pythonRunner.ts';
 
-const sub = (atMin: number, passed: number, total: number) => ({ atMin, passed, total, verdicts: [] });
+const sub = (atMin: number, passed: number, total: number, share?: number) => ({ atMin, passed, total, share, verdicts: [] });
 
 describe('điểm OI và ICPC', () => {
-  it('OI chia đều theo test và làm tròn 2 chữ số', () => {
-    expect(oiScore(100, 7, 10)).toBe(70);
-    expect(oiScore(100, 1, 3)).toBe(33.33);
-    expect(oiScore(100, 0, 3)).toBe(0);
-    expect(oiScore(100, 3, 0)).toBe(0);
+  it('OI chia đều theo test khi các test bằng điểm nhau, làm tròn 2 chữ số', () => {
+    const score = (passed: number, total: number) => oiScore(100, { passed, total });
+    expect([score(7, 10), score(1, 3), score(0, 3), score(3, 0)]).toEqual([70, 33.33, 0, 0]);
+  });
+
+  it('OI tính theo điểm của từng test khi đề chia điểm', () => {
+    expect(oiScore(200, { passed: 6, total: 10, share: 0.4 })).toBe(80);
+    // Đúng hết thì luôn được trọn điểm, không bị lệch vì cộng số thực
+    expect(oiScore(100, { passed: 10, total: 10, share: 0.9999999 })).toBe(100);
   });
 
   it('OI tính lần nộp cuối, kể cả khi lần cuối kém hơn', () => {
@@ -128,9 +137,23 @@ describe('dữ liệu Đội tuyển', () => {
     for (const id of items.keys()) if (id.startsWith('dt-tl')) expect(used.has(id), id).toBe(true);
   });
 
+  it('dữ liệu lớn chỉ được tạo lúc chấm, nên mở danh mục đề không phải chờ', async () => {
+    const large = [...(await loadContestItems()).values()].flatMap((item) => item.testCases.filter((t) => t.isLarge));
+    expect(large.length).toBeGreaterThan(100);
+    for (const test of large) {
+      const readyMade = Object.entries(Object.getOwnPropertyDescriptors(test)).filter(([, d]) => String(d.value).length > 1000);
+      expect(readyMade.map(([field]) => field), test.id).toEqual([]);
+    }
+  });
+
   it('mã bộ đề không trùng', () => {
     const ids = [...ORIGINAL_CONTEST_SETS, ...REAL_CONTEST_SETS].map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('danh mục máy chủ đọc (public/contest-catalog.json) khớp với danh mục trong ứng dụng', () => {
+    const catalog = JSON.parse(readFileSync('public/contest-catalog.json', 'utf-8'));
+    expect(catalog).toEqual(JSON.parse(JSON.stringify(REAL_CONTEST_SETS)));
   });
 });
 
@@ -139,7 +162,7 @@ describe('chấm một lần nộp', () => {
     ioFile: 'BAI',
     testCases: Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, label: `Test ${i}`, stdin: String(i), expectedStdout: String(i * 2) })),
   };
-  const base: PythonExecResult = { ok: true, stdout: '', stderr: '', returnRepr: null, errorRaw: '', errorLine: null, missingConstructs: [] };
+  const base: PythonExecResult = { ok: true, stdout: '', stderr: '', returnRepr: null, errorRaw: '', errorLine: null, missingConstructs: [], brokenRules: [] };
 
   it('mỗi test chạy riêng: test treo không xóa điểm test sau, quá giờ nhiều lần thì bỏ phần còn lại', async () => {
     const calls: string[] = [];
@@ -160,6 +183,15 @@ describe('chấm một lần nộp', () => {
     const h = await gradeExamSubmission('code', item, undefined, hang as never);
     expect(h.results.filter((x) => x.verdict === 'TLE')).toHaveLength(MAX_TIMEOUTS);
     expect(h.results.filter((x) => x.verdict === 'SKIP')).toHaveLength(6 - MAX_TIMEOUTS);
+  });
+
+  it('đề chia điểm: phần điểm là tổng điểm các test đạt được', async () => {
+    const points = [20, 10, 10, 20, 20, 20];
+    const weighted = { ...item, testCases: item.testCases.map((t, i) => ({ ...t, points: points[i] })) };
+    // Làm đúng ba test đầu, sai ba test sau
+    const small = async (_code: string, { stdin }: { stdin?: string }) => ({ ...base, stdout: Number(stdin) < 3 ? String(Number(stdin) * 2) : '?' });
+    expect(await gradeExamSubmission('code', weighted, undefined, small as never)).toMatchObject({ passed: 3, total: 6, share: 0.4 });
+    expect(await gradeExamSubmission('code', item, undefined, small as never)).toMatchObject({ passed: 3, total: 6, share: 0.5 });
   });
 
   it('bộ chạy không tải được thì báo lỗi hệ thống, không tính là lần nộp', async () => {
@@ -191,6 +223,48 @@ describe('lượt thi lưu trên máy', () => {
     expect(icpc).toEqual([['H'], ['J'], ['K']]);
     // Không có localStorage (môi trường node): trả về kho rỗng, không lỗi
     expect(loadContestStore('x').history).toEqual([]);
+  });
+
+  it('đang chấm mà gõ tiếp thì phần vừa gõ được giữ lại và vẫn là code chưa nộp', () => {
+    let a = newAttempt(findContestSet('tl01')!, false, () => '# mẫu', 0);
+    expect(hasPendingCode(a, 0, '# mẫu')).toBe(false);
+    a = setCode(a, 0, 'print(1)');
+    expect(hasPendingCode(a, 0, '# mẫu')).toBe(true);
+    const typing = setCode(a, 0, 'print(1)  # gõ thêm');
+    a = addSubmission(typing, 0, 'print(1)', sub(3, 2, 4));
+    expect(a.problems['0'].code).toBe('print(1)  # gõ thêm');
+    expect(hasPendingCode(a, 0, '# mẫu')).toBe(true);
+    // Đã nộp đúng code đang có thì không cần nộp lại
+    a = addSubmission(a, 0, 'print(1)  # gõ thêm', sub(4, 2, 4));
+    expect(hasPendingCode(a, 0, '# mẫu')).toBe(false);
+  });
+
+  it('phòng thi tự nộp lúc hết giờ: chỉ tính khi cao điểm hơn lần học sinh nộp cuối', () => {
+    const set = findContestSet('tl01')!;
+    const start = addSubmission(newAttempt(set, false, () => '', 0), 0, 'print(1)', sub(5, 3, 4));
+    const broken = addAutoSubmission(start, 0, 'print(', sub(150, 0, 4));
+    expect(broken.problems['0'].submissions).toHaveLength(1);
+    expect(broken.problems['0'].dropped).toEqual({ passed: 0, total: 4 });
+    expect(examTotals('oi', standingsOf(set, broken)).score).toBe(75);
+
+    const better = addAutoSubmission(start, 0, 'print(2)', sub(150, 4, 4));
+    expect(better.problems['0'].submissions.at(-1)).toMatchObject({ passed: 4, auto: true });
+    expect(examTotals('oi', standingsOf(set, better)).score).toBe(100);
+
+    // So theo điểm chứ không theo số test: qua ít test hơn nhưng là các test nhiều điểm
+    const weighted = addSubmission(newAttempt(set, false, () => '', 0), 0, 'print(1)', sub(5, 3, 4, 0.3));
+    const heavier = addAutoSubmission(weighted, 0, 'print(2)', sub(150, 2, 4, 0.7));
+    expect(examTotals('oi', standingsOf(set, heavier)).score).toBe(70);
+  });
+
+  it('đổi máy giữa giờ thi: bài máy mới chưa nộp thì giữ kết quả đã gửi từ máy cũ', () => {
+    const none: ResultProblem = { passed: 0, total: 0, attempts: 0, solvedAtMin: null, wrongBefore: 0 };
+    const solved: ResultProblem = { passed: 5, total: 5, attempts: 2, solvedAtMin: 30, wrongBefore: 1 };
+    const worse: ResultProblem = { passed: 1, total: 5, attempts: 1, solvedAtMin: null, wrongBefore: 1 };
+    expect(mergeResultProblems('oi', [solved, none], [none, worse])).toEqual([solved, worse]);
+    // OI tính lần nộp cuối, ICPC thì bài đã đúng không mất
+    expect(mergeResultProblems('oi', [solved], [worse])).toEqual([worse]);
+    expect(mergeResultProblems('icpc', [solved], [worse])).toEqual([solved]);
   });
 
   it('đồng hồ', () => {

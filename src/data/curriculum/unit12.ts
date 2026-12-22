@@ -101,21 +101,21 @@ export const unit12: CurriculumUnit = {
     ]),
     node(12, 6, 'lab', 'Viết code với bảng', 'Tổng hàng, tổng cột, đếm quanh ô', [], [
       prog('u12-n6-c1', 'Đọc bảng và tính từng hàng', 'Tổng điểm mỗi tổ', 'Dòng đầu chứa n và m. Tiếp theo là n dòng, mỗi dòng m số nguyên. In tổng của từng hàng, mỗi tổng một dòng.', 'Có thể in ngay khi đọc xong mỗi hàng, không cần lưu cả bảng.', {
-        io: [['2 3\n1 2 3\n4 5 6', '6\n15'], ['1 1\n7', '7'], ['3 2\n-1 1\n0 0\n5 -9', '0\n0\n-4', 'Bảng có thể chứa số âm.']],
+        io: [['2 3\n1 2 3\n4 5 6', '6\n15'], ['1 1\n7', '7'], ['3 2\n-1 1\n0 0\n5 -9', '0\n0\n-4', 'Bảng có thể chứa số âm.'], ['1 4\n1 2 3 4', '10', 'Bảng chỉ có một hàng.'], ['3 1\n5\n-2\n0', '5\n-2\n0', 'Bảng chỉ có một cột.'], ['2 2\n-1 -2\n-3 -4', '-3\n-7', 'Bảng toàn số âm.']],
         start: 'n, m = map(int, input().split())\n# Đọc từng hàng và in tổng\n',
         sol: 'n, m = map(int, input().split())\nfor i in range(n):\n    hang = list(map(int, input().split()))\n    print(sum(hang))',
         hints: ['Lặp n lần, mỗi lần đọc một hàng bằng list(map(int, input().split())).', 'Tổng của một hàng là sum(hang).'],
         mustUse: ['for'],
       }),
       prog('u12-n6-c2', 'Duyệt theo cột', 'Tổng từng cột', 'Dòng đầu chứa n và m. Tiếp theo là n dòng, mỗi dòng m số nguyên. In tổng của m cột trên một dòng, cách nhau dấu cách.', 'Giữ một danh sách m số 0 rồi cộng dồn từng ô vào đúng cột của nó.', {
-        io: [['2 3\n1 2 3\n4 5 6', '5 7 9'], ['1 2\n8 -3', '8 -3'], ['3 1\n1\n2\n3', '6', 'Thử bảng chỉ có một cột.'], ['2 2\n0 0\n0 0', '0 0', 'Thử bảng toàn số 0.']],
+        io: [['2 3\n1 2 3\n4 5 6', '5 7 9'], ['1 2\n8 -3', '8 -3'], ['3 1\n1\n2\n3', '6', 'Thử bảng chỉ có một cột.'], ['2 2\n0 0\n0 0', '0 0', 'Thử bảng toàn số 0.'], ['1 1\n7', '7', 'Bảng chỉ có một ô.'], ['1 4\n1 2 3 4', '1 2 3 4', 'Bảng chỉ có một hàng.'], ['3 1\n5\n-2\n0', '3', 'Bảng chỉ có một cột.'], ['3 2\n1 -1\n2 -2\n3 -3', '6 -6', 'Số hàng nhiều hơn số cột và có số âm.']],
         start: 'n, m = map(int, input().split())\na = [list(map(int, input().split())) for i in range(n)]\ntong = [0] * m\n# Cộng từng ô vào đúng cột\n\nprint(*tong)\n',
         sol: 'n, m = map(int, input().split())\na = [list(map(int, input().split())) for i in range(n)]\ntong = [0] * m\nfor i in range(n):\n    for j in range(m):\n        tong[j] += a[i][j]\nprint(*tong)',
         hints: ['Dùng hai vòng lặp lồng nhau cho i và j.', 'Ô a[i][j] thuộc cột j, nên cộng vào tong[j].'],
         mustUse: ['for'],
       }),
       prog('u12-n6-c3', 'Xét các ô xung quanh', 'Dò mìn', 'Cho bảng a chỉ gồm 0 và 1, trong đó 1 là mìn. Viết hàm dem_min(a, i, j) trả về số mìn ở tối đa 8 ô xung quanh ô (i, j), tính cả các ô chéo, không tính chính ô đó.', 'Duyệt di và dj từ -1 đến 1, bỏ ô giữa, và kiểm tra biên trước khi đọc. Quên kiểm tra thì chỉ số -1 sẽ lấy nhầm ô ở cuối.', {
-        fn: [['dem_min([[1, 0, 0], [0, 0, 1], [0, 1, 0]], 1, 1)', '3'], ['dem_min([[0, 1], [1, 1]], 0, 0)', '3'], ['dem_min([[1, 1], [1, 1]], 1, 1)', '3', 'Không tính chính ô đang xét.'], ['dem_min([[0, 0, 1], [0, 0, 1], [1, 1, 1]], 0, 0)', '0', 'Ô ở góc: đừng để chỉ số âm lấy nhầm ô ở cuối bảng.'], ['dem_min([[1]], 0, 0)', '0', 'Bảng chỉ có một ô.']],
+        fn: [['dem_min([[1, 0, 0], [0, 0, 1], [0, 1, 0]], 1, 1)', '3'], ['dem_min([[0, 1], [1, 1]], 0, 0)', '3'], ['dem_min([[1, 1], [1, 1]], 1, 1)', '3', 'Không tính chính ô đang xét.'], ['dem_min([[0, 0, 1], [0, 0, 1], [1, 1, 1]], 0, 0)', '0', 'Ô ở góc: đừng để chỉ số âm lấy nhầm ô ở cuối bảng.'], ['dem_min([[1]], 0, 0)', '0', 'Bảng chỉ có một ô.'], ['dem_min([[1, 1, 1], [1, 1, 1], [1, 1, 1]], 1, 1)', '8', 'Đủ 8 ô xung quanh đều là mìn, không tính ô ở giữa.'], ['dem_min([[1, 1], [1, 0]], 1, 1)', '3', 'Ô ở góc dưới bên phải.'], ['dem_min([[1, 0, 1, 1]], 0, 2)', '1', 'Bảng chỉ có một hàng.'], ['dem_min([[1], [0], [1]], 1, 0)', '2', 'Bảng chỉ có một cột.'], ['dem_min([[0, 0, 0], [0, 1, 0], [0, 0, 0]], 1, 1)', '0', 'Chỉ chính ô đó là mìn thì không tính.'], ['dem_min([[1, 0, 1], [0, 0, 0], [1, 0, 1]], 1, 1)', '4', 'Mìn chỉ nằm ở bốn ô chéo.']],
         start: 'def dem_min(a, i, j):\n    n, m = len(a), len(a[0])\n    dem = 0\n    # Xét 8 ô xung quanh\n\n    return dem\n',
         sol: 'def dem_min(a, i, j):\n    n, m = len(a), len(a[0])\n    dem = 0\n    for di in (-1, 0, 1):\n        for dj in (-1, 0, 1):\n            if di == 0 and dj == 0:\n                continue\n            x, y = i + di, j + dj\n            if 0 <= x < n and 0 <= y < m:\n                dem += a[x][y]\n    return dem',
         hints: ['Hai vòng lặp lồng nhau: for di in (-1, 0, 1): và for dj in (-1, 0, 1):', 'Bỏ qua khi di == 0 and dj == 0.', 'Chỉ cộng a[x][y] khi 0 <= x < n and 0 <= y < m.'],
@@ -132,7 +132,7 @@ export const unit12: CurriculumUnit = {
     ]),
     node(12, 5, 'boss', 'Ải Boss Unit 12: Xoay ảnh', 'Xoay bảng 90 độ theo chiều kim đồng hồ', [], [
       prog('u12-n5-boss', 'Boss: Xoay bảng 90 độ', 'Boss: Xoay ảnh', 'Một bức ảnh được lưu thành bảng số a có n hàng, m cột. Viết hàm xoay(a) trả về bảng MỚI là ảnh a xoay 90 độ theo chiều kim đồng hồ. Hàng đầu của bảng mới là cột đầu của a, đọc từ dưới lên.', 'Bảng mới có m hàng, n cột. Hàng j của nó là cột j của a đọc từ hàng cuối lên hàng đầu.', {
-        fn: [['xoay([[1, 2], [3, 4]])', '[[3, 1], [4, 2]]'], ['xoay([[1, 2, 3], [4, 5, 6]])', '[[4, 1], [5, 2], [6, 3]]'], ['xoay([[7]])', '[[7]]', 'Thử bảng một ô.'], ['xoay([[1, 2, 3]])', '[[1], [2], [3]]', 'Một hàng sẽ thành một cột.'], ['xoay(xoay([[1, 2], [3, 4]]))', '[[4, 3], [2, 1]]', 'Xoay hai lần là lật ngược ảnh.']],
+        fn: [['xoay([[1, 2], [3, 4]])', '[[3, 1], [4, 2]]'], ['xoay([[1, 2, 3], [4, 5, 6]])', '[[4, 1], [5, 2], [6, 3]]'], ['xoay([[7]])', '[[7]]', 'Thử bảng một ô.'], ['xoay([[1, 2, 3]])', '[[1], [2], [3]]', 'Một hàng sẽ thành một cột.'], ['xoay(xoay([[1, 2], [3, 4]]))', '[[4, 3], [2, 1]]', 'Xoay hai lần là lật ngược ảnh.'], ['xoay([[5]])', '[[5]]', 'Bảng chỉ có một ô.'], ['xoay([[1], [2], [3]])', '[[3, 2, 1]]', 'Bảng chỉ có một cột.'], ['xoay([[1, 2], [3, 4], [5, 6]])', '[[5, 3, 1], [6, 4, 2]]', 'Số hàng nhiều hơn số cột.'], ['(lambda a: (xoay(a), a))([[1, 2], [3, 4]])', '([[3, 1], [4, 2]], [[1, 2], [3, 4]])', 'Hàm phải tạo bảng mới, không được làm thay đổi bảng truyền vào.']],
         reqs: ['Trả về bảng mới, không in ra.', 'Đúng cả khi số hàng khác số cột.'],
         start: 'def xoay(a):\n    n, m = len(a), len(a[0])\n    b = []\n    # Mỗi cột của a thành một hàng của b\n\n    return b\n',
         sol: 'def xoay(a):\n    n, m = len(a), len(a[0])\n    b = []\n    for j in range(m):\n        hang = []\n        for i in range(n - 1, -1, -1):\n            hang.append(a[i][j])\n        b.append(hang)\n    return b',

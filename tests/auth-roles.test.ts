@@ -1,62 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { handleApi } from '../server/api.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { D1DatabaseLike, Env } from '../server/d1Types.ts';
-import { setGoogleJwksFetcherForTests, type GoogleJwk } from '../server/googleAuth.ts';
+import { setGoogleJwksFetcherForTests } from '../server/googleAuth.ts';
 import { createSqliteD1 } from '../server/sqliteAdapter.ts';
-
-async function apiCall(
-  db: D1DatabaseLike,
-  path: string,
-  opts: { method?: string; token?: string; body?: unknown; env?: Partial<Env> } = {},
-) {
-  const headers: Record<string, string> = {};
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
-  const req = new Request(`http://localhost:5174${path}`, {
-    method: opts.method || 'GET',
-    headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  });
-  const res = await handleApi(req, { DB: db, ...opts.env });
-  const data = (await res.json()) as Record<string, unknown>;
-  return { status: res.status, data };
-}
-
-function toBase64Url(buf: ArrayBuffer | Uint8Array): string {
-  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-async function makeSignedGoogleJwt(payload: Record<string, unknown>, kid = 'test-key-1') {
-  const keyPair = await crypto.subtle.generateKey(
-    {
-      name: 'RSASSA-PKCS1-v1_5',
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-      hash: 'SHA-256',
-    },
-    true,
-    ['sign', 'verify'],
-  );
-  const pubJwk = (await crypto.subtle.exportKey('jwk', keyPair.publicKey)) as GoogleJwk;
-  pubJwk.kid = kid;
-  pubJwk.alg = 'RS256';
-  pubJwk.use = 'sig';
-
-  const headerB64 = toBase64Url(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid })));
-  const payloadB64 = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
-  const sig = await crypto.subtle.sign(
-    'RSASSA-PKCS1-v1_5',
-    keyPair.privateKey,
-    new TextEncoder().encode(`${headerB64}.${payloadB64}`),
-  );
-  return {
-    token: `${headerB64}.${payloadB64}.${toBase64Url(sig)}`,
-    jwk: pubJwk,
-  };
-}
+import { apiCall, makeSignedGoogleJwt } from './support.ts';
 
 describe('PyHero Roles (Admin, GV, HS) & Google OAuth', () => {
   afterEach(() => {
@@ -555,5 +501,108 @@ describe('PyHero Roles (Admin, GV, HS) & Google OAuth', () => {
     expect((meAfterSwitch.data.progress as { itemResults: Record<string, { passed: boolean }> }).itemResults['b1-01'].passed).toBe(
       true,
     );
+  });
+});
+
+describe('Bảo vệ tài khoản và dữ liệu dùng chung', () => {
+  let db: D1DatabaseLike;
+  let admin: { id: string; token: string };
+  const loginAdmin = async (password = 'admin12345') =>
+    apiCall(db, '/api/auth/admin/login', { method: 'POST', body: { username: 'admin', password } });
+  const createTeacher = async (username: string) => {
+    const res = await apiCall(db, '/api/admin/teachers', {
+      method: 'POST',
+      token: admin.token,
+      body: { username, displayName: `GV ${username}`, password: 'mat-khau-cu-1' },
+    });
+    expect(res.status).toBe(201);
+    return res.data.teacher as { id: string; status: string };
+  };
+  const loginTeacher = async (username: string, password: string) =>
+    apiCall(db, '/api/auth/teacher/login', { method: 'POST', body: { username, password } });
+  /** null khi phiên không còn hiệu lực */
+  const roleOf = async (token: string, env?: Partial<Env>) => (await apiCall(db, '/api/auth/me', { token, env })).data.role;
+
+  beforeEach(async () => {
+    db = createSqliteD1(':memory:');
+    const login = await loginAdmin();
+    admin = { id: (login.data.teacher as { id: string }).id, token: login.data.token as string };
+  });
+
+  it('xóa giáo viên đứng tên lớp tự học không làm mất học sinh tự học', async () => {
+    const student = await apiCall(db, '/api/student/join', {
+      method: 'POST',
+      body: { classCode: 'TUHOC', displayName: 'Bạn Tự Học', username: 'tuhoc_02', pin: '2026' },
+    });
+    const teacher = await createTeacher('gv_cu');
+    expect(teacher.status).toBe('active');
+    await db.prepare("UPDATE classrooms SET teacher_id = ? WHERE code = 'TUHOC'").bind(teacher.id).run();
+
+    expect((await apiCall(db, `/api/admin/teachers/${teacher.id}`, { method: 'DELETE', token: admin.token })).status).toBe(200);
+    expect(await roleOf(student.data.token as string)).toBe('student');
+    const cls = await db.prepare("SELECT id, teacher_id FROM classrooms WHERE code = 'TUHOC'").first<{ id: string; teacher_id: string }>();
+    expect(cls?.teacher_id).toBe(admin.id);
+    expect((await apiCall(db, `/api/admin/classes/${cls!.id}`, { method: 'DELETE', token: admin.token })).status).toBe(400);
+  });
+
+  it('đổi mật khẩu thì mọi phiên cũ hết hiệu lực, trừ phiên của Admin đang tự đổi', async () => {
+    const teacher = await createTeacher('gv_lo_mk');
+    const old = (await loginTeacher('gv_lo_mk', 'mat-khau-cu-1')).data.token as string;
+    expect(await roleOf(old)).toBe('teacher');
+    const setPassword = (id: string, password: string) =>
+      apiCall(db, `/api/admin/teachers/${id}`, { method: 'PATCH', token: admin.token, body: { password } });
+    expect((await setPassword(teacher.id, 'mat-khau-moi-2')).status).toBe(200);
+    expect(await roleOf(old)).toBeNull();
+    expect((await loginTeacher('gv_lo_mk', 'mat-khau-moi-2')).status).toBe(200);
+
+    const otherDevice = (await loginAdmin()).data.token as string;
+    expect((await setPassword(admin.id, 'mat-khau-admin-3')).status).toBe(200);
+    expect(await roleOf(otherDevice)).toBeNull();
+    expect(await roleOf(admin.token)).toBe('admin');
+  });
+
+  it('nhập sai mã mời nhiều lần thì bị khóa, kể cả khi sau đó nhập đúng', async () => {
+    const env: Partial<Env> = { TEACHER_INVITE_CODE: 'MA-MOI-DUNG' };
+    const register = (inviteCode: string) =>
+      apiCall(db, '/api/auth/teacher/register', {
+        method: 'POST',
+        env,
+        body: { username: 'gv_do_ma', displayName: 'Người dò mã', password: 'password123', inviteCode },
+      });
+    for (let i = 0; i < 10; i++) expect((await register(`SAI-${i}`)).status).toBe(403);
+    expect((await register('MA-MOI-DUNG')).status).toBe(429);
+  });
+
+  it('tắt tài khoản mẫu bằng biến môi trường thì phiên mẫu đang mở bị thu hồi', async () => {
+    // Admin từng lưu cấu hình lúc tài khoản mẫu còn bật: biến môi trường vẫn phải có tác dụng
+    const saved = await apiCall(db, '/api/admin/settings', { method: 'PUT', token: admin.token, body: { demoAccountsEnabled: true } });
+    expect(saved.data.settings).toMatchObject({ demoAccountsEnabled: true });
+    expect(await roleOf(admin.token)).toBe('admin');
+    expect(await roleOf(admin.token, { DISABLE_DEMO_ACCOUNTS: '1' })).toBeNull();
+    const env: Partial<Env> = { DISABLE_DEMO_ACCOUNTS: '1' };
+    const login = await apiCall(db, '/api/auth/admin/login', { method: 'POST', env, body: { username: 'admin', password: 'admin12345' } });
+    expect(login.status).not.toBe(200);
+  });
+
+  it('khôi phục dữ liệu mẫu xóa hết bài giao, đề thi và kết quả của lớp mẫu, không đụng lớp khác', async () => {
+    const teacher = (await loginTeacher('gv', 'gv123456')).data.token as string;
+    const other = await apiCall(db, '/api/teacher/classes', { method: 'POST', token: teacher, body: { name: 'Lớp thật', customCode: 'THAT01' } });
+    const otherId = (other.data.classroom as { id: string }).id;
+    for (const id of ['cls_demo_10a1', otherId]) {
+      await apiCall(db, `/api/teacher/classes/${id}/assignments`, { method: 'POST', token: teacher, body: { title: 'Bài thêm', unitIds: ['unit-1'] } });
+      await apiCall(db, '/api/teacher/contest-assignments', { method: 'POST', token: teacher, body: { setRef: 'tl01', classroomIds: [id] } });
+    }
+    const student = (await apiCall(db, '/api/student/login', { method: 'POST', body: { classCode: 'DEMO10', username: 'hs2', pin: '1234' } })).data
+      .token as string;
+    const itemResults = [{ itemId: 'b1-01', passed: true, firstTry: true, attempts: 1, passedTests: 1, totalTests: 1 }];
+    await apiCall(db, '/api/student/sync', { method: 'POST', token: student, body: { xp: 5, itemResults } });
+
+    expect((await apiCall(db, '/api/admin/reset-demo', { method: 'POST', token: admin.token })).status).toBe(200);
+    const count = async (sql: string, ...args: string[]) => Number((await db.prepare(sql).bind(...args).first<{ n: number }>())?.n);
+    expect(await count("SELECT COUNT(*) AS n FROM assignments WHERE title = 'Bài thêm' AND classroom_id = ?", 'cls_demo_10a1')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS n FROM contest_assignments WHERE classroom_id = ?', 'cls_demo_10a1')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS n FROM item_results')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS n FROM assignments WHERE classroom_id = ?', otherId)).toBe(1);
+    expect(await count('SELECT COUNT(*) AS n FROM contest_assignments WHERE classroom_id = ?', otherId)).toBe(1);
   });
 });

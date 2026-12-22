@@ -15,6 +15,7 @@ import {
 } from '../../lib/contest/assignment.ts';
 import { contestApi, teacherClasses } from '../../lib/contest/contestApi.ts';
 import { oiScore } from '../../lib/contest/scoring.ts';
+import { csvText, downloadCsv } from '../../lib/csv.ts';
 import { formatDateTime } from '../contest/contestUi.tsx';
 import { DuoButton } from '../ui/DuoButton.tsx';
 
@@ -46,15 +47,18 @@ function problemLabel(itemId: string): string {
   return `${name} — ${ref.setTitle}`;
 }
 
-function csvCell(v: string | number): string {
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-const ErrorLine: React.FC<{ text: string | null }> = ({ text }) =>
+const ErrorLine: React.FC<{ text: string | null; onRetry?: () => void }> = ({ text, onRetry }) =>
   text ? (
-    <div role="alert" className="rounded-2xl border-2 border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100 p-3 text-sm font-bold">
-      {text}
+    <div
+      role="alert"
+      className="rounded-2xl border-2 border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100 p-3 text-sm font-bold flex flex-wrap items-center justify-between gap-2"
+    >
+      <span>{text}</span>
+      {onRetry && (
+        <DuoButton variant="outline" size="sm" onClick={onRetry}>
+          Thử lại
+        </DuoButton>
+      )}
     </div>
   ) : null;
 
@@ -67,7 +71,11 @@ const Scoreboard: React.FC<{ token: string; assignment: ContestAssignmentInfo }>
     let cancelled = false;
     contestApi
       .scoreboard(token, assignment.id)
-      .then((r) => !cancelled && setRows(r.rows))
+      .then((r) => {
+        if (cancelled) return;
+        setRows(r.rows);
+        setError(null);
+      })
       .catch((err: Error) => !cancelled && setError(err.message));
     return () => {
       cancelled = true;
@@ -78,41 +86,36 @@ const Scoreboard: React.FC<{ token: string; assignment: ContestAssignmentInfo }>
   const cell = (r: ScoreboardRow, i: number): string => {
     const p = r.result?.problems[i];
     if (!p || !set.problems[i].itemId) return '';
-    if (set.scoring === 'oi') return p.attempts ? String(oiScore(set.problems[i].points, p.passed, p.total)) : '';
+    if (set.scoring === 'oi') return p.attempts ? String(oiScore(set.problems[i].points, p)) : '';
     if (p.solvedAtMin !== null) return `+${p.wrongBefore || ''} (${p.solvedAtMin}')`;
     return p.wrongBefore ? `-${p.wrongBefore}` : '';
   };
   const statusOf = (r: ScoreboardRow) => (!r.result ? 'Chưa làm' : r.result.endedAt ? 'Đã nộp' : 'Đang làm');
 
-  const downloadCsv = () => {
+  const exportScores = () => {
     if (!rows) return;
     const head = ['Hạng', 'Học sinh', 'Trạng thái', ...set.problems.map((p) => p.label), set.scoring === 'oi' ? 'Tổng điểm' : 'Số bài', ...(set.scoring === 'icpc' ? ['Phút phạt'] : [])];
     const lines = rows.map((r) => [
       r.rank ?? '',
-      r.displayName,
+      csvText(r.displayName),
       statusOf(r),
       ...set.problems.map((_, i) => cell(r, i)),
       r.result ? (set.scoring === 'oi' ? r.result.score : r.result.solved) : '',
       ...(set.scoring === 'icpc' ? [r.result?.penaltyMin ?? ''] : []),
     ]);
-    const csv = '\uFEFF' + [head, ...lines].map((l) => l.map(csvCell).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bang-diem-${assignment.title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`bang-diem-${assignment.title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40)}.csv`, [head, ...lines]);
   };
 
-  if (error) return <ErrorLine text={`Chưa tải được bảng điểm: ${error}`} />;
-  if (!rows) return <div className="text-sm font-bold text-slate-500">Đang tải bảng điểm…</div>;
+  const errorLine = <ErrorLine text={error && `Chưa tải được bảng điểm: ${error}`} onRetry={() => setReload((n) => n + 1)} />;
+  if (!rows) return error ? errorLine : <div className="text-sm font-bold text-slate-500">Đang tải bảng điểm…</div>;
   return (
     <div className="space-y-2">
+      {errorLine}
       <div className="flex flex-wrap gap-2">
         <DuoButton variant="outline" size="sm" onClick={() => setReload((n) => n + 1)}>
           Tải lại
         </DuoButton>
-        <DuoButton variant="outline" size="sm" onClick={downloadCsv}>
+        <DuoButton variant="outline" size="sm" onClick={exportScores}>
           <Download className="h-4 w-4" /> Tải CSV
         </DuoButton>
       </div>
@@ -297,6 +300,7 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
     }
   };
   const deleteSet = async (id: string) => {
+    setConfirmDelete(null);
     try {
       await contestApi.deleteSet(token, id);
       if (editingId === id) resetComposer();
@@ -309,7 +313,7 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2.5">
-        <Trophy className="h-6 w-6 text-violet-600" />
+        <Trophy className="h-6 w-6 shrink-0 text-violet-600" />
         <div>
           <h2 className="text-lg font-black">Đội tuyển</h2>
           <p className="text-xs font-semibold text-slate-500">Giao bộ đề tính giờ cho lớp và xem bảng điểm. Học sinh nộp code hoặc tệp .py theo tên bài.</p>
@@ -329,7 +333,12 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
             type="button"
             role="tab"
             aria-selected={section === k}
-            onClick={() => setSection(k)}
+            onClick={() => {
+              setSection(k);
+              setConfirmDelete(null);
+              // Số em đã làm, đã nộp thay đổi trong lúc cả lớp đang thi
+              if (k === 'list') void reloadAll();
+            }}
             className={`shrink-0 rounded-2xl border-2 px-4 py-2 text-sm font-black ${
               section === k ? 'border-violet-500 bg-violet-600 text-white' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E]'
             }`}
@@ -339,7 +348,7 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
         ))}
       </div>
 
-      <ErrorLine text={loadError && `Chưa tải được dữ liệu: ${loadError}`} />
+      <ErrorLine text={loadError && `Chưa tải được dữ liệu: ${loadError}`} onRetry={() => void reloadAll()} />
 
       {section === 'assign' && (
         <div className={`${PANEL} p-4 sm:p-5 space-y-4`}>
@@ -394,7 +403,7 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
           <div>
             <span className={LABEL}>Lớp</span>
             {classes === null ? (
-              <div className="text-sm font-bold text-slate-500">Đang tải lớp…</div>
+              <div className="text-sm font-bold text-slate-500">{loadError ? 'Chưa tải được danh sách lớp.' : 'Đang tải lớp…'}</div>
             ) : classes.length === 0 ? (
               <div className="text-sm font-bold text-slate-500">Bạn chưa có lớp nào.</div>
             ) : (
@@ -505,7 +514,7 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
               <label className="block sm:col-span-3">
                 <span className={LABEL}>Cách tính điểm</span>
                 <select value={cScoring} onChange={(e) => setCScoring(e.target.value as ContestScoring)} className={INPUT}>
-                  <option value="oi">OI: điểm theo số test đạt</option>
+                  <option value="oi">OI: đạt test nào được điểm test đó</option>
                   <option value="icpc">ICPC: đúng hết mới tính, xét thời gian</option>
                 </select>
               </label>
@@ -585,9 +594,20 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
                         <DuoButton variant="outline" size="sm" onClick={() => editSet(s)}>
                           Sửa
                         </DuoButton>
-                        <DuoButton variant="outline" size="sm" onClick={() => void deleteSet(s.id)} aria-label={`Xóa ${s.title}`}>
-                          <Trash2 className="h-4 w-4" />
-                        </DuoButton>
+                        {confirmDelete === s.id ? (
+                          <>
+                            <DuoButton variant="red" size="sm" onClick={() => void deleteSet(s.id)}>
+                              Xóa đề
+                            </DuoButton>
+                            <DuoButton variant="outline" size="sm" onClick={() => setConfirmDelete(null)}>
+                              Thôi
+                            </DuoButton>
+                          </>
+                        ) : (
+                          <DuoButton variant="outline" size="sm" onClick={() => setConfirmDelete(s.id)} aria-label={`Xóa ${s.title}`}>
+                            <Trash2 className="h-4 w-4" />
+                          </DuoButton>
+                        )}
                       </span>
                     </li>
                   ))}

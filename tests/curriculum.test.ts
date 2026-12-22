@@ -7,13 +7,14 @@ import {
   hasPython,
   runPythonBatch,
 } from '../scripts/curriculumChecks.ts';
+import { findTestGaps, loadCodeItems, loadLinkedItems } from '../scripts/testCoverage.ts';
 import { SYSTEM_BANK_BY_UNIT } from '../src/data/bank/index.ts';
 import { CONCEPT_LABELS } from '../src/data/curriculum/conceptLabels.ts';
 import { CURRICULUM_UNITS, getExerciseById } from '../src/data/curriculum/index.ts';
 import { BOSS_NODE_IDS, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
 import { gradeBossCode, type PythonExecResult } from '../src/lib/pyodide/pythonRunner.ts';
 import { translateTracebackVi } from '../src/lib/pyodide/translateTracebackVi.ts';
-import type { CodeBossExercise, CurriculumUnit, PredictOutputExercise } from '../src/types/curriculum.ts';
+import type { BossTestCase, CodeBossExercise, CurriculumUnit, PredictOutputExercise } from '../src/types/curriculum.ts';
 
 describe('Học liệu', () => {
   it('danh sách Unit và Boss khớp với danh sách máy chủ dùng', () => {
@@ -55,6 +56,11 @@ describe.skipIf(!hasPython())('Học liệu chạy bằng Python thật', () => 
     await yieldLoop();
   });
 
+  it('bài Đội tuyển và bài VNOI: lời giải mẫu đạt mọi test', { timeout: 120_000 }, async () => {
+    expect(findPythonProblems([], await loadLinkedItems()).problems).toEqual([]);
+    await yieldLoop();
+  });
+
   it('bài code mức 4–5 (Unit 1–12) khớp lời giải độc lập trên dữ liệu ngẫu nhiên', { timeout: 120_000 }, async () => {
     expect(findCrossCheckProblems(firstHalfBank).problems).toEqual([]);
     await yieldLoop();
@@ -63,6 +69,53 @@ describe.skipIf(!hasPython())('Học liệu chạy bằng Python thật', () => 
   it('bài code mức 4–5 (Unit 13–23) khớp lời giải độc lập trên dữ liệu ngẫu nhiên', { timeout: 120_000 }, async () => {
     expect(findCrossCheckProblems(secondHalfBank).problems).toEqual([]);
     await yieldLoop();
+  });
+
+  it('bài Đội tuyển và bài VNOI ở mọi mức khớp lời giải độc lập trên dữ liệu ngẫu nhiên', { timeout: 120_000 }, async () => {
+    expect(findCrossCheckProblems(await loadLinkedItems(), 1)).toEqual({ problems: [], checked: 140 });
+    await yieldLoop();
+  });
+
+  it('bộ test của mọi bài viết code đã bao hết điều kiện của đề', { timeout: 240_000 }, async () => {
+    expect(await findTestGaps(await loadCodeItems())).toEqual([]);
+  });
+
+  it('bước dò test báo đúng chỗ khi bài bị bớt test hoặc đề không khớp với test', { timeout: 60_000 }, async () => {
+    const items = new Map((await loadCodeItems()).map((item) => [item.id, item]));
+    const change = (id: string, edit: (item: CodeBossExercise) => Partial<CodeBossExercise>): CodeBossExercise => {
+      const item = items.get(id)!;
+      return { ...item, ...edit(item) };
+    };
+    const without = (id: string, dropped: (test: BossTestCase, index: number) => boolean) =>
+      change(id, ({ testCases }) => ({ testCases: testCases.filter((t, i) => !dropped(t, i)) }));
+
+    const gaps = await findTestGaps([
+      without('u3-n5-boss', (t) => t.callExpr === 'xep_loai(6.5)'),
+      without('b14-52', (t) => Boolean(t.isLarge)),
+      without('b1-06', (t) => Boolean(t.given)),
+      without('dt-tl01-a', (_, i) => i === 0),
+      change('b18-46', ({ prompt }) => ({ prompt: prompt.replace('10 ** 6', '10 ** 5') })),
+      without('b15-52', (t) => Boolean(t.callExpr?.includes('[1, 0], [0, 1]'))),
+      without('b13-13', (t) => Boolean(t.callExpr?.includes('lambda'))),
+      without('b19-38', (t) => Boolean(t.callExpr?.includes('(4, 1)'))),
+      change('b3-26', () => ({ codeRules: [] })),
+      change('u2-n5-boss', () => ({ id: 'u2-n5-boss-moi' })),
+    ]);
+    for (const message of [
+      'u3-n5-boss: bài làm sai (dòng 4: >=→>',
+      'u3-n5-boss: đề ghi "6.5 <= diem" nhưng chưa có test chạm đúng mốc',
+      'b14-52: đề ghi "có thể tới 100000 truy vấn" nhưng test lớn nhất chỉ tới',
+      'b1-06: đề cho sẵn biến nhưng chưa có test chạy lại với giá trị khác',
+      'dt-tl01-a: đề hứa 50% số điểm cho các test có N ≤ 10^6, thực tế là 48%',
+      'b18-46: có test vượt giới hạn "n <= 10 ** 5" của đề',
+      'b15-52: đề ghi "có thể lặp lại cạnh" nhưng chưa test nào có giá trị trùng nhau',
+      'b13-13: đề ghi "Không sửa danh sách" nhưng chưa có test xem lại dữ liệu sau khi gọi hàm',
+      'b19-38: chưa test nào làm nó sai: "d[4] == d[5]"',
+      'b3-26: đề cấm dùng sort() nhưng bài làm dùng sort() vẫn đạt',
+      'u2-n5-boss-moi: chưa có hàm sinh dữ liệu hợp lệ',
+    ]) {
+      expect(gaps).toContainEqual(expect.stringContaining(message));
+    }
   });
 
   it('bộ kiểm định phát hiện được đáp án sai và phương án trùng kết quả', () => {
@@ -172,7 +225,7 @@ describe('Chấm Ải Boss', () => {
     returnRepr: null,
     errorRaw: '',
     errorLine: null,
-    missingConstructs: [],
+    missingConstructs: [], brokenRules: [],
     timedOut: false,
     ...over,
   });
