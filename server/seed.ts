@@ -1,7 +1,12 @@
 import type { D1DatabaseLike } from './d1Types.ts';
 import { hashSecret } from './lib.ts';
 
+export const DEMO_ADMIN_ID = 't_demo_admin';
+export const DEMO_CLASS_ID = 'cls_demo_10a1';
+export const DEMO_ACCOUNT_IDS = [DEMO_ADMIN_ID, 't_demo_gv', 'st_demo_hs', 'st_demo_hs2', 'st_demo_hs3'];
+
 const seedMemo = new WeakMap<D1DatabaseLike, Promise<void>>();
+const revokeMemo = new WeakMap<D1DatabaseLike, Promise<void>>();
 
 function buildDemoCompletedNodes(count: number, xpPerNode = 35): Record<string, unknown> {
   const ids = [
@@ -33,10 +38,11 @@ async function seedDatabase(db: D1DatabaseLike, forceReset: boolean): Promise<vo
   } else {
     await db.batch([
       db.prepare("DELETE FROM boss_submissions WHERE id = 'bs_demo_u1' OR student_id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
+      db.prepare("DELETE FROM item_results WHERE student_id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
       db.prepare("DELETE FROM student_progress WHERE student_id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
       db.prepare("DELETE FROM sessions WHERE subject_id IN ('t_demo_admin', 't_demo_gv', 'st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
       db.prepare("DELETE FROM students WHERE id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
-      db.prepare("DELETE FROM assignments WHERE id = 'asg_demo_u1u2'"),
+      db.prepare("DELETE FROM assignments WHERE classroom_id = 'cls_demo_10a1'"),
       db.prepare("DELETE FROM classrooms WHERE id = 'cls_demo_10a1'"),
       db.prepare("DELETE FROM teachers WHERE id IN ('t_demo_admin', 't_demo_gv')"),
     ]);
@@ -166,6 +172,28 @@ async function seedDatabase(db: D1DatabaseLike, forceReset: boolean): Promise<vo
   );
 
   await db.batch(statements);
+}
+
+export function revokeDemoSessionStatements(db: D1DatabaseLike) {
+  return DEMO_ACCOUNT_IDS.map((id) => db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(id));
+}
+
+/**
+ * Tài khoản mẫu bị tắt bằng biến môi trường thì không có lượt lưu cấu hình nào để thu hồi phiên,
+ * nên lần gọi API đầu tiên sau khi khởi động phải tự dọn các phiên mẫu còn mở.
+ */
+export function revokeDemoSessionsOnce(db: D1DatabaseLike): Promise<void> {
+  if (!revokeMemo.has(db)) {
+    const p = db
+      .batch(revokeDemoSessionStatements(db))
+      .then(() => undefined)
+      .catch((err) => {
+        revokeMemo.delete(db);
+        throw err;
+      });
+    revokeMemo.set(db, p);
+  }
+  return revokeMemo.get(db)!;
 }
 
 export function ensureDemoAccounts(db: D1DatabaseLike, forceReset = false): Promise<void> {

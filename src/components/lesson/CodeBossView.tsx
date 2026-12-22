@@ -27,6 +27,7 @@ import {
 import { NodeCrownSword3DIcon } from '../icons/PyHeroIcons.tsx';
 import { CodeEditorBox } from '../ui/CodeEditorBox.tsx';
 import { DuoButton } from '../ui/DuoButton.tsx';
+import { FoldedList } from '../ui/FoldedList.tsx';
 import { MacCodeWindow } from '../ui/MacCodeWindow.tsx';
 
 const CONSTRUCT_LABEL: Record<RequiredConstruct, string> = {
@@ -115,9 +116,6 @@ const ExampleTests: React.FC<{ tests: BossTestCase[]; ioFile?: string }> = ({ te
 
 const TestFailure: React.FC<{ result: BossTestResult; ioFile?: string }> = ({ result: r, ioFile }) => {
   const { testCase: tc } = r;
-  if (r.skipped) {
-    return <p className="font-bold">Chưa chạy vì chương trình đã bị dừng ở trường hợp trước.</p>;
-  }
   if (r.tooSlow) {
     return (
       <p className="font-bold">
@@ -159,6 +157,58 @@ const TestFailure: React.FC<{ result: BossTestResult; ioFile?: string }> = ({ re
         </div>
       )}
     </>
+  );
+};
+
+const FailedTest: React.FC<{ result: BossTestResult; n: number; ioFile?: string }> = ({ result, n, ioFile }) => (
+  <div className="rounded-xl border-2 p-3 text-xs sm:text-sm bg-rose-50 border-rose-300 text-rose-900 dark:bg-rose-950/40 dark:border-rose-700 dark:text-rose-200">
+    <div className="flex items-center gap-2 font-extrabold">
+      <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
+      <span className="min-w-0 break-words">
+        {result.testCase.isHidden ? `Trường hợp ẩn ${n}` : result.testCase.label}
+        {result.testCase.isLarge && ' (dữ liệu lớn)'}
+      </span>
+    </div>
+    <div className="mt-2 sm:pl-6 text-xs">
+      <TestFailure result={result} ioFile={ioFile} />
+    </div>
+  </div>
+);
+
+/** Một bài có thể có vài chục test: chỗ chưa đạt hiện đầy đủ và nằm trên cùng, chỗ đã đạt chỉ cần số thứ tự */
+const GradeResults: React.FC<{ results: BossTestResult[]; ioFile?: string }> = ({ results, ioFile }) => {
+  const passed = results.flatMap((r, i) => (r.passed ? [i + 1] : []));
+  const failed = results.flatMap((r, i) =>
+    r.passed || r.skipped ? [] : [<FailedTest key={r.testCase.id} result={r} n={i + 1} ioFile={ioFile} />],
+  );
+  const skipped = results.length - passed.length - failed.length;
+  return (
+    <div className="space-y-2">
+      <FoldedList items={failed} open={3} more={(n) => `Xem thêm ${n} trường hợp chưa đạt`} />
+      {skipped > 0 && (
+        <p className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
+          Chưa chạy {skipped} trường hợp còn lại vì chương trình đã bị dừng ở trường hợp trước.
+        </p>
+      )}
+      {passed.length > 0 && (
+        <div className="rounded-xl border-2 p-3 text-xs sm:text-sm bg-emerald-50 border-emerald-300 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-700 dark:text-emerald-200">
+          <div className="flex items-center gap-2 font-extrabold">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            {passed.length === results.length ? 'Đạt mọi trường hợp' : 'Các trường hợp đã đạt'}
+          </div>
+          <ul className="mt-2 sm:pl-6 flex flex-wrap gap-1.5">
+            {passed.map((n) => (
+              <li
+                key={n}
+                className="min-w-7 rounded-lg px-1.5 py-0.5 text-center text-xs font-black tabular-nums bg-emerald-200/70 dark:bg-emerald-800/70"
+              >
+                {n}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -214,6 +264,8 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
     const report = await gradeBossCode(code, exercise);
     setGradeReport(report);
     setRunning(false);
+    // Chưa chấm được vì bộ chạy Python hỏng: không tính là một lần làm sai
+    if (report.systemError) return;
     const submission = { code, passedTests: report.passedCount, totalTests: exercise.testCases.length };
     if (report.allPassed) {
       onPassed(submission);
@@ -404,7 +456,16 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
         </div>
       )}
 
-      {gradeReport && (
+      {gradeReport?.systemError && (
+        <div
+          role="alert"
+          className="rounded-xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200"
+        >
+          Chưa chấm được bài: {gradeReport.systemError} Lần nộp này không bị tính, bạn kiểm tra mạng rồi bấm nộp lại nhé.
+        </div>
+      )}
+
+      {gradeReport && !gradeReport.systemError && (
         <div className="space-y-2.5" aria-live="polite">
           <div className="text-sm font-black">
             Kết quả chấm: {gradeReport.passedCount}/{gradeReport.results.length} trường hợp đạt
@@ -415,35 +476,17 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
               bạn chưa có phần đó.
             </div>
           )}
-          <div className="space-y-2">
-            {gradeReport.results.map((r, idx) => (
-              <div
-                key={r.testCase.id}
-                className={`rounded-xl border-2 p-3 text-xs sm:text-sm ${
-                  r.passed
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-700 dark:text-emerald-200'
-                    : 'bg-rose-50 border-rose-300 text-rose-900 dark:bg-rose-950/40 dark:border-rose-700 dark:text-rose-200'
-                }`}
-              >
-                <div className="flex items-center gap-2 font-extrabold">
-                  {r.passed ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
-                  )}
-                  <span className="min-w-0 break-words">
-                    {r.testCase.isHidden ? `Trường hợp ẩn ${idx + 1}` : r.testCase.label}
-                    {r.testCase.isLarge && ' (dữ liệu lớn)'}
-                  </span>
-                </div>
-                {!r.passed && (
-                  <div className="mt-2 sm:pl-6 text-xs">
-                    <TestFailure result={r} ioFile={exercise.ioFile} />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          {gradeReport.brokenRules.length > 0 && (
+            <div className="rounded-xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
+              Code chưa đúng yêu cầu của đề:
+              <ul className="mt-1 list-disc pl-5 space-y-0.5">
+                {gradeReport.brokenRules.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <GradeResults results={gradeReport.results} ioFile={exercise.ioFile} />
         </div>
       )}
     </div>

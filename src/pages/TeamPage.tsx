@@ -1,6 +1,6 @@
 // Mục Đội tuyển: bộ đề hoàn chỉnh, thi tính giờ, nộp tệp như phòng thi.
-// ?set=<mã> mở phòng thi, ?review=<mã lượt thi> xem lại, ?tab=pyhero|real|history chọn thẻ.
-import React, { useEffect, useMemo, useState } from 'react';
+// ?set=<mã> mở phòng thi, ?asg=<mã lần giao> mở đề giáo viên giao, ?review=<mã lượt thi> xem lại, ?tab=pyhero|real|history chọn thẻ.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Clock, History, Play, Search } from 'lucide-react';
 import { ExamReview } from '../components/contest/ExamReview.tsx';
@@ -20,8 +20,10 @@ import {
   type ContestSet,
 } from '../data/contest/index.ts';
 import { resultFromAttempt, type ContestAssignmentInfo } from '../lib/contest/assignment.ts';
+import { ApiHttpError } from '../lib/apiClient.ts';
+import { retryOrReload } from '../lib/chunks.ts';
 import { contestApi } from '../lib/contest/contestApi.ts';
-import { deadlineOf, isExpired, loadContestStore, standingsOf, type ExamAttempt } from '../lib/contest/examStore.ts';
+import { deadlineOf, isAssignedAttempt, isExpired, loadContestStore, standingsOf, type ExamAttempt } from '../lib/contest/examStore.ts';
 import { examTotals, formatClock } from '../lib/contest/scoring.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import type { CodeBossExercise } from '../types/curriculum.ts';
@@ -146,6 +148,8 @@ export const TeamPage: React.FC = () => {
   const [assignments, setAssignments] = useState<ContestAssignmentInfo[] | null>(null);
   const [asgError, setAsgError] = useState<string | null>(null);
   const [asgReload, setAsgReload] = useState(0);
+  /** Giờ máy chủ trừ giờ máy này: mở, đóng đề và đồng hồ phòng thi đều theo giờ máy chủ */
+  const [clockSkewMs, setClockSkewMs] = useState(0);
   useEffect(() => {
     if (!studentToken) return;
     let cancelled = false;
@@ -154,6 +158,7 @@ export const TeamPage: React.FC = () => {
       .then((r) => {
         if (cancelled) return;
         setAssignments(r.assignments);
+        setClockSkewMs(Date.parse(r.now) - Date.now());
         setAsgError(null);
       })
       .catch((err: Error) => !cancelled && setAsgError(err.message));
@@ -162,26 +167,48 @@ export const TeamPage: React.FC = () => {
     };
   }, [studentToken, asgReload]);
   const findAssignment = (id: string | null) => (id ? assignments?.find((a) => a.id === id) : undefined);
-  const setForAttempt = (id: string): ContestSet | undefined => {
-    const asg = findAssignment(id);
-    return asg ? assignmentSet(asg) : findContestSet(id);
+  const setForAttempt = (a: ExamAttempt): ContestSet | undefined => {
+    if (a.set) return a.set;
+    const asg = findAssignment(a.setId);
+    return asg ? assignmentSet(asg) : findContestSet(a.setId);
   };
 
-  // Gửi kết quả lần cuối khi kết thúc đề được giao; lỗi thì cho gửi lại
-  const [finalSync, setFinalSync] = useState<{ attemptId: string; status: 'sending' | 'ok' | 'error'; message?: string } | null>(null);
+  // Gửi kết quả lần cuối khi kết thúc đề được giao. "refused": lớp không nhận nữa (quá giờ, đề đã gỡ) nên gửi lại cũng vô ích.
+  const [finalSync, setFinalSync] = useState<{ attemptId: string; status: 'sending' | 'ok' | 'error' | 'refused'; message?: string } | null>(null);
+  const sentIds = useRef(new Set<string>());
   const sendFinal = async (attemptId: string) => {
+    sentIds.current.add(attemptId);
     const attempt = loadContestStore(owner).history.find((h) => h.id === attemptId);
-    const asg = attempt && findAssignment(attempt.setId);
-    if (!attempt || !asg || !studentToken) return;
+    const set = attempt && setForAttempt(attempt);
+    if (!attempt || !set || !studentToken) return;
     setFinalSync({ attemptId, status: 'sending' });
     try {
-      await contestApi.submitResult(studentToken, asg.id, resultFromAttempt(assignmentSet(asg), attempt), true);
+      await contestApi.submitResult(studentToken, attempt.setId, resultFromAttempt(set, attempt), true);
       setFinalSync({ attemptId, status: 'ok' });
       setAsgReload((n) => n + 1);
     } catch (err) {
-      setFinalSync({ attemptId, status: 'error', message: (err as Error).message });
+      const refused = err instanceof ApiHttpError && (err.status === 409 || err.status === 404);
+      setFinalSync({ attemptId, status: refused ? 'refused' : 'error', message: (err as Error).message });
+      if (refused) setAsgReload((n) => n + 1);
     }
   };
+
+  // Lần trước kết thúc lúc mất mạng rồi rời trang: lớp chưa biết bài đã xong, nên tự gửi lại khi mở mục này
+  useEffect(() => {
+    if (!assignments || finalSync?.status === 'sending') return;
+    const unsent = loadContestStore(owner).history.find((h) => {
+      const mine = isAssignedAttempt(h) && !sentIds.current.has(h.id) ? findAssignment(h.setId)?.myResult : null;
+      return Boolean(mine && !mine.endedAt);
+    });
+    if (unsent) void sendFinal(unsent.id);
+  }, [assignments, finalSync?.status, owner]);
+  // Đang mở trang mà có mạng lại thì gửi luôn
+  useEffect(() => {
+    if (finalSync?.status !== 'error') return;
+    const resend = () => void sendFinal(finalSync.attemptId);
+    window.addEventListener('online', resend);
+    return () => window.removeEventListener('online', resend);
+  }, [finalSync]);
 
   const [items, setItems] = useState<Map<string, CodeBossExercise> | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -203,11 +230,25 @@ export const TeamPage: React.FC = () => {
   // Đọc lại mỗi lần quay về danh sách, vì phòng thi vừa ghi vào đó
   const store = useMemo(() => loadContestStore(owner), [owner, setId, reviewId, asgId, finalSync?.status]);
   const [now, setNow] = useState(() => Date.now());
+  const serverNow = now + clockSkewMs;
+  const openAsg = findAssignment(asgId);
+  const waitingToOpen = Boolean(openAsg && windowState(openAsg, serverNow) === 'upcoming');
+  const needClock = needItems ? Boolean(openAsg && openAsg.set.problems.length === 0) : Boolean(store.active) || tab === 'assigned';
   useEffect(() => {
-    if (!store.active || needItems) return;
+    if (!needClock) return;
+    setNow(Date.now());
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [store.active, needItems]);
+  }, [needClock]);
+  // Trước giờ mở, máy chủ chưa gửi danh sách bài: đến giờ thì tải lại
+  const justOpened = Boolean(assignments?.some((a) => a.set.problems.length === 0 && windowState(a, serverNow) !== 'upcoming'));
+  useEffect(() => {
+    if (!justOpened) return;
+    const reload = () => setAsgReload((n) => n + 1);
+    reload();
+    const id = window.setInterval(reload, 5000);
+    return () => window.clearInterval(id);
+  }, [justOpened]);
 
   const [kind, setKind] = useState<ContestKind | 'all'>('all');
   const [year, setYear] = useState<number | 'all'>('all');
@@ -231,12 +272,39 @@ export const TeamPage: React.FC = () => {
     }).sort((a, b) => gradedCount(b) / b.problems.length - gradedCount(a) / a.problems.length || (b.year ?? 0) - (a.year ?? 0));
   }, [kind, year, query, onlyGraded]);
 
+  // Giữ thẻ đang mở trong địa chỉ, để rời phòng thi thì về đúng thẻ đó
   const go = (next: Record<string, string>) => {
-    setParams(next);
+    setParams({ tab, ...next });
     window.scrollTo({ top: 0 });
   };
   const backToList = () => go({ tab });
   const openSet = (id: string) => (id.startsWith('ca_') ? go({ asg: id }) : go({ set: id }));
+
+  const syncBanner = (attemptId: string) => {
+    const sync = finalSync?.attemptId === attemptId ? finalSync : null;
+    if (!sync) return null;
+    const tone = {
+      sending: 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100',
+      ok: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100',
+      error: 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100',
+      refused: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100',
+    }[sync.status];
+    return (
+      <div role="status" className={`rounded-2xl border-2 p-3 text-sm font-bold flex flex-wrap items-center justify-between gap-2 ${tone}`}>
+        <span>
+          {sync.status === 'sending' && 'Đang gửi kết quả lên lớp…'}
+          {sync.status === 'ok' && 'Đã gửi kết quả lên lớp.'}
+          {sync.status === 'error' && `Chưa gửi được kết quả lên lớp: ${sync.message}`}
+          {sync.status === 'refused' && `Lớp không nhận thêm kết quả: ${sync.message} Giáo viên chỉ thấy các lần nộp đã gửi trước đó.`}
+        </span>
+        {sync.status === 'error' && (
+          <DuoButton variant="red" size="sm" onClick={() => void sendFinal(attemptId)}>
+            Gửi lại
+          </DuoButton>
+        )}
+      </div>
+    );
+  };
 
   // ===== Phòng thi và xem lại =====
   if (needItems) {
@@ -245,7 +313,7 @@ export const TeamPage: React.FC = () => {
         <div className={`${PANEL} p-6 space-y-3`}>
           <p className="font-bold">Chưa tải được dữ liệu bộ đề. Kiểm tra kết nối mạng rồi thử lại.</p>
           <div className="flex gap-2.5">
-            <DuoButton variant="blue" size="md" onClick={() => setRetry((n) => n + 1)}>
+            <DuoButton variant="blue" size="md" onClick={() => retryOrReload(() => setRetry((n) => n + 1))}>
               Thử lại
             </DuoButton>
             <DuoButton variant="outline" size="md" onClick={backToList}>
@@ -261,7 +329,7 @@ export const TeamPage: React.FC = () => {
     const waitingAssignments = Boolean(studentToken) && assignments === null && !asgError;
     if (reviewId) {
       const attempt = store.history.find((h) => h.id === reviewId);
-      const set = attempt && setForAttempt(attempt.setId);
+      const set = attempt && setForAttempt(attempt);
       if (attempt && !set && waitingAssignments) {
         return <div className={`${PANEL} p-6 font-bold text-slate-500`}>Đang tải đề được giao…</div>;
       }
@@ -275,31 +343,10 @@ export const TeamPage: React.FC = () => {
           </div>
         );
       }
-      const isAssigned = Boolean(findAssignment(attempt.setId));
-      const sync = finalSync?.attemptId === attempt.id ? finalSync : null;
+      const isAssigned = isAssignedAttempt(attempt);
       return (
         <div className="space-y-4">
-          {isAssigned && sync && (
-            <div
-              role="status"
-              className={`rounded-2xl border-2 p-3 text-sm font-bold flex flex-wrap items-center justify-between gap-2 ${
-                sync.status === 'error'
-                  ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100'
-                  : 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100'
-              }`}
-            >
-              <span>
-                {sync.status === 'sending' && 'Đang gửi kết quả lên lớp…'}
-                {sync.status === 'ok' && 'Đã gửi kết quả lên lớp.'}
-                {sync.status === 'error' && `Chưa gửi được kết quả lên lớp: ${sync.message}`}
-              </span>
-              {sync.status === 'error' && (
-                <DuoButton variant="red" size="sm" onClick={() => void sendFinal(attempt.id)}>
-                  Gửi lại
-                </DuoButton>
-              )}
-            </div>
-          )}
+          {isAssigned && syncBanner(attempt.id)}
           <ExamReview
             set={set}
             items={items}
@@ -312,29 +359,63 @@ export const TeamPage: React.FC = () => {
     }
     if (asgId) {
       if (waitingAssignments) return <div className={`${PANEL} p-6 font-bold text-slate-500`}>Đang tải đề được giao…</div>;
-      const asg = findAssignment(asgId);
-      if (!asg || !studentToken) {
+      const asg = openAsg;
+      const running = store.active?.setId === asgId ? store.active : null;
+      // Đang thi dở mà mất mạng hoặc giáo viên gỡ đề: vẫn thi tiếp được bằng bản chụp đề trên máy
+      const aset = asg ? assignmentSet(asg) : running?.set;
+      if (!aset || !studentToken) {
         return (
           <div className={`${PANEL} p-6 space-y-3`}>
             <p className="font-bold">{asgError ?? 'Không tìm thấy đề được giao này.'}</p>
+            <div className="flex flex-wrap gap-2.5">
+              {asgError && (
+                <DuoButton variant="blue" size="md" onClick={() => setAsgReload((n) => n + 1)}>
+                  Thử lại
+                </DuoButton>
+              )}
+              <DuoButton variant="outline" size="md" onClick={backToList}>
+                Về danh sách
+              </DuoButton>
+            </div>
+          </div>
+        );
+      }
+      if (asg && !running && aset.problems.length === 0) {
+        return (
+          <div className={`${PANEL} p-6 space-y-3`}>
+            <h1 className="text-xl font-black">{asg.title}</h1>
+            <p className="font-bold">
+              {waitingToOpen ? (
+                <>
+                  Đề mở lúc {formatDateTime(asg.opensAt!)}, còn <span className="tabular-nums">{formatClock(Date.parse(asg.opensAt!) - serverNow)}</span>. Bạn cứ để trang này mở, đến giờ
+                  đề sẽ tự hiện.
+                </>
+              ) : (
+                'Đề vừa mở, đang tải…'
+              )}
+            </p>
+            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+              {asg.problemCount} bài, {aset.durationMin} phút, {aset.scoring === 'oi' ? 'tính điểm theo test (OI)' : 'tính theo luật ICPC'}. Đồng hồ chạy từ lúc bạn bấm bắt đầu.
+            </p>
             <DuoButton variant="outline" size="md" onClick={backToList}>
               Về danh sách
             </DuoButton>
           </div>
         );
       }
-      const aset = assignmentSet(asg);
-      const local = store.history.find((h) => h.setId === asg.id);
-      if (asg.myResult?.endedAt && store.active?.setId !== asg.id) {
+      const local = store.history.find((h) => h.setId === asgId);
+      const mine = asg?.myResult;
+      if (asg && !running && (mine?.endedAt || local)) {
         return (
           <div className={`${PANEL} p-6 space-y-3`}>
             <h1 className="text-xl font-black">{asg.title}</h1>
+            {local && syncBanner(local.id)}
             <p className="font-bold">
-              Bạn đã nộp bài lúc {formatDateTime(asg.myResult.endedAt)}:{' '}
-              {aset.scoring === 'oi'
-                ? `${asg.myResult.score}/${asg.myResult.maxScore} điểm`
-                : `${asg.myResult.solved} bài, ${asg.myResult.penaltyMin} phút`}
-              .
+              {mine?.endedAt
+                ? `Bạn đã nộp bài lúc ${formatDateTime(mine.endedAt)}: ${
+                    aset.scoring === 'oi' ? `${mine.score}/${mine.maxScore} điểm` : `${mine.solved} bài, ${mine.penaltyMin} phút`
+                  }.`
+                : 'Bạn đã kết thúc bài thi này trên máy này.'}
             </p>
             <div className="flex flex-wrap gap-2.5">
               {local && (
@@ -350,18 +431,26 @@ export const TeamPage: React.FC = () => {
         );
       }
       const binding: ExamAssignmentBinding = {
-        opensAt: asg.opensAt,
-        closesAt: asg.closesAt,
-        hideResults: asg.hideResults,
-        serverStartedAt: asg.myResult?.startedAt ?? null,
-        start: async () => (await contestApi.start(studentToken, asg.id)).result.startedAt,
+        opensAt: asg?.opensAt ?? null,
+        closesAt: asg?.closesAt ?? null,
+        hideResults: asg?.hideResults ?? Boolean(running?.hideResults),
+        serverStartedAt: mine?.startedAt ?? null,
+        clockSkewMs,
+        start: async () => {
+          const r = await contestApi.start(studentToken, asgId);
+          const skew = Date.parse(r.now) - Date.now();
+          return {
+            startedAt: Date.parse(r.result.startedAt) - skew,
+            closesAt: asg?.closesAt ? Date.parse(asg.closesAt) - skew : undefined,
+          };
+        },
         sync: async (a) => {
-          await contestApi.submitResult(studentToken, asg.id, resultFromAttempt(aset, a), false);
+          await contestApi.submitResult(studentToken, asgId, resultFromAttempt(aset, a), false);
         },
       };
       return (
         <ExamRoom
-          key={asg.id}
+          key={asgId}
           set={aset}
           items={items}
           owner={owner}
@@ -478,15 +567,20 @@ export const TeamPage: React.FC = () => {
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {(assignments ?? []).map((a) => {
-              const w = windowState(a, now);
+              const w = windowState(a, serverNow);
               const r = a.myResult;
+              // Danh sách tải từ trước có thể chưa biết lượt thi vừa làm trên máy này
+              const local = store.history.find((h) => h.setId === a.id);
+              const started = Boolean(r) || store.active?.setId === a.id;
               const status = r?.endedAt
                 ? a.set.scoring === 'oi'
                   ? `Đã nộp: ${r.score}/${r.maxScore} điểm`
                   : `Đã nộp: ${r.solved} bài, ${r.penaltyMin} phút`
-                : r
-                  ? 'Đang làm'
-                  : 'Chưa làm';
+                : local
+                  ? 'Đã kết thúc trên máy này'
+                  : started
+                    ? 'Đang làm'
+                    : 'Chưa làm';
               return (
                 <div key={a.id} className={`${PANEL} p-4 flex flex-col gap-2`}>
                   <div className="flex flex-wrap gap-1.5 text-[11px] font-black">
@@ -506,14 +600,15 @@ export const TeamPage: React.FC = () => {
                   </div>
                   <h3 className="text-base font-black">{a.title}</h3>
                   <p className="text-xs font-semibold text-slate-500">
-                    {a.set.problems.length} bài • {a.opensAt ? `mở ${formatDateTime(a.opensAt)}` : 'mở ngay'}
+                    {a.problemCount} bài • {a.opensAt ? `mở ${formatDateTime(a.opensAt)}` : 'mở ngay'}
                     {a.closesAt ? ` • đóng ${formatDateTime(a.closesAt)}` : ''}
                   </p>
+                  {local && !r?.endedAt && syncBanner(local.id)}
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold">{status}</span>
-                    {(w === 'open' || r) && (
+                    {(w === 'open' || started || local) && (
                       <DuoButton variant="purple" size="sm" onClick={() => go({ asg: a.id })}>
-                        <Play className="h-4 w-4 fill-current" /> {r?.endedAt ? 'Xem kết quả' : r ? 'Vào thi tiếp' : 'Vào thi'}
+                        <Play className="h-4 w-4 fill-current" /> {r?.endedAt || local ? 'Xem kết quả' : started ? 'Vào thi tiếp' : 'Vào thi'}
                       </DuoButton>
                     )}
                   </div>
@@ -635,7 +730,7 @@ export const TeamPage: React.FC = () => {
           ) : (
             <div className={`${PANEL} divide-y divide-slate-100 dark:divide-slate-800`}>
               {store.history.map((a) => {
-                const set = setForAttempt(a.setId);
+                const set = setForAttempt(a);
                 return (
                   <button
                     key={a.id}

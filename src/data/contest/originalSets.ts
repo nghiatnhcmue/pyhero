@@ -24,7 +24,6 @@ export const ORIGINAL_ITEMS: CodeBossExercise[] = [
       format: [
         'Dữ liệu vào (TIENLE.INP): một số nguyên N (10 ≤ N ≤ 10^12, N chia hết cho 10).',
         'Kết quả (TIENLE.OUT): số tờ tiền ít nhất.',
-        'Chấm điểm: 50% số test có N ≤ 10^6.',
       ],
       io: [
         ['380', '5'],
@@ -37,7 +36,14 @@ export const ORIGINAL_ITEMS: CodeBossExercise[] = [
         ['80', '3', 'Ba loại tờ 50, 20, 10.'],
         ['700', '2', 'Hai tờ: 500 và 200.'],
         ['990', '6', 'Dùng đủ các loại tờ, tờ 200 và tờ 20 mỗi loại hai tờ.'],
+        ['500', '1', 'Vừa đúng một tờ lớn nhất.'],
+        ['60', '2', 'Hai tờ khác loại.'],
+        ['490', '5', 'Số tiền sát dưới một tờ 500.'],
+        ['1000000', '2000', 'N đúng bằng 10 mũ 6.'],
+        ['1000010', '2001', 'N vừa vượt 10 mũ 6.'],
+        ['999999999990', '2000000004', 'N sát dưới mốc lớn nhất.'],
       ],
+      partial: { percent: 50, when: 'N ≤ 10^6', has: ([n]) => n <= 10 ** 6 },
       sol: `with open("TIENLE.INP") as f:
     n = int(f.read())
 dem = 0
@@ -55,7 +61,7 @@ with open("TIENLE.OUT", "w") as f:
       format: [
         'Dữ liệu vào (CAPDOI.INP): dòng một gồm N và K; dòng hai gồm N số a_i.',
         'Kết quả (CAPDOI.OUT): số cặp thỏa mãn.',
-        'Giới hạn: N ≤ 10^5; a_i, K ≤ 10^9. Chấm điểm: 60% số test có N ≤ 1000.',
+        'Giới hạn: N ≤ 10^5; a_i, K ≤ 10^9.',
       ],
       io: [
         ['5 3\n1 2 3 4 5', '4'],
@@ -67,11 +73,14 @@ with open("TIENLE.OUT", "w") as f:
         ['4 4\n2 2 2 2', '6', 'Số dư bằng đúng một nửa K: các số cùng số dư ghép được với nhau.'],
         ['3 5\n5 10 15', '3', 'Mọi số đều chia hết cho K.'],
         ['2 2\n1 1', '1', 'Hai số lẻ có tổng chẵn.'],
+        ['3 7\n1 2 3', '0', 'Không có cặp nào thỏa mãn.'],
+        ['4 3\n3 6 1 2', '2', 'Có cả số chia hết cho K và số không chia hết.'],
       ],
-      large: [[(() => {
+      large: [[() => {
         const r = rng(503);
         return `100000 1000\n${seq(100000, () => r(1000000000) + 1)}`;
-      })(), '4999871', 'N = 10^5: thử mọi cặp sẽ quá chậm.']],
+      }, '4999871', 'N = 10^5: thử mọi cặp sẽ quá chậm.'], [() => `1000 100\n${seq(1000, (i) => ((i * 37) % 1000) + 1)}`, '4990', 'Dãy đủ 1000 số.'], [() => `100000 1\n${seq(100000, (i) => (i % 1000) + 1)}`, '4999950000', 'K = 1: mọi cặp đều thỏa, đáp án rất lớn.'], [() => `100000 1000000000\n${seq(100000, (i) => (i % 2 ? 400000000 : 600000000))}`, '2500000000', 'Chỉ có hai giá trị, phải ghép chéo với nhau.']],
+      partial: { percent: 60, when: 'N ≤ 1000', has: ([n]) => n <= 1000 },
       sol: `with open("CAPDOI.INP") as f:
     data = list(map(int, f.read().split()))
 n, k = data[0], data[1]
@@ -95,7 +104,7 @@ with open("CAPDOI.OUT", "w") as f:
       format: [
         'Dữ liệu vào (DAYCON.INP): dòng một gồm N và S; dòng hai gồm N số a_i.',
         'Kết quả (DAYCON.OUT): độ dài đoạn dài nhất.',
-        'Giới hạn: N ≤ 10^5; a_i ≤ 10^4; 0 ≤ S ≤ 10^9. Chấm điểm: 50% số test có N ≤ 1000.',
+        'Giới hạn: N ≤ 10^5; a_i ≤ 10^4; 0 ≤ S ≤ 10^9.',
       ],
       io: [
         ['6 10\n2 3 1 2 5 4', '4'],
@@ -106,11 +115,15 @@ with open("CAPDOI.OUT", "w") as f:
         ['3 0\n1 1 1', '0', 'S = 0: không đoạn nào thỏa mãn.'],
         ['5 3\n1 1 1 1 1', '3', 'Mọi số bằng nhau.'],
         ['4 5\n9 1 1 9', '2', 'Số đầu và số cuối đều lớn hơn S.'],
+        ['1 5\n7', '0', 'Số duy nhất đã lớn hơn S.'],
+        ['4 10\n4 3 3 9', '3', 'Tổng ba số đầu vừa bằng S.'],
+        ['4 9\n4 3 3 9', '2', 'Tổng ba số đầu lớn hơn S đúng 1.'],
       ],
-      large: [[(() => {
+      large: [[() => {
         const r = rng(509);
         return `100000 2500000\n${seq(100000, () => r(10000) + 1)}`;
-      })(), '538', 'N = 10^5: thử mọi đoạn sẽ quá chậm.']],
+      }, '538', 'N = 10^5: thử mọi đoạn sẽ quá chậm.'], [() => `1000 30000\n${seq(1000, (i) => ((i * 7919) % 10000) + 1)}`, '8', 'Dãy đủ 1000 số.'], [() => `100000 1000000000\n${seq(100000, () => 10000)}`, '100000', 'Mọi số đều lớn nhất, tổng cả dãy vừa đúng bằng S.'], [() => `100000 99999\n${seq(100000, (i) => (i < 50000 ? 10000 : 1))}`, '50004', 'Nửa đầu toàn số lớn, nửa sau toàn số nhỏ.']],
+      partial: { percent: 50, when: 'N ≤ 1000', has: ([n]) => n <= 1000 },
       sol: `with open("DAYCON.INP") as f:
     data = list(map(int, f.read().split()))
 n, s = data[0], data[1]
@@ -147,18 +160,23 @@ with open("DAYCON.OUT", "w") as f:
         ['5 4\n....\n...T\n.#.#\n.#.S\n...#\n', '4', 'Phải đi lên trên mới tới được T.'],
         ['1 3\nT.S', '2', 'Phải đi sang trái.'],
         ['3 3\nS#T\n.#.\n...', '6', 'Đi xuống rồi vòng lên.'],
+        ['2 2\nS.\n.T', '2', 'Hai đường dài như nhau.'],
+        ['3 3\nT..\n##.\nS..', '6', 'S ở dưới, T ở trên, phải đi vòng.'],
+        ['3 1\nS\n#\nT', '-1', 'Mê cung chỉ có một cột và bị chặn.'],
+        ['3 3\nS#T\n###\n...', '-1', 'S bị vây kín.'],
+        ['3 3\n.S.\n..T\n...\n', '2', 'S và T ở gần nhau, xung quanh có nhiều ô trống.'],
       ],
       large: [
-        [maze(521, 300, 300, 30), '598', 'Bảng 300 x 300 có nhiều tường.'],
-        [maze(523, 300, 300, 0), '598', 'Không có tường.'],
-        [(() => {
+        [() => maze(521, 300, 300, 30), '598', 'Bảng 300 x 300 có nhiều tường.'],
+        [() => maze(523, 300, 300, 0), '598', 'Không có tường.'],
+        [() => {
           // Hàng lẻ là tường, chừa một lỗ lần lượt ở mép phải rồi mép trái: đường đi uốn khúc rất dài
           const g = Array.from({ length: 299 }, (_, i) =>
             i % 2 === 0 ? '.'.repeat(300) : (i % 4 === 1 ? '#'.repeat(299) + '.' : '.' + '#'.repeat(299)));
           g[0] = 'S' + g[0].slice(1);
           g[298] = g[298].slice(0, 299) + 'T';
           return `299 300\n${g.join('\n')}`;
-        })(), '44849', 'Đường uốn khúc dài.'],
+        }, '44849', 'Đường uốn khúc dài.'],
       ],
       sol: `from collections import deque
 
@@ -206,6 +224,10 @@ with open("MECUNG.OUT", "w") as f:
         ['9'.repeat(100), '2', 'N có 100 chữ số.'],
         ['0', '0', 'N = 0 chỉ có một chữ số.'],
         ['25', '2', 'Tích 2 x 5 = 10 rồi về 0.'],
+        ['99', '2', 'Tích các chữ số lại là số có hai chữ số.'],
+        ['505', '1', 'Có chữ số 0.'],
+        ['111', '1', 'Mọi chữ số đều là 1.'],
+        ['9\n', '0', 'Số có một chữ số, cuối tệp có dấu xuống dòng.'],
       ],
       sol: `with open("NHANSO.INP") as f:
     s = f.read().strip()
@@ -227,7 +249,6 @@ with open("NHANSO.OUT", "w") as f:
       format: [
         'Dữ liệu vào (HAIMAU.INP): một xâu gồm N chữ cái thường (N ≤ 10^5).',
         'Kết quả (HAIMAU.OUT): độ dài đoạn dài nhất.',
-        'Chấm điểm: 50% số test có N ≤ 1000.',
       ],
       io: [
         ['abaccc', '4'],
@@ -238,13 +259,18 @@ with open("NHANSO.OUT", "w") as f:
         ['ab', '2', 'Đúng hai màu.'],
         ['abcabcabc', '2', 'Ba màu xen kẽ: đoạn dài nhất chỉ gồm hai ô.'],
         ['aabbaabbcc', '8', 'Đoạn dài nhất ở đầu dải.'],
+        ['abbbac', '5', 'Đoạn dài nhất nằm ở đầu.'],
+        ['cabbba', '5', 'Đoạn dài nhất nằm ở cuối.'],
+        ['aabbcc', '4', 'Mỗi màu có hai ô liền nhau.'],
+        ['a\n', '1', 'Dải chỉ có một ô, cuối tệp có dấu xuống dòng.'],
       ],
-      large: [[(() => {
+      large: [[() => {
         const r = rng(541);
         let s = '';
         while (s.length < 100000) s += 'abcd'[r(4)].repeat(1 + r(30));
         return s.slice(0, 100000);
-      })(), '255', 'Xâu dài 10^5.']],
+      }, '255', 'Xâu dài 10^5.'], [() => 'aabab'.repeat(100) + 'c' + 'bbcbc'.repeat(99) + 'abca', '500', 'Xâu dài đúng 1000 ký tự.'], [() => 'a'.repeat(100000), '100000', 'Cả dải chỉ có một màu.'], [() => 'ab'.repeat(30000) + 'c'.repeat(40000), '60000', 'Màu thứ ba xuất hiện ở giữa dải.']],
+      partial: { percent: 50, when: 'N ≤ 1000', has: (_, s) => s.length <= 1000 },
       sol: `with open("HAIMAU.INP") as f:
     s = f.read().strip()
 dem = {}
@@ -272,7 +298,7 @@ with open("HAIMAU.OUT", "w") as f:
       format: [
         'Dữ liệu vào (LICHHOP.INP): dòng một là N; N dòng sau, mỗi dòng s_i và e_i (0 ≤ s_i < e_i ≤ 10^9).',
         'Kết quả (LICHHOP.OUT): số cuộc họp nhiều nhất.',
-        'Giới hạn: N ≤ 10^5. Chấm điểm: 40% số test có N ≤ 15.',
+        'Giới hạn: N ≤ 10^5.',
       ],
       io: [
         ['4\n1 3\n2 5\n3 6\n6 8', '3'],
@@ -282,14 +308,19 @@ with open("HAIMAU.OUT", "w") as f:
         ['5\n1 2\n2 3\n3 4\n1 4\n4 5', '4', 'Nối tiếp đúng thời điểm.'],
         ['2\n1 5\n5 10', '2', 'Cuộc sau bắt đầu đúng lúc cuộc trước kết thúc.'],
         ['3\n1 100\n2 3\n3 4', '2', 'Cuộc họp dài lại bắt đầu sớm nhất.'],
+        ['2\n3 5\n1 3', '2', 'Danh sách chưa sắp xếp, hai cuộc chạm nhau.'],
+        ['3\n1 5\n4 6\n5 9', '2', 'Cuộc họp ở giữa chồng lên hai cuộc kia.'],
+        ['3\n9 10\n10 11\n100 101', '3', 'Phải so theo giá trị số.'],
+        ['15\n0 1000000000\n0 4\n3 5\n4 7\n6 9\n7 8\n8 12\n9 10\n10 14\n13 15\n14 15\n15 20\n18 21\n20 25\n999999999 1000000000', '9', 'Có 15 cuộc họp, giờ ở hai đầu giới hạn.'],
       ],
-      large: [[(() => {
+      large: [[() => {
         const r = rng(547);
         return `100000\n${lines(100000, () => {
           const s = r(1000000000);
-          return `${s} ${s + 1 + r(20000)}`;
+          return `${s} ${Math.min(1000000000, s + 1 + r(20000))}`;
         })}`;
-      })(), '53416', 'N = 10^5.']],
+      }, '53416', 'N = 10^5.'], [() => `100000\n${lines(100000, (i) => `${i} ${i + 1}`)}`, '100000', 'Cuộc nào cũng bắt đầu đúng lúc cuộc trước kết thúc.'], [() => `100000\n${lines(100000, (i) => `${i} ${1000000000 - i}`)}`, '1', 'Các cuộc họp lồng vào nhau.']],
+      partial: { percent: 40, when: 'N ≤ 15', has: ([n]) => n <= 15 },
       sol: `with open("LICHHOP.INP") as f:
     data = list(map(int, f.read().split()))
 n = data[0]
@@ -326,11 +357,16 @@ with open("LICHHOP.OUT", "w") as f:
         ['2 2\n99\n99', '1 4', 'Toàn đất.'],
         ['3 3\n101\n101\n111', '1 7', 'Đảo hình chữ U: phải loang cả lên trên.'],
         ['2 2\n01\n11', '1 3', 'Phải loang sang trái.'],
+        ['1 1\n0', '0 0', 'Chỉ có một ô biển.'],
+        ['3 3\n123\n406\n789', '1 8', 'Đảo vòng quanh một ô biển.'],
+        ['2 3\n102\n030', '3 1', 'Các ô chỉ chạm góc là các đảo khác nhau.'],
+        ['2 4\n1102\n1102', '2 4', 'Hai đảo to nhỏ khác nhau.'],
+        ['1 9\n123456789', '1 9', 'Đất ghi đủ các chữ số từ 1 tới 9 vẫn là một đảo.'],
       ],
-      large: [[(() => {
+      large: [[() => {
         const r = rng(557);
         return `300 300\n${lines(300, () => Array.from({ length: 300 }, () => (r(100) < 45 ? '0' : String(1 + r(9)))).join(''))}`;
-      })(), '4187 797', 'Bảng 300 x 300.']],
+      }, '4187 797', 'Bảng 300 x 300.']],
       sol: `from collections import deque
 
 with open("DAO.INP") as f:
@@ -369,7 +405,6 @@ with open("DAO.OUT", "w") as f:
       format: [
         'Dữ liệu vào (CHUSO.INP): số nguyên K (1 ≤ K ≤ 10^15).',
         'Kết quả (CHUSO.OUT): chữ số thứ K.',
-        'Chấm điểm: 40% số test có K ≤ 10^5.',
       ],
       io: [
         ['5', '5'],
@@ -382,7 +417,14 @@ with open("DAO.OUT", "w") as f:
         ['1', '1', 'K = 1.'],
         ['189', '9', 'Chữ số cuối của số 99.'],
         ['2890', '1', 'Chữ số đầu tiên của số 1000.'],
+        ['2889', '9', 'Chữ số cuối cùng của các số có ba chữ số.'],
+        ['192', '0', 'Chữ số thứ ba của số 100.'],
+        ['38889', '9', 'Chữ số cuối cùng của các số có bốn chữ số.'],
+        ['100000', '2', 'K đúng bằng 10 mũ 5.'],
+        ['100001', '2', 'K vừa vượt 10 mũ 5.'],
+        ['999999999999999', '2', 'K sát dưới mốc lớn nhất.'],
       ],
+      partial: { percent: 40, when: 'K ≤ 10^5', has: ([k]) => k <= 10 ** 5 },
       sol: `with open("CHUSO.INP") as f:
     k = int(f.read())
 so_chu_so, dem, bat_dau = 1, 9, 1
@@ -406,7 +448,7 @@ with open("CHUSO.OUT", "w") as f:
       format: [
         'Dữ liệu vào (TONGCHAN.INP): dòng một là N; dòng hai gồm N số nguyên (|a_i| ≤ 10^9).',
         'Kết quả (TONGCHAN.OUT): số đoạn con có tổng chẵn.',
-        'Giới hạn: N ≤ 10^5. Chấm điểm: 50% số test có N ≤ 1000.',
+        'Giới hạn: N ≤ 10^5.',
       ],
       io: [
         ['3\n1 2 3', '2'],
@@ -415,11 +457,15 @@ with open("CHUSO.OUT", "w") as f:
         ['5\n-1 -1 -1 -1 -1', '6', 'Số âm.'],
         ['2\n1 1', '1', 'Hai số lẻ.'],
         ['3\n0 0 0', '6', 'Toàn số 0.'],
+        ['1\n4', '1', 'Chỉ có một số và là số chẵn.'],
+        ['1\n-2', '1', 'Chỉ có một số chẵn âm.'],
+        ['4\n1 2 2 1', '4', 'Hai số lẻ ở hai đầu.'],
       ],
-      large: [[(() => {
+      large: [[() => {
         const r = rng(563);
         return `100000\n${seq(100000, () => r(2000000001) - 1000000000)}`;
-      })(), '2500001980', 'N = 10^5.']],
+      }, '2500001980', 'N = 10^5.'], [() => `1000\n${seq(1000, (i) => ((i * 7919) % 2001) - 1000)}`, '250002', 'Dãy đủ 1000 số, có cả số âm.'], [() => `100000\n${seq(100000, () => 999999999)}`, '2500000000', 'Mọi số đều lẻ.'], [() => `100000\n${seq(100000, () => -1000000000)}`, '5000050000', 'Mọi số đều chẵn, đáp án rất lớn.']],
+      partial: { percent: 50, when: 'N ≤ 1000', has: ([n]) => n <= 1000 },
       sol: `with open("TONGCHAN.INP") as f:
     data = list(map(int, f.read().split()))
 n = data[0]
@@ -443,7 +489,7 @@ with open("TONGCHAN.OUT", "w") as f:
       format: [
         'Dữ liệu vào (CAUTHANG.INP): dòng một gồm N, K, M; dòng hai gồm M số là các bậc hỏng (dòng này trống nếu M = 0).',
         'Kết quả (CAUTHANG.OUT): số cách chia dư cho 10^9 + 7.',
-        'Giới hạn: N ≤ 10^5; K ≤ 100. Chấm điểm: 50% số test có N ≤ 1000 và K ≤ 10.',
+        'Giới hạn: N ≤ 10^5; K ≤ 100.',
       ],
       io: [
         ['4 2 0\n', '5'],
@@ -454,13 +500,19 @@ with open("TONGCHAN.OUT", "w") as f:
         ['1 4 0\n\n', '1', 'N = 1, K lớn hơn N.'],
         ['3 1 1\n2', '0', 'Mỗi bước chỉ một bậc mà bậc 2 hỏng.'],
         ['5 2 1\n1', '3', 'Bậc 1 hỏng.'],
+        ['5 2 1\n4', '3', 'Bậc sát đỉnh bị hỏng.'],
+        ['7 3 2\n1 6', '9', 'Bậc đầu tiên và bậc sát đỉnh bị hỏng.'],
+        ['2 5 0\n', '2', 'K lớn hơn N và không có bậc hỏng.'],
+        ['50 2 0\n', '365010934', 'Số cách rất lớn, phải lấy dư.'],
+        ['6 2 3\n2 4 5\n', '0', 'Ba bậc hỏng, hai bậc liền nhau ở gần đỉnh.'],
       ],
-      large: [[(() => {
+      large: [[() => {
         const r = rng(569);
         const bad = new Set<number>();
         while (bad.size < 2000) bad.add(1 + r(99999));
         return `100000 100 2000\n${[...bad].join(' ')}`;
-      })(), '546689436', 'N = 10^5, K = 100: cộng lại K giá trị cho mỗi bậc sẽ chậm.']],
+      }, '546689436', 'N = 10^5, K = 100: cộng lại K giá trị cho mỗi bậc sẽ chậm.'], [() => `1000 10 50\n${seq(50, (i) => i * 19 + 5)}`, '415943805', 'N = 1000, K = 10 và 50 bậc hỏng.'], [() => `100000 100 100\n${seq(100, (i) => 5000 + i)}`, '0', 'Có 100 bậc hỏng liền nhau, bước dài nhất cũng không qua được.'], ['1000 100 0\n', '442838655', 'N nhỏ nhưng K lớn nhất, không có bậc hỏng.']],
+      partial: { percent: 50, when: 'N ≤ 1000 và K ≤ 10', has: ([n, k]) => n <= 1000 && k <= 10 },
       sol: `MOD = 10 ** 9 + 7
 with open("CAUTHANG.INP") as f:
     data = list(map(int, f.read().split()))
@@ -498,14 +550,18 @@ with open("CAUTHANG.OUT", "w") as f_out:
         ['5 6\n1 2 4\n2 3 4\n3 1 4\n4 5 1\n3 4 9\n2 5 8', '17'],
         ['2 0\n', '-1', 'Hai phòng, không có phương án nào.'],
         ['4 2\n1 2 1\n3 4 1', '-1', 'Hai nhóm phòng tách rời.'],
+        ['2 1\n2 1 1000000', '1000000', 'Chỉ có một phương án.'],
+        ['4 3\n1 2 5\n1 3 5\n1 4 5', '15', 'Mọi phòng nối vào một phòng.'],
+        ['4 4\n1 2 1\n2 3 1\n1 3 1\n3 4 9', '11', 'Ba phương án rẻ tạo thành vòng.'],
+        ['3 3\n1 2 10\n2 3 9\n1 3 100', '19', 'Phải so theo giá trị số.'],
       ],
-      large: [[(() => {
+      large: [[() => {
         const r = rng(571);
         const n = 10000;
         const e = Array.from({ length: n - 1 }, (_, i) => `${i + 2} ${1 + r(i + 1)} ${1 + r(1000000)}`);
         for (let i = 0; i < 40000; i++) e.push(`${1 + r(n)} ${1 + r(n)} ${1 + r(1000000)}`);
         return `${n} ${e.length}\n${e.join('\n')}`;
-      })(), '1185546617', '10000 phòng, gần 50000 phương án.']],
+      }, '1185546617', '10000 phòng, gần 50000 phương án.'], [() => `10000 100000\n${lines(100000, (i) => `${(i % 10000) + 1} ${(((i % 10000) + 1 + (i % 9999)) % 10000) + 1} ${1000000 - ((i * 7919) % 1000000)}`)}`, '537483819', 'Đủ 10000 phòng và 100000 phương án.']],
       sol: `with open("MANGLUOI.INP") as f:
     data = list(map(int, f.read().split()))
 n, m = data[0], data[1]

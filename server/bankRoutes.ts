@@ -10,8 +10,20 @@ import {
   type TeacherBankItem,
   type TeacherExercise,
 } from '../src/lib/bank/itemContent.ts';
+import { assignmentDoneAt, assignmentNodeIds, type AssignmentTarget } from '../src/lib/engine/assignments.ts';
 import type { D1DatabaseLike, D1PreparedStatementLike } from './d1Types.ts';
-import { HttpError, getSession, json, randomHex, readJson, requireAdmin, requireRole, str } from './lib.ts';
+import {
+  HttpError,
+  MAX_TESTS_PER_ITEM,
+  getSession,
+  json,
+  pastTime,
+  randomHex,
+  readJson,
+  requireAdmin,
+  requireRole,
+  str,
+} from './lib.ts';
 
 const VALID_UNIT_IDS: ReadonlySet<string> = new Set(UNIT_IDS);
 const ITEM_BODY_LIMIT = 256 * 1024;
@@ -45,6 +57,8 @@ interface ItemResultRow {
   total_tests: number;
   code: string | null;
   updated_at: string;
+  /** Lần đầu làm đạt. Dòng lưu trước khi có cột này thì để trống. */
+  passed_at?: string | null;
 }
 
 /** Bản nháp mới nhất của người soạn */
@@ -187,10 +201,11 @@ export async function saveItemResults(
   list: unknown,
 ): Promise<void> {
   if (!Array.isArray(list) || list.length === 0) return;
+  const now = new Date().toISOString();
   const clean = list.slice(0, 200).flatMap((raw) => {
     const itemId = str(raw?.itemId, 40);
     if (!SYSTEM_ITEM_ID.test(itemId) && !TEACHER_ITEM_ID.test(itemId)) return [];
-    const totalTests = clampInt(raw.totalTests, 1, 50);
+    const totalTests = clampInt(raw.totalTests, 1, MAX_TESTS_PER_ITEM);
     return [
       {
         itemId,
@@ -200,26 +215,28 @@ export async function saveItemResults(
         passedTests: clampInt(raw.passedTests, 0, totalTests),
         totalTests,
         code: typeof raw.code === 'string' ? raw.code.slice(0, MAX_RESULT_CODE) : null,
+        passedAt: raw.passed ? pastTime(raw.updatedAt, now) : null,
       },
     ];
   });
   if (clean.length === 0) return;
-  const fields = ['itemId', 'passed', 'firstTry', 'attempts', 'passedTests', 'totalTests', 'code'];
+  const fields = ['itemId', 'passed', 'firstTry', 'attempts', 'passedTests', 'totalTests', 'code', 'passedAt'];
   await db
     .prepare(
       `INSERT INTO item_results
-         (student_id, classroom_id, item_id, passed, first_try_passed, attempts, passed_tests, total_tests, code, updated_at)
+         (student_id, classroom_id, item_id, passed, first_try_passed, attempts, passed_tests, total_tests, code, passed_at, updated_at)
        SELECT ?, ?, ${fields.map((name) => `json_extract(value, '$.${name}')`).join(', ')}, ?
        FROM json_each(?) WHERE true
        ON CONFLICT(student_id, item_id) DO UPDATE SET
          passed = MAX(item_results.passed, excluded.passed),
          attempts = MAX(item_results.attempts, excluded.attempts),
-         passed_tests = MAX(item_results.passed_tests, excluded.passed_tests),
+         passed_tests = MIN(excluded.total_tests, MAX(item_results.passed_tests, excluded.passed_tests)),
          total_tests = excluded.total_tests,
          code = COALESCE(excluded.code, item_results.code),
+         passed_at = COALESCE(item_results.passed_at, CASE WHEN item_results.passed = 1 THEN item_results.updated_at END, excluded.passed_at),
          updated_at = excluded.updated_at`,
     )
-    .bind(student.id, student.classroom_id, new Date().toISOString(), JSON.stringify(clean))
+    .bind(student.id, student.classroom_id, now, JSON.stringify(clean))
     .run();
 }
 
@@ -416,9 +433,8 @@ async function handleReview(db: D1DatabaseLike, request: Request, itemId: string
   return json({ success: true, item: serializeForTeacher(updated) });
 }
 
-interface AssignmentAccess {
+interface AssignmentAccess extends AssignmentTarget {
   classroomId: string;
-  itemIds: string[];
 }
 
 async function requireOwnAssignment(
@@ -429,48 +445,93 @@ async function requireOwnAssignment(
   const s = await requireRole(db, request, 'teacher');
   const row = await db
     .prepare(
-      `SELECT a.classroom_id, a.item_ids_json FROM assignments a
+      `SELECT a.classroom_id, a.unit_ids_json, a.item_ids_json, a.require_boss FROM assignments a
        JOIN classrooms c ON c.id = a.classroom_id
        JOIN teachers t ON t.id = ?
        WHERE a.id = ? AND (c.teacher_id = t.id OR t.is_admin = 1)`,
     )
     .bind(s.subjectId, assignmentId)
-    .first<{ classroom_id: string; item_ids_json: string }>();
+    .first<{ classroom_id: string; unit_ids_json: string; item_ids_json: string; require_boss: number }>();
   if (!row) throw new HttpError(404, 'Không tìm thấy bài giao.');
-  return { classroomId: row.classroom_id, itemIds: JSON.parse(row.item_ids_json || '[]') as string[] };
+  return {
+    classroomId: row.classroom_id,
+    unitIds: JSON.parse(row.unit_ids_json || '[]') as string[],
+    itemIds: JSON.parse(row.item_ids_json || '[]') as string[],
+    requireBoss: Number(row.require_boss) === 1,
+  };
+}
+
+/** Bài trong Kho mà từng học sinh của lớp đã làm đạt */
+export async function loadPassedItems(
+  db: D1DatabaseLike,
+  classroomId: string,
+  itemIds: string[],
+): Promise<Map<string, Set<string>>> {
+  const passed = new Map<string, Set<string>>();
+  if (itemIds.length === 0) return passed;
+  const res = await db
+    .prepare(
+      `SELECT r.student_id, r.item_id FROM item_results r JOIN students s ON s.id = r.student_id
+       WHERE s.classroom_id = ? AND r.passed = 1 AND r.item_id IN (SELECT value FROM json_each(?))`,
+    )
+    .bind(classroomId, JSON.stringify([...new Set(itemIds)]))
+    .all<{ student_id: string; item_id: string }>();
+  for (const r of res.results) {
+    const items = passed.get(r.student_id) ?? new Set<string>();
+    items.add(r.item_id);
+    passed.set(r.student_id, items);
+  }
+  return passed;
 }
 
 async function handleAssignmentResults(db: D1DatabaseLike, asg: AssignmentAccess): Promise<Response> {
   const [studentsRes, resultsRes] = await Promise.all([
     db
-      .prepare('SELECT id, display_name, username FROM students WHERE classroom_id = ? ORDER BY display_name')
+      .prepare(
+        `SELECT s.id, s.display_name, s.username, p.completed_nodes_json
+         FROM students s LEFT JOIN student_progress p ON p.student_id = s.id
+         WHERE s.classroom_id = ? ORDER BY s.display_name`,
+      )
       .bind(asg.classroomId)
-      .all<{ id: string; display_name: string; username: string }>(),
+      .all<{ id: string; display_name: string; username: string; completed_nodes_json: string | null }>(),
     db
       .prepare(
         `SELECT r.student_id, r.item_id, r.passed, r.first_try_passed, r.attempts, r.passed_tests, r.total_tests,
-                NULL AS code, r.updated_at
+                NULL AS code, r.updated_at, COALESCE(r.passed_at, CASE WHEN r.passed = 1 THEN r.updated_at END) AS passed_at
          FROM item_results r JOIN students s ON s.id = r.student_id
          WHERE s.classroom_id = ? AND r.item_id IN (SELECT value FROM json_each(?))`,
       )
       .bind(asg.classroomId, JSON.stringify(asg.itemIds))
       .all<ItemResultRow>(),
   ]);
-  const byStudent = new Map<string, Record<string, ReturnType<typeof serializeResult>>>();
+  const byStudent = new Map<string, Record<string, ItemResultRow>>();
   for (const r of resultsRes.results) {
     const entry = byStudent.get(r.student_id) ?? {};
-    entry[r.item_id] = serializeResult(r);
+    entry[r.item_id] = r;
     byStudent.set(r.student_id, entry);
   }
+  const nodeIds = assignmentNodeIds(asg);
   return json({
     success: true,
+    unitIds: asg.unitIds,
     itemIds: asg.itemIds,
-    students: studentsRes.results.map((st) => ({
-      id: st.id,
-      displayName: st.display_name,
-      username: st.username,
-      results: byStudent.get(st.id) ?? {},
-    })),
+    requireBoss: asg.requireBoss,
+    students: studentsRes.results.map((st) => {
+      const nodes = JSON.parse(st.completed_nodes_json || '{}') as Record<string, { completedAt?: string; firstAt?: string }>;
+      const results = byStudent.get(st.id) ?? {};
+      return {
+        id: st.id,
+        displayName: st.display_name,
+        username: st.username,
+        doneNodes: nodeIds.filter((id) => nodes[id]),
+        doneAt: assignmentDoneAt(
+          asg,
+          (id) => nodes[id]?.firstAt ?? nodes[id]?.completedAt,
+          (id) => results[id]?.passed_at,
+        ),
+        results: Object.fromEntries(Object.entries(results).map(([id, r]) => [id, serializeResult(r)])),
+      };
+    }),
   });
 }
 

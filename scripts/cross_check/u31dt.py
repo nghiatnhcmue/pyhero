@@ -510,7 +510,7 @@ def _(text):
 
 
 def _cipher(r):
-    s = "".join(r.choice("abcxyzABCXYZ ,.!09") for _ in range(r.randint(1, 30)))
+    s = "".join(r.choice("abcxyzABCXYZ ,.!09[]_{}~") for _ in range(r.randint(1, 30)))
     return f"{r.choice([0, 1, 3, 25, 26, 27, r.randint(0, 10 ** 9)])}\n{s.strip() or 'a'}\n"
 
 

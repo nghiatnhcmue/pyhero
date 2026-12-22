@@ -8,13 +8,13 @@ export const bank4: Exercise[] = [
     fill('b4-03', 'Chọn khoảng cho range()', 'Điền số để in ra 1 2 3 4 5:', 'for i in range(1, {{0}}):\n    print(i, end=" ")', ['6', '5', '4', '1'], 'range(1, 6) dừng trước số 6, nên số cuối cùng là 5.'),
     tokens('b4-04', 'Viết dòng for', 'Ghép dòng lệnh lặp với i lần lượt từ 0 đến 7:', ['for', 'i', 'in', 'range', '(', '8', ')', ':'], ['7', 'while', 'to'], 'range(8) cho các số 0 đến 7.'),
     prog('b4-05', 'Lặp và in', 'Lời cảm ơn', 'Đọc số nguyên n. In ra n dòng, mỗi dòng là: Cảm ơn thầy cô!', 'Biến i không cần dùng trong thân vòng lặp, nó chỉ để đếm số lượt.', {
-      io: [['3', 'Cảm ơn thầy cô!\nCảm ơn thầy cô!\nCảm ơn thầy cô!'], ['1', 'Cảm ơn thầy cô!'], ['5', 'Cảm ơn thầy cô!\nCảm ơn thầy cô!\nCảm ơn thầy cô!\nCảm ơn thầy cô!\nCảm ơn thầy cô!', 'Nhiều dòng hơn.']],
+      io: [['3', 'Cảm ơn thầy cô!\nCảm ơn thầy cô!\nCảm ơn thầy cô!'], ['1', 'Cảm ơn thầy cô!'], ['5', 'Cảm ơn thầy cô!\nCảm ơn thầy cô!\nCảm ơn thầy cô!\nCảm ơn thầy cô!\nCảm ơn thầy cô!', 'Nhiều dòng hơn.'], ['0', '', 'n bằng 0 nên không in dòng nào.']],
       start: 'n = int(input())\nfor i in range(n):\n    # In một lời cảm ơn\n    pass\n',
       sol: 'n = int(input())\nfor i in range(n):\n    print("Cảm ơn thầy cô!")',
       hints: ['Lệnh print nằm bên trong vòng lặp, thụt vào 4 dấu cách.', 'Vòng lặp range(n) chạy đúng n lượt.'],
     }),
     prog('b4-06', 'Lặp và in', 'Các số từ a đến b', 'Đọc hai số nguyên a và b trên một dòng (a <= b). In các số từ a đến b, mỗi số một dòng.', 'range(a, b + 1) lấy cả số b.', {
-      io: [['3 6', '3\n4\n5\n6'], ['-1 1', '-1\n0\n1'], ['5 5', '5', 'Chỉ có một số.']],
+      io: [['3 6', '3\n4\n5\n6'], ['-1 1', '-1\n0\n1'], ['5 5', '5', 'Chỉ có một số.'], ['-3 2', '-3\n-2\n-1\n0\n1\n2', 'Đoạn đi qua số 0.'], ['0 1', '0\n1', 'Đoạn bắt đầu từ 0.']],
       start: 'a, b = map(int, input().split())\n',
       sol: 'a, b = map(int, input().split())\nfor i in range(a, b + 1):\n    print(i)',
       hints: ['Bắt đầu từ a: range(a, ...).', 'Muốn lấy cả b thì điểm dừng là b + 1.'],
@@ -27,17 +27,17 @@ export const bank4: Exercise[] = [
     fill('b4-10', 'Khởi tạo tích', 'Điền giá trị ban đầu để in ra 24 (tích của 1, 2, 3, 4):', 'tich = {{0}}\nfor i in range(1, 5):\n    tich = tich * i\nprint(tich)', ['1', '0', '4', '2'], 'Tích bắt đầu từ 1. Nếu bắt đầu từ 0 thì kết quả luôn bằng 0.'),
     quiz('b4-11', 'Đếm số lượt lặp', 'Vòng lặp for i in range(5, 20, 5): chạy bao nhiêu lượt?', ['3', '4', '5', '15'], 'Các số là 5, 10, 15. Số 20 là điểm dừng nên không được lấy.'),
     prog('b4-12', 'Cộng dồn', 'Tổng n số nhập vào', 'Dòng đầu là n, sau đó là n dòng, mỗi dòng một số nguyên. In tổng của n số đó.', 'Đặt input() trong vòng lặp để đọc lần lượt từng số.', {
-      io: [['3\n5\n10\n20', '35'], ['1\n-7', '-7'], ['4\n1\n-1\n2\n-2', '0', 'Các số triệt tiêu nhau.']],
+      io: [['3\n5\n10\n20', '35'], ['1\n-7', '-7'], ['4\n1\n-1\n2\n-2', '0', 'Các số triệt tiêu nhau.'], ['3\n0\n0\n0', '0', 'Tất cả đều là 0.'], ['4\n-5\n5\n-1\n1', '0', 'Các số triệt tiêu nhau.']],
       sol: 'n = int(input())\ntong = 0\nfor i in range(n):\n    tong += int(input())\nprint(tong)',
       hints: ['Khởi tạo tong = 0 trước vòng lặp.', 'Trong vòng lặp: tong = tong + int(input()).'],
     }),
     prog('b4-13', 'Lặp và in', 'Bảng cửu chương', 'Đọc số nguyên n. In bảng nhân của n từ 1 đến 10, mỗi dòng có dạng: 7 x 1 = 7', 'Một lệnh print() với dấu phẩy tự chèn dấu cách giữa các phần.', {
-      io: [['7', '7 x 1 = 7\n7 x 2 = 14\n7 x 3 = 21\n7 x 4 = 28\n7 x 5 = 35\n7 x 6 = 42\n7 x 7 = 49\n7 x 8 = 56\n7 x 9 = 63\n7 x 10 = 70'], ['12', '12 x 1 = 12\n12 x 2 = 24\n12 x 3 = 36\n12 x 4 = 48\n12 x 5 = 60\n12 x 6 = 72\n12 x 7 = 84\n12 x 8 = 96\n12 x 9 = 108\n12 x 10 = 120', 'Số có hai chữ số.'], ['0', '0 x 1 = 0\n0 x 2 = 0\n0 x 3 = 0\n0 x 4 = 0\n0 x 5 = 0\n0 x 6 = 0\n0 x 7 = 0\n0 x 8 = 0\n0 x 9 = 0\n0 x 10 = 0', 'Nhân với 0.']],
+      io: [['7', '7 x 1 = 7\n7 x 2 = 14\n7 x 3 = 21\n7 x 4 = 28\n7 x 5 = 35\n7 x 6 = 42\n7 x 7 = 49\n7 x 8 = 56\n7 x 9 = 63\n7 x 10 = 70'], ['12', '12 x 1 = 12\n12 x 2 = 24\n12 x 3 = 36\n12 x 4 = 48\n12 x 5 = 60\n12 x 6 = 72\n12 x 7 = 84\n12 x 8 = 96\n12 x 9 = 108\n12 x 10 = 120', 'Số có hai chữ số.'], ['0', '0 x 1 = 0\n0 x 2 = 0\n0 x 3 = 0\n0 x 4 = 0\n0 x 5 = 0\n0 x 6 = 0\n0 x 7 = 0\n0 x 8 = 0\n0 x 9 = 0\n0 x 10 = 0', 'Nhân với 0.'], ['1', '1 x 1 = 1\n1 x 2 = 2\n1 x 3 = 3\n1 x 4 = 4\n1 x 5 = 5\n1 x 6 = 6\n1 x 7 = 7\n1 x 8 = 8\n1 x 9 = 9\n1 x 10 = 10', 'Bảng nhân của 1.'], ['-4', '-4 x 1 = -4\n-4 x 2 = -8\n-4 x 3 = -12\n-4 x 4 = -16\n-4 x 5 = -20\n-4 x 6 = -24\n-4 x 7 = -28\n-4 x 8 = -32\n-4 x 9 = -36\n-4 x 10 = -40', 'n là số âm.'], ['25', '25 x 1 = 25\n25 x 2 = 50\n25 x 3 = 75\n25 x 4 = 100\n25 x 5 = 125\n25 x 6 = 150\n25 x 7 = 175\n25 x 8 = 200\n25 x 9 = 225\n25 x 10 = 250', 'n có hai chữ số.']],
       sol: 'n = int(input())\nfor i in range(1, 11):\n    print(n, "x", i, "=", n * i)',
       hints: ['Cho i chạy từ 1 đến 10: range(1, 11).', 'print(n, "x", i, "=", n * i) in đúng một dòng của bảng.'],
     }),
     prog('b4-14', 'Đếm theo điều kiện', 'Đếm bội số', 'Đọc a, b, k trên một dòng (a <= b, k > 0). In số lượng số chia hết cho k trong đoạn từ a đến b.', 'Biến đếm chỉ tăng khi số đang xét chia hết cho k.', {
-      io: [['1 10 3', '3'], ['5 5 5', '1'], ['7 8 5', '0', 'Không có số nào.'], ['-6 6 3', '5', 'Đoạn có số âm và số 0.']],
+      io: [['1 10 3', '3'], ['5 5 5', '1'], ['7 8 5', '0', 'Không có số nào.'], ['-6 6 3', '5', 'Đoạn có số âm và số 0.'], ['3 9 3', '3', 'Cả hai đầu đều là bội của k.'], ['4 8 9', '0', 'Không có bội nào trong đoạn.'], ['-7 7 7', '3', 'Đoạn có số âm và số 0.'], ['6 6 6', '1', 'Đoạn chỉ có một số.'], ['1 10 1', '10', 'Số nào cũng chia hết cho 1.']],
       sol: 'a, b, k = map(int, input().split())\ndem = 0\nfor i in range(a, b + 1):\n    if i % k == 0:\n        dem += 1\nprint(dem)',
       hints: ['Duyệt từ a đến b rồi kiểm tra i % k == 0.', 'Đặt print(dem) ở ngoài vòng lặp.'],
     }),
@@ -48,22 +48,22 @@ export const bank4: Exercise[] = [
     bug('b4-17', 'Khởi tạo lại trong vòng lặp', 'Tổng các số từ 1 đến 4 phải là 10 nhưng chương trình in ra 4. Vì sao? Sửa dòng 3:', 'tong = 0\nfor i in range(1, 5):\n    tong = i\nprint(tong)', 3, ['Không có thông báo lỗi, nhưng in ra 4 thay vì 10', 'Dòng 3 gán lại tong bằng i thay vì cộng thêm i vào tong.'], ['    tong = tong + i', '    tong = i + i', '    tong = tong * i', '    tong = tong + 1'], '10', 'Cộng dồn phải dùng giá trị cũ của tong ở vế phải.'),
     order('b4-18', 'Đếm theo điều kiện', 'Sắp xếp để in ra số lượng số từ 1 đến 20 chia hết cho 3 mà không chia hết cho 2:', 'dem = 0\nfor i in range(1, 21):\n    if i % 3 == 0 and i % 2 != 0:\n        dem += 1\nprint(dem)', '3', 'Các số đó là 3, 9, 15. Biến đếm khởi tạo trước vòng lặp và chỉ in một lần sau vòng lặp.'),
     prog('b4-19', 'Cộng dồn có điều kiện', 'Giai thừa', 'Đọc số nguyên n (0 <= n <= 30). In n giai thừa, tức là tích 1 * 2 * ... * n. Quy ước 0 giai thừa bằng 1.', 'Khi n bằng 0, vòng lặp không chạy lượt nào nên tích giữ nguyên giá trị 1, đúng với quy ước.', {
-      io: [['5', '120'], ['1', '1'], ['0', '1'], ['20', '2432902008176640000', 'Kết quả rất lớn, Python vẫn tính đúng.']],
+      io: [['5', '120'], ['1', '1'], ['0', '1'], ['20', '2432902008176640000', 'Kết quả rất lớn, Python vẫn tính đúng.'], ['2', '2', '2 giai thừa.'], ['30', '265252859812191058636308480000000', 'n lớn nhất theo đề.']],
       sol: 'n = int(input())\ntich = 1\nfor i in range(2, n + 1):\n    tich *= i\nprint(tich)',
       hints: ['Khởi tạo tich = 1.', 'Nhân dần tich với các số từ 1 đến n.'],
     }),
     prog('b4-20', 'Tìm số lớn nhất', 'Nhiệt độ cao nhất', 'Dòng đầu là số ngày n (n >= 1), sau đó là n dòng, mỗi dòng là nhiệt độ một ngày (số nguyên, có thể âm). In nhiệt độ cao nhất và số thứ tự của ngày đó (tính từ 1). Nếu có nhiều ngày bằng nhau thì lấy ngày đầu tiên.', 'Khởi tạo bằng nhiệt độ của ngày đầu tiên để đúng cả khi mọi số đều âm.', {
-      io: [['4\n30\n35\n33\n35', '35 2'], ['1\n-5', '-5 1'], ['3\n-8\n-3\n-10', '-3 2', 'Tất cả đều âm.'], ['3\n20\n20\n20', '20 1', 'Mọi ngày bằng nhau.']],
+      io: [['4\n30\n35\n33\n35', '35 2'], ['1\n-5', '-5 1'], ['3\n-8\n-3\n-10', '-3 2', 'Tất cả đều âm.'], ['3\n20\n20\n20', '20 1', 'Mọi ngày bằng nhau.'], ['1\n-4', '-4 1', 'Chỉ có một ngày và nhiệt độ âm.'], ['3\n-5\n-2\n-9', '-2 2', 'Mọi nhiệt độ đều âm.'], ['4\n10\n10\n10\n10', '10 1', 'Tất cả các ngày bằng nhau.'], ['4\n1\n2\n3\n9', '9 4', 'Ngày cuối cùng nóng nhất.'], ['3\n9\n4\n1', '9 1', 'Ngày đầu tiên nóng nhất.']],
       sol: 'n = int(input())\ncao = int(input())\nngay = 1\nfor i in range(2, n + 1):\n    t = int(input())\n    if t > cao:\n        cao = t\n        ngay = i\nprint(cao, ngay)',
       hints: ['Đọc ngày đầu tiên trước vòng lặp và coi đó là cao nhất.', 'Dùng dấu > để giữ ngày đầu tiên khi có nhiều ngày bằng nhau.'],
     }),
     prog('b4-21', 'In hình bằng vòng lặp', 'Khung chữ nhật rỗng', 'Đọc số hàng và số cột trên một dòng (mỗi số từ 2 trở lên). In hình chữ nhật bằng dấu *, bên trong để trống.', 'Hàng đầu và hàng cuối đầy dấu *. Các hàng giữa chỉ có hai dấu * ở hai đầu.', {
-      io: [['4 5', '*****\n*   *\n*   *\n*****'], ['2 3', '***\n***'], ['3 2', '**\n**\n**', 'Chỉ có hai cột.']],
+      io: [['4 5', '*****\n*   *\n*   *\n*****'], ['2 3', '***\n***'], ['3 2', '**\n**\n**', 'Chỉ có hai cột.'], ['2 2', '**\n**', 'Hình nhỏ nhất, không có phần rỗng.'], ['2 6', '******\n******', 'Chỉ có hai hàng.'], ['6 2', '**\n**\n**\n**\n**\n**', 'Chỉ có hai cột.'], ['3 3', '***\n* *\n***', 'Phần rỗng chỉ có một ô.']],
       sol: 'hang, cot = map(int, input().split())\nfor i in range(1, hang + 1):\n    if i == 1 or i == hang:\n        print("*" * cot)\n    else:\n        print("*" + " " * (cot - 2) + "*")',
       hints: ['Kiểm tra hàng đang in có phải hàng đầu hoặc hàng cuối không.', 'Hàng ở giữa: "*" + " " * (cot - 2) + "*".'],
     }),
     prog('b4-22', 'Đếm ước của một số', 'Số hoàn hảo', 'Đọc số nguyên dương n (n <= 10000). Số hoàn hảo là số bằng tổng các ước nhỏ hơn nó. In Có nếu n là số hoàn hảo, ngược lại in Không. Ví dụ 6 = 1 + 2 + 3.', 'Duyệt các số từ 1 đến n - 1, cộng những số là ước của n.', {
-      io: [['6', 'Có'], ['10', 'Không'], ['28', 'Có', 'Số hoàn hảo tiếp theo.'], ['1', 'Không', 'Số 1 không có ước nào nhỏ hơn nó.'], ['8128', 'Có', 'Số lớn.']],
+      io: [['6', 'Có'], ['10', 'Không'], ['28', 'Có', 'Số hoàn hảo tiếp theo.'], ['1', 'Không', 'Số 1 không có ước nào nhỏ hơn nó.'], ['8128', 'Có', 'Số lớn.'], ['2', 'Không', 'Số nguyên tố.'], ['496', 'Có', 'Số hoàn hảo có ba chữ số.'], ['12', 'Không', 'Tổng các ước lớn hơn chính nó.'], ['10000', 'Không', 'n lớn nhất theo đề.']],
       sol: 'n = int(input())\ntong = 0\nfor i in range(1, n):\n    if n % i == 0:\n        tong += i\nif tong == n:\n    print("Có")\nelse:\n    print("Không")',
       hints: ['i là ước của n khi n % i == 0.', 'Chỉ duyệt đến n - 1 để không cộng chính n.'],
     }),
@@ -86,7 +86,7 @@ export const bank4: Exercise[] = [
       hints: ['Giữ giai thừa hiện tại trong một biến và nhân thêm i ở mỗi lượt.', 'Cộng giai thừa vừa tính vào tổng ngay trong cùng vòng lặp.'],
     }),
     prog('b4-27', 'Đếm đoạn liên tiếp', 'Chuỗi ngày có mưa', 'Dòng đầu là n, sau đó là n dòng, mỗi dòng là lượng mưa trong ngày (số nguyên không âm). In ra số ngày mưa liên tiếp dài nhất (ngày có lượng mưa lớn hơn 0).', 'Biến dem tăng khi trời mưa và quay về 0 khi trời tạnh, biến dai_nhat ghi lại giá trị lớn nhất của dem.', {
-      io: [['6\n5\n0\n3\n8\n1\n0', '3'], ['2\n0\n0', '0'], ['4\n1\n1\n1\n1', '4', 'Ngày nào cũng mưa.'], ['5\n2\n0\n0\n4\n9', '2', 'Đoạn dài nhất nằm ở cuối.']],
+      io: [['6\n5\n0\n3\n8\n1\n0', '3'], ['2\n0\n0', '0'], ['4\n1\n1\n1\n1', '4', 'Ngày nào cũng mưa.'], ['5\n2\n0\n0\n4\n9', '2', 'Đoạn dài nhất nằm ở cuối.'], ['4\n9\n5\n0\n5', '2', 'Có một ngày không mưa xen giữa.']],
       sol: 'n = int(input())\ndem = 0\ndai_nhat = 0\nfor i in range(n):\n    if int(input()) > 0:\n        dem += 1\n        if dem > dai_nhat:\n            dai_nhat = dem\n    else:\n        dem = 0\nprint(dai_nhat)',
       hints: ['Dùng hai biến: số ngày mưa liên tiếp tính đến hôm nay, và kỉ lục.', 'Cập nhật kỉ lục ngay sau mỗi lần tăng, để không bỏ sót đoạn nằm ở cuối.'],
     }),

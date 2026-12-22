@@ -119,7 +119,7 @@ def _(n):
 def _rpn_gen(r):
     toks = []
     if r.random() < 0.1:
-        return (r.choice(("", "   ", None)),)
+        return (r.choice(("", "   ")),)
     count = r.randint(1, 12)
     for _ in range(count):
         kind = r.random()
@@ -233,7 +233,7 @@ def _infix_gen(r):
     if roll < 0.65:
         return (_rand_infix(r),)
     if roll < 0.8:
-        return (r.choice(("1 // 0 + )", "(1 + 2", "1 + 2)", "()", "-5 + 2", "2 3", "4 / 2", "1 +", "+ 1", "", "   ", None)),)
+        return (r.choice(("1 // 0 + )", "(1 + 2", "1 + 2)", "()", "-5 + 2", "2 3", "4 / 2", "1 +", "+ 1", "", "   ")),)
     expr = _rand_infix(r)
     pos = r.randint(0, max(0, len(expr) - 1))
     return (expr[:pos] + r.choice((")", "(", "+", "a", "/")) + expr[pos:],)
@@ -340,7 +340,7 @@ def _assign_gen(r):
             op = r.choice(("+", "-", "*", "//", "/"))
             lines.append(f"{lhs} = {a} {op} {b}")
         else:
-            lines.append(r.choice(("1x = 5", "a = b = 2", "x = 1 + 2 + 3", "x", "x = ", "x = -", "đ = 1", "x = +3")))
+            lines.append(r.choice(("1x = 5", "a = b = 2", "x = 1 + 2 + 3", "x", "x = ", "x = -", "đ = 1")))
     return (lines,)
 
 

@@ -6,6 +6,7 @@ import { standingsOf, type ExamAttempt } from '../../lib/contest/examStore.ts';
 import { examTotals, icpcProblemResult, problemOiScore } from '../../lib/contest/scoring.ts';
 import type { CodeBossExercise } from '../../types/curriculum.ts';
 import { DuoButton } from '../ui/DuoButton.tsx';
+import { FoldedList } from '../ui/FoldedList.tsx';
 import { MacCodeWindow } from '../ui/MacCodeWindow.tsx';
 import { buildProblemViews, IoBlock, problemTitle, VERDICT_LABEL, VerdictChip, VerdictLegend, VnoiLink } from './contestUi.tsx';
 
@@ -35,9 +36,12 @@ export const ExamReview: React.FC<ExamReviewProps> = ({ set, items, attempt, onR
   const usedMin = Math.round(((attempt.endedAt ?? attempt.startedAt) - attempt.startedAt) / 60_000);
   const view = views[current];
   // Đọc thẳng từ lượt thi: chỉ ở đây lần nộp cuối còn giữ chi tiết từng test
-  const subs = attempt.problems[String(current)]?.submissions ?? [];
+  const problem = attempt.problems[String(current)];
+  const subs = problem?.submissions ?? [];
   const last = subs[subs.length - 1];
-  const code = attempt.problems[String(current)]?.code ?? '';
+  const code = problem?.code ?? '';
+  // Lượt thi cũ có thể được chấm bằng bộ test khác bộ hiện tại, khi đó dữ liệu và gợi ý theo số thứ tự sẽ sai chỗ
+  const sameTests = last?.results?.length === view?.item?.testCases.length;
 
   return (
     <div className="space-y-5">
@@ -133,18 +137,20 @@ export const ExamReview: React.FC<ExamReviewProps> = ({ set, items, attempt, onR
 
           {view.item && last?.results && (
             <div className="space-y-2">
-              <div className="text-sm font-black">Lần nộp cuối: từng test</div>
+              <div className="text-sm font-black">Lần nộp cuối{last.auto && ' (tự nộp khi kết thúc)'}: từng test</div>
               <div className="flex flex-wrap gap-1.5">
                 {last.verdicts.map((v, k) => (
                   <VerdictChip key={k} verdict={v} n={k + 1} />
                 ))}
               </div>
               <VerdictLegend />
-              <div className="space-y-2">
-                {view.item.testCases.map((tc, k) => {
+              <FoldedList
+                open={3}
+                more={(n) => `Xem thêm ${n} test chưa đạt`}
+                items={(sameTests ? view.item.testCases : []).flatMap((tc, k) => {
                   const res = last.results![k];
-                  if (!res || res.verdict === 'AC') return null;
-                  return (
+                  if (res.verdict === 'AC' || res.verdict === 'SKIP') return [];
+                  return [
                     <div key={tc.id} className="rounded-2xl border-2 border-rose-200 dark:border-rose-900 bg-rose-50/60 dark:bg-rose-950/30 p-3 space-y-2 text-xs">
                       <div className="font-black text-sm">
                         Test {k + 1}: {VERDICT_LABEL[res.verdict]}
@@ -168,16 +174,24 @@ export const ExamReview: React.FC<ExamReviewProps> = ({ set, items, attempt, onR
                           <IoBlock title="Bạn in ra" text={res.actual ?? ''} />
                         </div>
                       )}
-                    </div>
-                  );
+                    </div>,
+                  ];
                 })}
-              </div>
+              />
             </div>
           )}
 
           {view.item && code.trim() && (
             <div className="space-y-1.5">
               <div className="text-sm font-black">Bài làm lúc kết thúc</div>
+              {problem?.dropped && (
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Code này đã sửa sau lần nộp cuối, chấm được {problem.dropped.passed}/{problem.dropped.total} test. Không cao hơn lần nộp cuối nên điểm giữ nguyên.
+                </p>
+              )}
+              {problem?.dirty && last && (
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Code này đã sửa sau lần nộp cuối và chưa được chấm.</p>
+              )}
               <MacCodeWindow filename={view.fileName} code={code} />
             </div>
           )}

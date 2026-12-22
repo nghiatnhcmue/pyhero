@@ -198,10 +198,16 @@ describe('Kho bài tập', () => {
     expect(last.data.progress.itemResults).toEqual({
       'b2-16': expect.objectContaining({ passed: true, firstTry: false, attempts: 3, passedTests: 4 }),
     });
+    // Bài nhiều test vẫn lưu đúng số test
+    const many = await sync([result({ itemId: 'b1-01', passedTests: 60, totalTests: 70 })], { pullItemResults: true });
+    expect(many.data.progress.itemResults['b1-01']).toMatchObject({ passedTests: 60, totalTests: 70 });
+    // Bộ test được rút còn 3 thì không thể hiện "đạt 4/3"
+    const shrunk = await sync([result({ attempts: 4, totalTests: 3, code: 'print(3)' })], { pullItemResults: true });
+    expect(shrunk.data.progress.itemResults['b2-16']).toMatchObject({ passedTests: 3, totalTests: 3 });
 
     const res = await call('GET', `/api/teacher/assignments/${asg.id}/results`, a.token);
     expect(res.data.students).toHaveLength(1);
-    expect(Object.keys(res.data.students[0].results)).toEqual(['b2-16']);
+    expect(Object.keys(res.data.students[0].results).sort()).toEqual(['b1-01', 'b2-16']);
     const codeUrl = `/api/teacher/assignments/${asg.id}/code?student=${a.studentId}&item=b2-16`;
     expect((await call('GET', codeUrl, a.token)).data.code).toBe('print(3)');
     expect((await call('GET', codeUrl, admin)).status).toBe(200);

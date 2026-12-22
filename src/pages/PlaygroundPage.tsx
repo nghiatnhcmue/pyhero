@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   Bug,
@@ -33,6 +34,7 @@ import {
   type PythonExecResult,
   type PythonTraceResult,
 } from '../lib/pyodide/pythonRunner.ts';
+import { copyText } from '../lib/clipboard.ts';
 import { NavPlayground3DIcon } from '../components/icons/PyHeroIcons.tsx';
 import { CodeEditorBox } from '../components/ui/CodeEditorBox.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
@@ -57,7 +59,10 @@ interface PlaygroundFile {
 type RightTabId = 'console' | 'debug' | 'tests' | 'benchmark' | 'files' | 'history';
 
 const WS_STORAGE_KEY = 'pyhero_playground_ws_v1';
+/** Code đang làm dở, cất đi khi mở liên kết chia sẻ để còn quay lại được */
+const WS_BEFORE_SHARE_KEY = 'pyhero_playground_ws_before_share_v1';
 const HISTORY_STORAGE_KEY = 'pyhero_playground_history_v1';
+const BLANK_CODE = 'print("Xin chào PyHero!")\n';
 const MAX_FILES = 8;
 const MAX_HISTORY = 20;
 
@@ -70,9 +75,26 @@ const FEATURED_SAMPLE_IDS = [
 ];
 
 function sanitizeFilename(raw: string, fallback = 'main.py'): string {
-  const cleaned = raw.trim().replace(/[/\\:*?"<>|]/g, '_');
-  if (!cleaned || cleaned.includes('..')) return fallback;
-  return cleaned.endsWith('.py') ? cleaned.slice(0, 48) : `${cleaned.slice(0, 45)}.py`;
+  const base = raw
+    .trim()
+    .replace(/[/\\:*?"<>|]/g, '_')
+    .replace(/\.py$/i, '')
+    .slice(0, 45);
+  return !base || base.includes('..') ? fallback : `${base}.py`;
+}
+
+function readShareParam(): string | null {
+  // Liên kết mới đặt code sau dấu # để không phải gửi lên máy chủ; liên kết cũ dùng ?share=
+  return (
+    new URLSearchParams(window.location.hash.slice(1)).get('share') ??
+    new URLSearchParams(window.location.search).get('share')
+  );
+}
+
+/** Code tự viết, không phải code trống hay code mẫu còn nguyên */
+function isOwnCode(content: string): boolean {
+  const text = content.trim();
+  return text !== '' && text !== BLANK_CODE.trim() && !PLAYGROUND_SAMPLES.some((s) => s.code.trim() === text);
 }
 
 function sanitizeIoBase(raw: string): string {
@@ -131,12 +153,45 @@ interface InitialWorkspace {
   ioFile: string;
   tests: PlaygroundTestCase[];
   selectedSampleId: string | null;
-  fromShare: boolean;
 }
 
-function loadInitialWorkspace(): InitialWorkspace {
+function parseWorkspace(raw: string | null): InitialWorkspace | null {
+  try {
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (!Array.isArray(parsed?.files)) return null;
+    const files: PlaygroundFile[] = parsed.files
+      .filter((f: PlaygroundFile) => typeof f?.content === 'string' && typeof f?.name === 'string')
+      .slice(0, MAX_FILES);
+    if (files.length === 0) return null;
+    return {
+      files,
+      activeFileId: files.some((f) => f.id === parsed.activeFileId) ? parsed.activeFileId : files[0].id,
+      stdinText: typeof parsed.stdinText === 'string' ? parsed.stdinText : '',
+      useFileMode: Boolean(parsed.useFileMode),
+      ioFile: sanitizeIoBase(String(parsed.ioFile || 'BAI1')) || 'BAI1',
+      tests: Array.isArray(parsed.tests) ? parsed.tests : [],
+      selectedSampleId: typeof parsed.selectedSampleId === 'string' ? parsed.selectedSampleId : null,
+    };
+  } catch {
+    // Dữ liệu cũ hỏng thì coi như chưa có
+    return null;
+  }
+}
+
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+type ShareState = 'none' | 'loaded' | 'broken';
+
+function loadInitialWorkspace(): { workspace: InitialWorkspace; share: ShareState; savedRaw: string | null } {
   const defaultSample = PLAYGROUND_SAMPLES[0];
-  const fallback: InitialWorkspace = {
+  const savedRaw = readStorage(WS_STORAGE_KEY);
+  const own: InitialWorkspace = parseWorkspace(savedRaw) ?? {
     files: [{ id: 'f_main', name: 'main.py', content: defaultSample.code }],
     activeFileId: 'f_main',
     stdinText: defaultSample.stdin,
@@ -144,56 +199,26 @@ function loadInitialWorkspace(): InitialWorkspace {
     ioFile: defaultSample.ioFile || 'BAI1',
     tests: [],
     selectedSampleId: defaultSample.id,
-    fromShare: false,
   };
 
-  if (typeof window === 'undefined') return fallback;
-
-  const shareParam = new URLSearchParams(window.location.search).get('share');
-  if (shareParam) {
-    const decoded = decodeSharePayload(shareParam);
-    if (decoded?.files?.length) {
-      const target =
-        decoded.files.find((f) => f.name === decoded.activeFile) || decoded.files[0];
-      return {
-        files: decoded.files,
-        activeFileId: target.id,
-        stdinText: decoded.stdin ?? '',
-        useFileMode: Boolean(decoded.useFileMode),
-        ioFile: decoded.ioFile || 'BAI1',
-        tests: [],
-        selectedSampleId: null,
-        fromShare: true,
-      };
-    }
-  }
-
-  try {
-    const raw = window.localStorage.getItem(WS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed.files) && parsed.files.length > 0) {
-        const files: PlaygroundFile[] = parsed.files.slice(0, MAX_FILES);
-        const active = files.some((f) => f.id === parsed.activeFileId)
-          ? parsed.activeFileId
-          : files[0].id;
-        return {
-          files,
-          activeFileId: active,
-          stdinText: typeof parsed.stdinText === 'string' ? parsed.stdinText : '',
-          useFileMode: Boolean(parsed.useFileMode),
-          ioFile: sanitizeIoBase(String(parsed.ioFile || 'BAI1')) || 'BAI1',
-          tests: Array.isArray(parsed.tests) ? parsed.tests : [],
-          selectedSampleId: typeof parsed.selectedSampleId === 'string' ? parsed.selectedSampleId : null,
-          fromShare: false,
-        };
-      }
-    }
-  } catch {
-    // Bỏ qua lỗi đọc localStorage cũ
-  }
-
-  return fallback;
+  const shareParam = readShareParam();
+  if (!shareParam) return { workspace: own, share: 'none', savedRaw };
+  const decoded = decodeSharePayload(shareParam);
+  if (!decoded?.files?.length) return { workspace: own, share: 'broken', savedRaw };
+  const target = decoded.files.find((f) => f.name === decoded.activeFile) || decoded.files[0];
+  return {
+    workspace: {
+      files: decoded.files,
+      activeFileId: target.id,
+      stdinText: decoded.stdin ?? '',
+      useFileMode: Boolean(decoded.useFileMode),
+      ioFile: decoded.ioFile || 'BAI1',
+      tests: [],
+      selectedSampleId: null,
+    },
+    share: 'loaded',
+    savedRaw,
+  };
 }
 
 function loadInitialHistory(): PlaygroundHistoryItem[] {
@@ -208,7 +233,8 @@ function loadInitialHistory(): PlaygroundHistoryItem[] {
 }
 
 export const PlaygroundPage: React.FC = () => {
-  const init = useMemo(() => loadInitialWorkspace(), []);
+  const navigate = useNavigate();
+  const { workspace: init, share: initialShare, savedRaw } = useMemo(() => loadInitialWorkspace(), []);
   const [files, setFiles] = useState<PlaygroundFile[]>(init.files);
   const [activeFileId, setActiveFileId] = useState<string>(init.activeFileId);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -219,7 +245,10 @@ export const PlaygroundPage: React.FC = () => {
   const [ioFile, setIoFile] = useState(init.ioFile);
   const [tests, setTests] = useState<PlaygroundTestCase[]>(init.tests);
   const [selectedSampleId, setSelectedSampleId] = useState<string | null>(init.selectedSampleId);
-  const [fromShare, setFromShare] = useState(init.fromShare);
+  const [shareNotice, setShareNotice] = useState<ShareState>(initialShare);
+  const [ownWorkspace, setOwnWorkspace] = useState<InitialWorkspace | null>(() =>
+    parseWorkspace(readStorage(WS_BEFORE_SHARE_KEY)),
+  );
 
   const [history, setHistory] = useState<PlaygroundHistoryItem[]>(() => loadInitialHistory());
   const [status, setStatus] = useState<PyodideRuntimeStatus>('idle');
@@ -234,6 +263,7 @@ export const PlaygroundPage: React.FC = () => {
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [fileNotice, setFileNotice] = useState<string | null>(null);
   const [splitPct, setSplitPct] = useState(56);
 
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
@@ -267,6 +297,22 @@ export const PlaygroundPage: React.FC = () => {
     warmupPyodide();
     return unsub;
   }, []);
+
+  useEffect(() => {
+    if (initialShare === 'none') return;
+    const saved = parseWorkspace(savedRaw);
+    // Đang có bản cất từ trước thì giữ bản đó: phần đang mở lúc này là code được chia sẻ lần trước
+    if (initialShare === 'loaded' && saved?.files.some((f) => isOwnCode(f.content)) && !readStorage(WS_BEFORE_SHARE_KEY)) {
+      try {
+        window.localStorage.setItem(WS_BEFORE_SHARE_KEY, savedRaw!);
+      } catch {
+        // Hết dung lượng thì không cất được, vẫn mở code được chia sẻ
+      }
+      setOwnWorkspace(saved);
+    }
+    // Bỏ mã chia sẻ khỏi địa chỉ, nếu không thì tải lại trang sẽ xóa phần vừa sửa
+    navigate('/playground', { replace: true });
+  }, [initialShare, savedRaw, navigate]);
 
   useEffect(() => {
     try {
@@ -326,7 +372,12 @@ export const PlaygroundPage: React.FC = () => {
     el.scrollTop = Math.max(0, (idx - 3) * 24);
   };
 
+  /** Code tự viết mà bị thay thì không lấy lại được, nên hỏi trước */
+  const okToReplace = (content: string): boolean =>
+    !isOwnCode(content) || window.confirm(`Code đang có trong ${activeFile.name} sẽ bị thay. Bạn muốn tiếp tục?`);
+
   const handleSelectSample = (sample: PlaygroundSample) => {
+    if (!okToReplace(activeFile.content)) return;
     setSelectedSampleId(sample.id);
     setFiles((prev) =>
       prev.map((f) => (f.id === activeFile.id ? { ...f, content: sample.code } : f)),
@@ -363,6 +414,7 @@ export const PlaygroundPage: React.FC = () => {
   };
 
   const handleRun = async () => {
+    if (running || tracing) return;
     setRunning(true);
     setRightTab('console');
     setTrace(null);
@@ -374,6 +426,7 @@ export const PlaygroundPage: React.FC = () => {
       echoPrompt: !activeIo,
       ioFile: activeIo,
       virtualFiles: hasOther ? otherFiles : undefined,
+      keepFiles: true,
     });
     const ms = Math.round((res.durationMs ?? performance.now() - t0) * 10) / 10;
     setExecMs(ms);
@@ -402,6 +455,7 @@ export const PlaygroundPage: React.FC = () => {
   };
 
   const handleRunTrace = async () => {
+    if (running || tracing) return;
     setTracing(true);
     setRightTab('debug');
     setTraceStep(0);
@@ -412,6 +466,7 @@ export const PlaygroundPage: React.FC = () => {
       maxSteps: 400,
       ioFile: activeIo,
       virtualFiles: hasOther ? otherFiles : undefined,
+      keepFiles: true,
     });
     setTrace(res);
     setTraceStep(0);
@@ -432,14 +487,16 @@ export const PlaygroundPage: React.FC = () => {
   };
 
   const closeFileTab = (id: string) => {
-    if (files.length <= 1) return;
+    const target = files.find((f) => f.id === id);
+    if (files.length <= 1 || !target) return;
+    if (target.content.trim() && !window.confirm(`Đóng ${target.name}? Code trong tab này sẽ mất.`)) return;
     const next = files.filter((f) => f.id !== id);
     setFiles(next);
     if (activeFileId === id) setActiveFileId(next[0].id);
   };
 
   const commitRename = (id: string) => {
-    const cleaned = sanitizeFilename(renameDraft, activeFile.name);
+    const cleaned = sanitizeFilename(renameDraft, files.find((f) => f.id === id)?.name);
     if (!files.some((f) => f.id !== id && f.name === cleaned)) {
       setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, name: cleaned } : f)));
     }
@@ -470,20 +527,23 @@ export const PlaygroundPage: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const content = await file.text();
+    const content = (await file.text()).replace(/\r\n?/g, '\n');
     const fname = sanitizeFilename(file.name, 'imported.py');
-    if (files.length < MAX_FILES) {
-      const existing = files.find((f) => f.name === fname);
-      if (existing) {
-        setFiles((prev) => prev.map((f) => (f.id === existing.id ? { ...f, content } : f)));
-        setActiveFileId(existing.id);
-      } else {
-        const nf: PlaygroundFile = { id: `f_${Date.now()}`, name: fname, content };
-        setFiles((prev) => [...prev, nf]);
-        setActiveFileId(nf.id);
+    const existing = files.find((f) => f.name === fname);
+    setFileNotice(null);
+    if (existing) {
+      if (existing.content !== content && !window.confirm(`Đã có tab ${fname}. Thay code trong tab đó bằng tệp vừa chọn?`)) {
+        return;
       }
+      setFiles((prev) => prev.map((f) => (f.id === existing.id ? { ...f, content } : f)));
+      setActiveFileId(existing.id);
+    } else if (files.length < MAX_FILES) {
+      const nf: PlaygroundFile = { id: `f_${Date.now()}`, name: fname, content };
+      setFiles((prev) => [...prev, nf]);
+      setActiveFileId(nf.id);
     } else {
-      updateActiveCode(content);
+      setFileNotice(`Đang mở đủ ${MAX_FILES} tab. Hãy đóng bớt một tab rồi mở lại tệp ${file.name}.`);
+      return;
     }
     setResult(null);
     setTrace(null);
@@ -497,10 +557,38 @@ export const PlaygroundPage: React.FC = () => {
       ioFile,
       useFileMode,
     });
-    const url = `${window.location.origin}${window.location.pathname}?share=${encoded}`;
-    await navigator.clipboard?.writeText(url).catch(() => {});
+    const url = `${window.location.origin}${window.location.pathname}#share=${encoded}`;
+    if (!(await copyText(url))) {
+      window.prompt('Trình duyệt không cho chép tự động. Bạn chép liên kết này nhé:', url);
+      return;
+    }
     setCopiedShare(true);
     window.setTimeout(() => setCopiedShare(false), 1800);
+  };
+
+  const restoreOwnWorkspace = () => {
+    if (!ownWorkspace) return;
+    setFiles(ownWorkspace.files);
+    setActiveFileId(ownWorkspace.activeFileId);
+    setStdinText(ownWorkspace.stdinText);
+    setUseFileMode(ownWorkspace.useFileMode);
+    setIoFile(ownWorkspace.ioFile);
+    setTests(ownWorkspace.tests);
+    setSelectedSampleId(ownWorkspace.selectedSampleId);
+    setResult(null);
+    setTrace(null);
+    setExecMs(null);
+    forgetOwnWorkspace();
+  };
+
+  const forgetOwnWorkspace = () => {
+    try {
+      window.localStorage.removeItem(WS_BEFORE_SHARE_KEY);
+    } catch {
+      // Không truy cập được bộ nhớ thì cũng không có gì để xóa
+    }
+    setOwnWorkspace(null);
+    setShareNotice('none');
   };
 
   const outputFileEntries = Object.entries(result?.outputFiles || {});
@@ -615,10 +703,48 @@ export const PlaygroundPage: React.FC = () => {
         </div>
       </div>
 
-      {fromShare && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 px-3 py-2 text-xs font-bold text-sky-800 dark:text-sky-200">
-          <span>Đã nạp code từ liên kết chia sẻ — bạn có thể chỉnh sửa và chạy thử ngay!</span>
-          <button type="button" onClick={() => setFromShare(false)} className="cursor-pointer">
+      {(shareNotice !== 'none' || ownWorkspace) && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${
+            shareNotice === 'broken'
+              ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200'
+              : 'border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-200'
+          }`}
+        >
+          <span>
+            {shareNotice === 'broken'
+              ? 'Liên kết chia sẻ bị hỏng hoặc bị cắt mất một phần, nên đây vẫn là code của bạn.'
+              : 'Đang mở code từ liên kết chia sẻ, bạn sửa và chạy thử thoải mái.'}
+          </span>
+          <span className="inline-flex items-center gap-2">
+            {ownWorkspace && (
+              <button
+                type="button"
+                onClick={restoreOwnWorkspace}
+                className="rounded-lg border border-sky-300 dark:border-sky-700 bg-white dark:bg-[#131F2E] px-2 py-1 font-black cursor-pointer"
+              >
+                Quay lại code của mình
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Đóng thông báo"
+              onClick={ownWorkspace ? forgetOwnWorkspace : () => setShareNotice('none')}
+              className="cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </span>
+        </div>
+      )}
+
+      {fileNotice && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs font-bold text-amber-900 dark:text-amber-200"
+        >
+          <span>{fileNotice}</span>
+          <button type="button" aria-label="Đóng thông báo" onClick={() => setFileNotice(null)} className="cursor-pointer">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -769,7 +895,8 @@ export const PlaygroundPage: React.FC = () => {
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  updateActiveCode('print("Xin chào PyHero!")\n');
+                  if (!okToReplace(activeFile.content)) return;
+                  updateActiveCode(BLANK_CODE);
                   setStdinText('');
                   setResult(null);
                   setTrace(null);
@@ -990,7 +1117,6 @@ export const PlaygroundPage: React.FC = () => {
               useFileMode={useFileMode}
               otherFiles={otherFiles}
               currentStdin={stdinText}
-              currentStdout={result?.ok ? result.stdout : ''}
               tests={tests}
               onTestsChange={setTests}
               onLoadIntoConsole={(tc) => {
@@ -1104,6 +1230,8 @@ export const PlaygroundPage: React.FC = () => {
             <PlaygroundHistoryPanel
               items={history}
               onRestore={(item) => {
+                const unsaved = item.code !== activeFile.content && !history.some((h) => h.code === activeFile.content);
+                if (unsaved && !okToReplace(activeFile.content)) return;
                 updateActiveCode(item.code);
                 setStdinText(item.stdin);
                 setUseFileMode(item.useFileMode);

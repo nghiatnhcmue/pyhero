@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyItemAttempt,
   applyNodeCompletion,
   applyXpAward,
   buildCloudClientState,
@@ -7,6 +8,7 @@ import {
   creditCorrectReview,
   currentStreak,
   hydrateCloudProgress,
+  mergeItemResults,
   progressAfterSignIn,
   type LearningProgress,
   type MistakeRecord,
@@ -75,6 +77,23 @@ describe('XP và streak', () => {
   });
 });
 
+describe('Kết quả bài Kho', () => {
+  const attempt = { itemId: 'b1-05', passed: false, passedTests: 4, totalTests: 5, xp: 10 };
+
+  it('bộ test được rút ngắn thì số test đạt cũ không vượt quá tổng số test mới', () => {
+    const before = applyItemAttempt(clearLearningProgress(), attempt, day(1));
+    const after = applyItemAttempt(before, { ...attempt, passedTests: 1, totalTests: 3 }, day(2));
+    expect(after.itemResults['b1-05']).toMatchObject({ passedTests: 3, totalTests: 3, attempts: 2, passed: false });
+  });
+
+  it('gộp kết quả hai máy: số test đạt và tổng số test lấy trọn cặp của bên làm tốt hơn', () => {
+    const local = applyItemAttempt(clearLearningProgress(), { ...attempt, passedTests: 2, totalTests: 10 }, day(1)).itemResults;
+    const other = { 'b1-05': { ...local['b1-05'], passedTests: 3, totalTests: 4, attempts: 5 } };
+    expect(mergeItemResults(local, other)['b1-05']).toMatchObject({ passedTests: 3, totalTests: 4, attempts: 5, passed: false });
+    expect(mergeItemResults(other, local)['b1-05']).toMatchObject({ passedTests: 3, totalTests: 4, attempts: 5 });
+  });
+});
+
 describe('Ôn cách quãng', () => {
   it('cần đúng hai lần ở hai ngày khác nhau mới coi là đã khắc phục', () => {
     let s: LearningProgress = { ...clearLearningProgress(), mistakes: { 'u1-n1-e1': mistake() } };
@@ -136,6 +155,24 @@ describe('Đồng bộ Đám mây giữa các thiết bị', () => {
       unlockedUnitJumpIds: ['unit-3'],
     });
     expect(Object.keys(hydrated.mistakes)).toEqual(['u1-n1-e1']);
+  });
+
+  it('hết phiên giữa chừng: đăng nhập lại đúng tài khoản thì phần vừa học được gộp vào tiến độ đã lưu', () => {
+    const saved = hydrateCloudProgress(serverB, undefined, '2026-12-01');
+    const studied = applyItemAttempt(
+      complete(saved, 30, day(2), 'unit-1-node-2'),
+      { itemId: 'b1-01', passed: true, passedTests: 1, totalTests: 1, xp: 4 },
+      day(2),
+    );
+    // Trong lúc đó máy khác đã học thêm một chặng
+    const elsewhere = { bestAccuracy: 80, xpEarned: 20, completedAt: day(1).toISOString(), attempts: 1 };
+    const server = { ...serverB, completedNodes: { ...serverB.completedNodes, 'unit-1-node-3': elsewhere } };
+    const merged = progressAfterSignIn(studied, undefined, server);
+    expect(merged).toMatchObject({ xp: 74, todayXp: 34, streak: studied.streak, lastActiveDate: '2026-12-02' });
+    expect(Object.keys(merged.completedNodes).sort()).toEqual(['unit-1-node-1', 'unit-1-node-2', 'unit-1-node-3']);
+    // Chưa đánh dấu đã gửi thì lần đồng bộ tới mới gửi lên lớp
+    expect(merged.itemResults['b1-01']).toMatchObject({ passed: true });
+    expect(merged.itemResults['b1-01'].synced).not.toBe(true);
   });
 
   it('tự động làm mới bộ đếm trong ngày khi sang ngày mới trên đám mây', () => {

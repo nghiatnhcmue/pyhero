@@ -1,4 +1,6 @@
--- PyHero Cloudflare D1 Initial Schema (0001_init.sql)
+-- Cấu trúc cơ sở dữ liệu D1 của PyHero.
+-- Máy chủ tự tạo bảng và tự thêm cột còn thiếu khi khởi động (server/lib.ts, server/contestRoutes.ts), nên không bắt buộc chạy
+-- tệp này. Sửa cấu trúc ở hai tệp trên thì sửa cả ở đây: tests/schema.test.ts báo đỏ nếu hai bên khác nhau.
 
 CREATE TABLE IF NOT EXISTS teachers (
   id TEXT PRIMARY KEY,
@@ -7,6 +9,7 @@ CREATE TABLE IF NOT EXISTS teachers (
   email TEXT,
   google_sub TEXT,
   is_admin INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active',
   pass_hash TEXT NOT NULL,
   salt TEXT NOT NULL,
   created_at TEXT NOT NULL
@@ -122,6 +125,7 @@ CREATE TABLE IF NOT EXISTS item_results (
   total_tests INTEGER NOT NULL,
   code TEXT,
   updated_at TEXT NOT NULL,
+  passed_at TEXT,
   PRIMARY KEY (student_id, item_id)
 );
 
@@ -136,3 +140,49 @@ CREATE TABLE IF NOT EXISTS app_settings (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- Đội tuyển: đề giáo viên ghép, đề giao cho lớp, kết quả thi
+
+CREATE TABLE IF NOT EXISTS contest_sets (
+  id TEXT PRIMARY KEY,
+  teacher_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  duration_min INTEGER NOT NULL,
+  scoring TEXT NOT NULL,
+  problems_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_contest_sets_teacher ON contest_sets(teacher_id);
+
+CREATE TABLE IF NOT EXISTS contest_assignments (
+  id TEXT PRIMARY KEY,
+  classroom_id TEXT NOT NULL,
+  teacher_id TEXT NOT NULL,
+  set_ref TEXT NOT NULL,
+  title TEXT NOT NULL,
+  set_json TEXT NOT NULL,
+  opens_at TEXT,
+  closes_at TEXT,
+  hide_results INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_contest_asg_class ON contest_assignments(classroom_id);
+
+CREATE TABLE IF NOT EXISTS contest_results (
+  assignment_id TEXT NOT NULL,
+  student_id TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  score REAL NOT NULL DEFAULT 0,
+  max_score REAL NOT NULL DEFAULT 0,
+  penalty_min INTEGER NOT NULL DEFAULT 0,
+  solved INTEGER NOT NULL DEFAULT 0,
+  problems_json TEXT NOT NULL DEFAULT '[]',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (assignment_id, student_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_contest_results_student ON contest_results(student_id);

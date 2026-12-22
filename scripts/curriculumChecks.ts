@@ -16,17 +16,12 @@ import type {
   VerifyContext,
 } from '../src/types/curriculum.ts';
 import { SYSTEM_ITEM_ID } from '../src/data/curriculum/unitIds.ts';
-import { isTestCasePassed } from '../src/lib/pyodide/pythonRunner.ts';
+import { isTestCasePassed, runOptionsFor, type PythonRunOptions } from '../src/lib/pyodide/pythonRunner.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-export interface PythonTask {
+export interface PythonTask extends Omit<PythonRunOptions, 'virtualFiles' | 'keepFiles' | 'timeoutMs'> {
   code: string;
-  stdin?: string;
-  callExpr?: string;
-  mustUse?: RequiredConstruct[];
-  echoPrompt?: boolean;
-  ioFile?: string;
   /** Lời giải mẫu: chạy không giới hạn số bước */
   trusted?: boolean;
 }
@@ -35,13 +30,18 @@ export interface PythonTaskResult {
   ok: boolean;
   stdout: string;
   returnRepr: string | null;
+  returnMatches?: boolean | null;
   errorRaw: string;
   errorLine: number | null;
   missingConstructs: RequiredConstruct[];
+  brokenRules: number[];
   /** Bị dừng vì chạy quá nhiều bước (vòng lặp vô hạn) */
   halted: boolean;
   ms: number;
 }
+
+/** Test có dữ liệu vào hoặc gọi hàm; test chỉ xem giá trị một biến thì không tính */
+const hasInput = (t: { stdin?: string; callExpr?: string }) => Boolean(t.stdin || t.callExpr?.includes('('));
 
 /** Trình duyệt trên máy phòng học chậm hơn máy này nhiều lần, nên lời giải mẫu phải còn dư nhiều thời gian */
 const MAX_SOLUTION_MS = 500;
@@ -231,8 +231,9 @@ function checkTokens(ex: TokenBuildExercise): Check {
 }
 
 function checkBoss(ex: CodeBossExercise): Check {
+  const codeRules = ex.codeRules?.map((r) => r.check);
   const tasksFor = (code: string, trusted = false) =>
-    ex.testCases.map((tc) => ({ code, stdin: tc.stdin, callExpr: tc.callExpr, mustUse: ex.mustUse, ioFile: ex.ioFile, trusted }));
+    ex.testCases.map((tc) => ({ ...runOptionsFor(tc), code, mustUse: ex.mustUse, codeRules, ioFile: ex.ioFile, trusted }));
   const passes = (r: PythonTaskResult, i: number) => isTestCasePassed(ex.testCases[i], r);
   const n = ex.testCases.length;
   return {
@@ -253,7 +254,8 @@ function checkBoss(ex: CodeBossExercise): Check {
         ...(solution[0].missingConstructs.length > 0
           ? [`lời giải mẫu thiếu cấu trúc bắt buộc: ${solution[0].missingConstructs.join(', ')}`]
           : []),
-        ...(starter.every(passes) && starter[0].missingConstructs.length === 0
+        ...solution[0].brokenRules.map((i) => `lời giải mẫu không đạt điều kiện "${ex.codeRules![i].message}"`),
+        ...(starter.every(passes) && starter[0].missingConstructs.length === 0 && starter[0].brokenRules.length === 0
           ? ['code khởi đầu đã đạt mọi test, học sinh không cần làm gì']
           : []),
       ];
@@ -346,7 +348,7 @@ function findExerciseProblems(ex: Exercise, labels: Record<string, string>): str
   }
   if (ex.type === 'code_boss') {
     // Bài không có dữ liệu vào chỉ có một kết quả đúng nên một test là đủ
-    const takesInput = ex.testCases.some((t) => t.stdin || t.callExpr);
+    const takesInput = ex.testCases.some(hasInput);
     if (takesInput && ex.testCases.length < 3) bad(`cần ít nhất 3 test, đang có ${ex.testCases.length}`);
     if (ex.testCases.every((t) => t.isHidden)) bad('cần ít nhất một ví dụ hiện trong đề');
     if (ex.hints.length < 2) bad('cần ít nhất 2 gợi ý');
@@ -411,14 +413,14 @@ export function findBankProblems(
 }
 
 /**
- * Bài viết code mức 4, 5 trong kho phải khớp với một lời giải thứ hai viết theo cách khác,
+ * Bài viết code từ mức fromLevel phải khớp với một lời giải thứ hai viết theo cách khác,
  * chạy trên dữ liệu ngẫu nhiên (scripts/cross_check). Bài không có dữ liệu vào thì không cần.
  */
-export function findCrossCheckProblems(items: Exercise[]): { problems: string[]; checked: number } {
+export function findCrossCheckProblems(items: Exercise[], fromLevel = 4): { problems: string[]; checked: number } {
   const tasks = items.flatMap((ex) =>
     ex.type === 'code_boss' &&
-    (ex.level ?? 0) >= 4 &&
-    (Boolean(ex.ioFile) || ex.testCases.some((t) => t.stdin || t.callExpr))
+    (ex.level ?? 0) >= fromLevel &&
+    (Boolean(ex.ioFile) || ex.testCases.some(hasInput))
       ? [
           {
             id: ex.id,

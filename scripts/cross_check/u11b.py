@@ -3,7 +3,7 @@ from collections import Counter
 from registry import check, ints
 
 
-@check("b11-50", lambda r: ([ints(r, r.randint(0, 5), 0, 3) for _ in range(r.randint(0, 10))],))
+@check("b11-50", lambda r: ([ints(r, r.randint(0, 5), -2, 3) for _ in range(r.randint(0, 10))],))
 def _(ds):
     seen = []
     for group in ds:
@@ -111,7 +111,7 @@ def _(a, s):
     return max((j - i for i in range(n) for j in range(i + 1, n + 1) if sum(a[i:j]) == s), default=0)
 
 
-@check("b11-58", lambda r: (ints(r, r.randint(0, 16), 0, 5), r.randint(0, 6)))
+@check("b11-58", lambda r: (ints(r, r.randint(0, 16), -2, 3), r.randint(0, 6)))
 def _(a, k):
     n = len(a)
     return sum(len(set(a[i:j])) == k for i in range(n) for j in range(i + 1, n + 1))

@@ -13,6 +13,16 @@ export interface ApiResult<T = Record<string, unknown>> {
   data?: T;
 }
 
+export const NETWORK_ERROR_MESSAGE = 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.';
+
+/** Trả lời không phải JSON: trang báo lỗi của máy chủ, hoặc trang đăng nhập của mạng wifi */
+function unreadableReplyMessage(status: number): string {
+  return status >= 400
+    ? `Máy chủ đang gặp sự cố (mã ${status}). Bạn thử lại sau ít phút.`
+    : 'Không đọc được trả lời của máy chủ. Kiểm tra mạng rồi thử lại.';
+}
+
+/** status = 0 khi không gửi được yêu cầu (mất mạng) */
 export class ApiHttpError extends Error {
   status: number;
   extra: Record<string, unknown>;
@@ -23,7 +33,7 @@ export class ApiHttpError extends Error {
   }
 }
 
-async function apiFetch<T = Record<string, unknown>>(
+export async function apiFetch<T = Record<string, unknown>>(
   url: string,
   options: RequestInit = {},
   token?: string | null,
@@ -35,8 +45,14 @@ async function apiFetch<T = Record<string, unknown>>(
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  const res = await fetch(url, { ...options, headers });
-  const data = (await res.json().catch(() => ({ success: false, error: 'Lỗi đọc phản hồi máy chủ.' }))) as T & {
+  let res: Response;
+  try {
+    res = await fetch(url, { ...options, headers });
+  } catch {
+    // Trình duyệt chỉ báo "Failed to fetch", người dùng không hiểu được
+    throw new ApiHttpError(0, NETWORK_ERROR_MESSAGE);
+  }
+  const data = (await res.json().catch(() => ({ success: false, error: unreadableReplyMessage(res.status) }))) as T & {
     success: boolean;
     error?: string;
     [key: string]: unknown;
@@ -131,6 +147,60 @@ export interface AssignmentInfo {
   createdAt: string;
 }
 
+export interface AssignmentResults {
+  unitIds: string[];
+  itemIds: string[];
+  requireBoss: boolean;
+  students: Array<{
+    id: string;
+    displayName: string;
+    username: string;
+    /** Các chặng bắt buộc đã xong */
+    doneNodes: string[];
+    /** Lúc xong phần cuối cùng, null nếu còn thiếu */
+    doneAt: string | null;
+    results: Record<string, ServerItemResult>;
+  }>;
+}
+
+export type AssignmentWithDone = AssignmentInfo & {
+  /** Số học sinh đã làm xong hết */
+  doneCount: number;
+};
+
+export interface ClassDashboardStudent {
+  id: string;
+  username: string;
+  displayName: string;
+  avatar: string;
+  xp: number;
+  streak: number;
+  hearts: number;
+  completedNodes: Record<string, unknown>;
+  completedCount: number;
+  bossPassedCount: number;
+  /** Số Ải Boss học sinh đã nộp code */
+  bossSubmissionCount: number;
+  updatedAt: string;
+}
+
+export interface ClassDashboard {
+  classroom: ClassroomInfo;
+  assignments: AssignmentWithDone[];
+  students: ClassDashboardStudent[];
+  commonMistakes: Array<{ exerciseId: string; count: number }>;
+}
+
+export interface BossSubmission {
+  id: string;
+  nodeId: string;
+  code: string;
+  passedTests: number;
+  totalTests: number;
+  passed: boolean;
+  createdAt: string;
+}
+
 export interface CloudStudentProgress {
   xp: number;
   streak: number;
@@ -159,11 +229,16 @@ export interface StudentSessionPayload {
     username: string;
     displayName: string;
     avatar: string;
+    /** Có email nghĩa là tài khoản đăng nhập bằng Google */
+    email?: string | null;
   };
   classroom: ClassroomInfo;
   assignments: AssignmentInfo[];
   leaderboard: LeaderboardEntry[];
 }
+
+/** Trả về khi học sinh vào lớp hoặc đăng nhập: phiên làm việc kèm tiến độ đã lưu */
+export type StudentAuthResponse = StudentSessionPayload & { progress?: CloudStudentProgress | null };
 
 export const apiClient = {
   health: () => apiFetch<{ hasD1: boolean }>('/api/health'),
@@ -177,6 +252,13 @@ export const apiClient = {
       progress?: CloudStudentProgress | null;
     }>('/api/auth/me', { method: 'GET' }, token),
   logout: (token: string) => apiFetch('/api/auth/logout', { method: 'POST' }, token),
+  /** Tự sửa tên hiển thị, đổi mã PIN hoặc mật khẩu của tài khoản đang đăng nhập */
+  updateAccount: (token: string, payload: { displayName?: string; currentSecret?: string; newSecret?: string }) =>
+    apiFetch<{ student?: StudentSessionPayload['student']; teacher?: TeacherPublic }>(
+      '/api/auth/account',
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token,
+    ),
 
   googleAuth: (payload: {
     idToken: string;
@@ -204,21 +286,13 @@ export const apiClient = {
     avatar: string;
     initialProgress?: unknown;
   }) =>
-    apiFetch<
-      StudentSessionPayload & {
-        progress?: CloudStudentProgress | null;
-      }
-    >('/api/student/join', {
+    apiFetch<StudentAuthResponse>('/api/student/join', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
 
   studentLogin: (payload: { classCode: string; username: string; pin: string }) =>
-    apiFetch<
-      StudentSessionPayload & {
-        progress?: CloudStudentProgress | null;
-      }
-    >('/api/student/login', {
+    apiFetch<StudentAuthResponse>('/api/student/login', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -347,6 +421,9 @@ export const apiClient = {
       token,
     ),
 
+  teacherDeleteClass: (token: string, classId: string) =>
+    apiFetch(`/api/teacher/classes/${encodeURIComponent(classId)}`, { method: 'DELETE' }, token),
+
   teacherAddStudent: (
     token: string,
     classId: string,
@@ -365,8 +442,23 @@ export const apiClient = {
       token,
     ),
 
+  teacherUpdateStudent: (token: string, studentId: string, payload: { displayName?: string; username?: string }) =>
+    apiFetch(
+      `/api/teacher/students/${encodeURIComponent(studentId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token,
+    ),
+
   teacherDeleteStudent: (token: string, studentId: string) =>
     apiFetch(`/api/teacher/students/${encodeURIComponent(studentId)}`, { method: 'DELETE' }, token),
+
+  /** Mỗi Ải Boss một bài: bài đạt gần nhất, chưa đạt thì bài nộp gần nhất */
+  teacherStudentBossCode: (token: string, studentId: string) =>
+    apiFetch<{ submissions: BossSubmission[] }>(
+      `/api/teacher/students/${encodeURIComponent(studentId)}/boss`,
+      { method: 'GET' },
+      token,
+    ),
 
   teacherCreateAssignment: (
     token: string,
@@ -387,19 +479,26 @@ export const apiClient = {
       token,
     ),
 
+  teacherUpdateAssignment: (
+    token: string,
+    assignmentId: string,
+    payload: { title?: string; dueAt?: string | null; requireBoss?: boolean },
+  ) =>
+    apiFetch<{ assignment: AssignmentInfo }>(
+      `/api/teacher/assignments/${encodeURIComponent(assignmentId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token,
+    ),
+
   teacherDeleteAssignment: (token: string, assignmentId: string) =>
     apiFetch(`/api/teacher/assignments/${encodeURIComponent(assignmentId)}`, { method: 'DELETE' }, token),
 
   teacherAssignmentResults: (token: string, assignmentId: string) =>
-    apiFetch<{
-      itemIds: string[];
-      students: Array<{
-        id: string;
-        displayName: string;
-        username: string;
-        results: Record<string, ServerItemResult>;
-      }>;
-    }>(`/api/teacher/assignments/${encodeURIComponent(assignmentId)}/results`, { method: 'GET' }, token),
+    apiFetch<AssignmentResults>(
+      `/api/teacher/assignments/${encodeURIComponent(assignmentId)}/results`,
+      { method: 'GET' },
+      token,
+    ),
 
   teacherAssignmentCode: (token: string, assignmentId: string, studentId: string, itemId: string) =>
     apiFetch<{ code: string; result: ServerItemResult }>(
@@ -466,31 +565,5 @@ export const apiClient = {
     ),
 
   teacherDashboard: (token: string, classId: string) =>
-    apiFetch<{
-      classroom: ClassroomInfo;
-      assignments: AssignmentInfo[];
-      students: Array<{
-        id: string;
-        username: string;
-        displayName: string;
-        avatar: string;
-        xp: number;
-        streak: number;
-        hearts: number;
-        completedNodes: Record<string, unknown>;
-        completedCount: number;
-        bossPassedCount: number;
-        bossSubmissions: Array<{
-          id: string;
-          nodeId: string;
-          code: string;
-          passedTests: number;
-          totalTests: number;
-          passed: boolean;
-          createdAt: string;
-        }>;
-        updatedAt: string;
-      }>;
-      commonMistakes: Array<{ exerciseId: string; count: number }>;
-    }>(`/api/teacher/classes/${encodeURIComponent(classId)}/dashboard`, { method: 'GET' }, token),
+    apiFetch<ClassDashboard>(`/api/teacher/classes/${encodeURIComponent(classId)}/dashboard`, { method: 'GET' }, token),
 };

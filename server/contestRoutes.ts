@@ -9,6 +9,7 @@ import {
   buildProblemIndex,
   MAX_DURATION_MIN,
   MAX_TEACHER_SET_PROBLEMS,
+  mergeResultProblems,
   MIN_DURATION_MIN,
   rankRows,
   RESULT_GRACE_MS,
@@ -22,7 +23,7 @@ import {
   type TeacherSetProblem,
 } from '../src/lib/contest/assignment.ts';
 import type { D1DatabaseLike, Env } from './d1Types.ts';
-import { HttpError, json, randomHex, readJson, requireRole, str } from './lib.ts';
+import { HttpError, MAX_TESTS_PER_ITEM, json, randomHex, readJson, requireRole, str } from './lib.ts';
 
 interface ContestCatalog {
   byId: Map<string, ContestSet>;
@@ -61,7 +62,6 @@ async function getContestCatalog(env: Env): Promise<ContestCatalog> {
 const MAX_SETS_PER_TEACHER = 100;
 const MAX_CLASSES_PER_ASSIGN = 20;
 const MAX_WINDOW_DAYS = 60;
-const MAX_TESTS = 200;
 const MAX_ATTEMPTS = 1000;
 
 export const CONTEST_SCHEMA_SQL = [
@@ -182,9 +182,16 @@ const serializeSet = (r: SetRow): TeacherContestSet => ({
   updatedAt: r.updated_at,
 });
 
-const serializeResult = (r: ResultRow): ContestResultInfo => ({
+/** Học sinh tắt trình duyệt giữa chừng thì không có lần gửi kết thúc: quá hạn nộp là coi như đã xong */
+function effectiveEnd(r: ResultRow, set: ContestSet, closesAt: string | null): string | null {
+  if (r.ended_at) return r.ended_at;
+  const deadline = studentDeadline(set, r.started_at, closesAt);
+  return Date.now() > deadline + RESULT_GRACE_MS ? new Date(deadline).toISOString() : null;
+}
+
+const serializeResult = (r: ResultRow, set: ContestSet, closesAt: string | null): ContestResultInfo => ({
   startedAt: r.started_at,
-  endedAt: r.ended_at,
+  endedAt: effectiveEnd(r, set, closesAt),
   score: Number(r.score),
   maxScore: Number(r.max_score),
   penaltyMin: Number(r.penalty_min),
@@ -193,18 +200,28 @@ const serializeResult = (r: ResultRow): ContestResultInfo => ({
 });
 
 function serializeAssignment(r: AssignmentRow): ContestAssignmentInfo {
+  const set = JSON.parse(r.set_json) as ContestSet;
   return {
     id: r.id,
     classroomId: r.classroom_id,
     classroomName: r.classroom_name ?? '',
     title: r.title,
     setRef: r.set_ref,
-    set: JSON.parse(r.set_json) as ContestSet,
+    set,
+    problemCount: set.problems.length,
     opensAt: r.opens_at,
     closesAt: r.closes_at,
     hideResults: Number(r.hide_results) === 1,
     createdAt: r.created_at,
   };
+}
+
+/** Bản cho học sinh: trước giờ mở đề thì chưa cho biết đề gồm những bài nào, lấy từ bộ đề nào */
+function serializeForStudent(r: AssignmentRow): ContestAssignmentInfo {
+  const info = serializeAssignment(r);
+  if (!r.opens_at || Date.now() >= Date.parse(r.opens_at)) return info;
+  const { kind, origin, durationMin, scoring } = info.set;
+  return { ...info, setRef: '', set: { id: r.id, title: r.title, kind, origin, durationMin, scoring, problems: [] } };
 }
 
 // ===== Kiểm tra dữ liệu gửi lên =====
@@ -252,11 +269,13 @@ function parseResultProblems(set: ContestSet, raw: unknown): ResultProblem[] {
       const n = Math.round(Number(v));
       return Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : 0;
     };
-    const total = int(r.total, MAX_TESTS);
+    const total = int(r.total, MAX_TESTS_PER_ITEM);
+    const share = typeof r.share === 'number' && Number.isFinite(r.share) ? Math.max(0, Math.min(1, r.share)) : undefined;
     const solved = r.solvedAtMin === null || r.solvedAtMin === undefined ? null : int(r.solvedAtMin, set.durationMin);
     return {
-      passed: Math.min(total, int(r.passed, MAX_TESTS)),
+      passed: Math.min(total, int(r.passed, MAX_TESTS_PER_ITEM)),
       total,
+      share,
       attempts: int(r.attempts, MAX_ATTEMPTS),
       solvedAtMin: solved,
       wrongBefore: int(r.wrongBefore, MAX_ATTEMPTS),
@@ -419,6 +438,8 @@ async function handleAssign(
 
 async function handleTeacherAssignments(db: D1DatabaseLike, teacherId: string): Promise<Response> {
   const admin = await isAdminTeacher(db, teacherId);
+  // Quá hạn nộp mà không có lần gửi kết thúc (tắt trình duyệt giữa chừng) vẫn tính là đã xong, giống effectiveEnd
+  const cutoff = Math.floor((Date.now() - RESULT_GRACE_MS) / 1000);
   const res = await db
     .prepare(
       `SELECT a.*, c.name AS classroom_name,
@@ -426,12 +447,14 @@ async function handleTeacherAssignments(db: D1DatabaseLike, teacherId: string): 
          (SELECT COUNT(*) FROM contest_results r JOIN students s ON s.id = r.student_id AND s.classroom_id = a.classroom_id
             WHERE r.assignment_id = a.id) AS started_count,
          (SELECT COUNT(*) FROM contest_results r JOIN students s ON s.id = r.student_id AND s.classroom_id = a.classroom_id
-            WHERE r.assignment_id = a.id AND r.ended_at IS NOT NULL) AS finished_count
+            WHERE r.assignment_id = a.id AND (r.ended_at IS NOT NULL
+              OR unixepoch(r.started_at) + 60 * json_extract(a.set_json, '$.durationMin') < ?
+              OR unixepoch(a.closes_at) < ?)) AS finished_count
        FROM contest_assignments a JOIN classrooms c ON c.id = a.classroom_id
        WHERE ${admin ? '1 = 1' : 'c.teacher_id = ?'}
        ORDER BY a.created_at DESC LIMIT 200`,
     )
-    .bind(...(admin ? [] : [teacherId]))
+    .bind(cutoff, cutoff, ...(admin ? [] : [teacherId]))
     .all<AssignmentRow & { student_count: number; started_count: number; finished_count: number }>();
   return json({
     success: true,
@@ -456,7 +479,13 @@ async function handleScoreboard(db: D1DatabaseLike, row: AssignmentRow): Promise
   const byStudent = new Map(results.results.map((r) => [r.student_id, r]));
   const rows: ScoreboardRow[] = students.results.map((s) => {
     const r = byStudent.get(s.id);
-    return { studentId: s.id, displayName: s.display_name, avatar: s.avatar, rank: null, result: r ? serializeResult(r) : null };
+    return {
+      studentId: s.id,
+      displayName: s.display_name,
+      avatar: s.avatar,
+      rank: null,
+      result: r ? serializeResult(r, set, row.closes_at) : null,
+    };
   });
   return json({ success: true, assignment: serializeAssignment(row), rows: rankRows(set.scoring, rows) });
 }
@@ -477,7 +506,8 @@ async function handleStudentList(db: D1DatabaseLike, studentId: string): Promise
     now: new Date().toISOString(),
     assignments: res.results.map((a) => {
       const r = byAsg.get(a.id);
-      return { ...serializeAssignment(a), myResult: r ? serializeResult(r) : null };
+      const info = serializeForStudent(a);
+      return { ...info, myResult: r ? serializeResult(r, info.set, a.closes_at) : null };
     }),
   });
 }
@@ -494,15 +524,21 @@ async function studentAssignment(db: D1DatabaseLike, studentId: string, id: stri
 
 async function handleStart(db: D1DatabaseLike, studentId: string, id: string): Promise<Response> {
   const row = await studentAssignment(db, studentId, id);
+  const set = JSON.parse(row.set_json) as ContestSet;
+  // Kèm giờ máy chủ để đồng hồ phòng thi vẫn đúng khi máy học sinh để sai giờ
+  const reply = (r: ResultRow, status: number) =>
+    json({ success: true, result: serializeResult(r, set, row.closes_at), now: new Date().toISOString() }, status);
   const existing = await db
     .prepare('SELECT * FROM contest_results WHERE assignment_id = ? AND student_id = ?')
     .bind(id, studentId)
     .first<ResultRow>();
-  if (existing) return json({ success: true, result: serializeResult(existing) });
+  if (existing) {
+    if (effectiveEnd(existing, set, row.closes_at)) throw new HttpError(409, 'Bài thi này đã kết thúc, không vào làm lại được.');
+    return reply(existing, 200);
+  }
   const now = Date.now();
   if (row.opens_at && now < Date.parse(row.opens_at)) throw new HttpError(409, 'Đề chưa đến giờ mở.');
   if (row.closes_at && now >= Date.parse(row.closes_at)) throw new HttpError(409, 'Đề đã đóng.');
-  const set = JSON.parse(row.set_json) as ContestSet;
   const empty = set.problems.map(() => ({ passed: 0, total: 0, attempts: 0, solvedAtMin: null, wrongBefore: 0 }));
   const totals = totalsFromResult(set, empty);
   const iso = new Date(now).toISOString();
@@ -519,7 +555,7 @@ async function handleStart(db: D1DatabaseLike, studentId: string, id: string): P
     .prepare('SELECT * FROM contest_results WHERE assignment_id = ? AND student_id = ?')
     .bind(id, studentId)
     .first<ResultRow>();
-  return json({ success: true, result: serializeResult(saved!) }, 201);
+  return reply(saved!, 201);
 }
 
 async function handleResult(db: D1DatabaseLike, request: Request, studentId: string, id: string): Promise<Response> {
@@ -535,9 +571,14 @@ async function handleResult(db: D1DatabaseLike, request: Request, studentId: str
   const now = Date.now();
   const deadline = studentDeadline(set, existing.started_at, row.closes_at);
   if (now > deadline + RESULT_GRACE_MS) throw new HttpError(409, 'Đã hết giờ làm bài.');
-  const problems = parseResultProblems(set, body.problems);
+  const problems = mergeResultProblems(
+    set.scoring,
+    JSON.parse(existing.problems_json || '[]') as ResultProblem[],
+    parseResultProblems(set, body.problems),
+  );
   const totals = totalsFromResult(set, problems);
-  const ended = body.ended === true || now > deadline;
+  // Hết giờ thì phòng thi còn chấm nốt từng bài: chỉ khóa khi có lần gửi kết thúc hoặc quá thời gian cho phép trễ
+  const ended = body.ended === true;
   const iso = new Date(now).toISOString();
   const endedAt = ended ? new Date(Math.min(now, deadline)).toISOString() : null;
   await db

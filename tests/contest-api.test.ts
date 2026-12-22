@@ -181,6 +181,21 @@ describe('Đội tuyển: đề giáo viên ghép và đề giao cho lớp', () 
     expect(Number(left?.n)).toBe(0);
   });
 
+  it('đề chia điểm theo test: máy chủ tính theo phần điểm gửi lên, chặn số ngoài 0..1', async () => {
+    const id = (await contest('POST', '/api/teacher/contest-assignments', a.token, { setRef: 'tl01', classroomIds: [a.classId] })).data.assignments[0]
+      .id as string;
+    await contest('POST', `/api/student/contests/${id}/start`, a.kids[0].token);
+    const partial = (share: unknown) => ({ passed: 5, total: 10, share, attempts: 1, solvedAtMin: null, wrongBefore: 1 });
+    const sent = await contest('PUT', `/api/student/contests/${id}/result`, a.kids[0].token, {
+      problems: [partial(0.3), partial(7), partial('0.9'), partial(undefined)],
+    });
+    expect(sent.data.result.problems.map((p: Data) => p.share)).toEqual([0.3, 1, undefined, undefined]);
+    // Không có phần điểm hợp lệ thì mỗi test một phần bằng nhau
+    expect(sent.data.result.score).toBe(30 + 100 + 50 + 50);
+    const board = await contest('GET', `/api/teacher/contest-assignments/${id}/results`, a.token);
+    expect(board.data.rows[0].result.problems[0]).toMatchObject({ passed: 5, share: 0.3 });
+  });
+
   it('ICPC: chỉ bài đúng hết mới tính, phạt 20 phút mỗi lần sai', async () => {
     const set = (
       await contest('POST', '/api/teacher/contests', a.token, {
@@ -203,5 +218,52 @@ describe('Đội tuyển: đề giáo viên ghép và đề giao cho lớp', () 
       ],
     });
     expect(r.data.result).toMatchObject({ score: 1, maxScore: 2, solved: 1, penaltyMin: 80 });
+  });
+
+  it('đổi máy, hết giờ, tắt trình duyệt: không mất điểm, không khóa sớm, xong rồi thì không vào làm lại được', async () => {
+    const minutes = findContestSet('tl01')!.durationMin;
+    const id = (await contest('POST', '/api/teacher/contest-assignments', a.token, { setRef: 'tl01', classroomIds: [a.classId] })).data.assignments[0]
+      .id as string;
+    const [kid, gone] = a.kids;
+    const start = (who = kid) => contest('POST', `/api/student/contests/${id}/start`, who.token);
+    const send = async (problems: ResultProblem[], ended = false) =>
+      (await contest('PUT', `/api/student/contests/${id}/result`, kid.token, { problems, ended })).data.result;
+    const startedAgo = (who: typeof kid, min: number) =>
+      db
+        .prepare('UPDATE contest_results SET started_at = ? WHERE assignment_id = ? AND student_id = ?')
+        .bind(new Date(Date.now() - min * 60_000).toISOString(), id, who.id)
+        .run();
+    const solvedOnly = (i: number) => blank(4).map((p, k) => (k === i ? { passed: 10, total: 10, attempts: 1, solvedAtMin: 3, wrongBefore: 0 } : p));
+
+    // Kèm giờ máy chủ để đồng hồ phòng thi không phụ thuộc đồng hồ máy học sinh
+    expect(Math.abs(Date.parse((await start()).data.now) - Date.now())).toBeLessThan(5000);
+    await send(solvedOnly(0));
+    expect(await send(blank(4))).toMatchObject({ score: 100, endedAt: null });
+
+    // Vừa hết giờ: phòng thi còn chấm nốt và gửi từng bài, chỉ khóa ở lần gửi kết thúc
+    await startedAgo(kid, minutes + 1);
+    expect(await send(solvedOnly(1))).toMatchObject({ score: 200, endedAt: null });
+    const done = await send(solvedOnly(2), true);
+    expect(done.score).toBe(300);
+    expect(Date.parse(done.endedAt)).toBeLessThan(Date.now() - 30_000);
+    expect(await start()).toMatchObject({ status: 409, data: { error: 'Bài thi này đã kết thúc, không vào làm lại được.' } });
+
+    // Tắt trình duyệt giữa chừng thì không có lần gửi kết thúc: quá giờ là coi như xong
+    await start(gone);
+    await startedAgo(gone, minutes + 10);
+    expect((await start(gone)).status).toBe(409);
+    const rows = (await contest('GET', `/api/teacher/contest-assignments/${id}/results`, a.token)).data.rows as Data[];
+    expect(rows.filter((r) => r.result?.endedAt)).toHaveLength(2);
+    expect((await contest('GET', '/api/teacher/contest-assignments', a.token)).data.assignments[0]).toMatchObject({ startedCount: 2, finishedCount: 2 });
+  });
+
+  it('chưa đến giờ mở thì học sinh chỉ biết số bài, không biết đề gồm những bài nào', async () => {
+    await contest('POST', '/api/teacher/contest-assignments', a.token, { setRef: 'tl01', classroomIds: [a.classId], title: 'Kiểm tra', opensAt: hourFromNow(1) });
+    const [info] = (await contest('GET', '/api/student/contests', a.kids[0].token)).data.assignments as Data[];
+    expect(info).toMatchObject({ title: 'Kiểm tra', problemCount: 4, setRef: '' });
+    expect(info.set.problems).toEqual([]);
+    expect(JSON.stringify(info)).not.toContain('tl01');
+    const [full] = (await contest('GET', '/api/teacher/contest-assignments', a.token)).data.assignments as Data[];
+    expect(full.set.problems).toHaveLength(4);
   });
 });

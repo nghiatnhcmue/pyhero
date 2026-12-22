@@ -101,20 +101,20 @@ export const unit11: CurriculumUnit = {
     ]),
     node(11, 6, 'lab', 'Tra cứu và đếm', 'Ba bài viết code với dict và set', [], [
       prog('u11-n6-c1', 'Tra từ điển an toàn', 'Thực đơn căng tin', 'Cho sẵn từ điển gia gồm tên món và giá. Đọc vào tên một món. In giá của món đó, nếu không có thì in Không bán.', 'Kiểm tra bằng in trước khi tra, hoặc dùng get() với giá trị mặc định, thì không bao giờ gặp KeyError.', {
-        io: [['phở', '35000'], ['pizza', 'Không bán'], ['trà đá', '5000', 'Tên món có thể gồm nhiều từ.'], ['Phở', 'Không bán', 'Khóa phân biệt chữ hoa và chữ thường.']],
+        io: [['phở', '35000'], ['pizza', 'Không bán'], ['trà đá', '5000', 'Tên món có thể gồm nhiều từ.'], ['Phở', 'Không bán', 'Khóa phân biệt chữ hoa và chữ thường.'], ['bún chả', '30000', 'Tên món có dấu cách.'], ['bún', 'Không bán', 'Chỉ trùng một phần tên món thì vẫn là không bán.']],
         start: 'gia = {"phở": 35000, "bún chả": 30000, "trà đá": 5000}\nmon = input()\n# In giá hoặc Không bán\n',
         sol: 'gia = {"phở": 35000, "bún chả": 30000, "trà đá": 5000}\nmon = input()\nif mon in gia:\n    print(gia[mon])\nelse:\n    print("Không bán")',
         hints: ['Kiểm tra bằng: if mon in gia:', 'Có khóa thì in gia[mon], ngược lại in Không bán.'],
       }),
       prog('u11-n6-c2', 'Đếm bằng từ điển', 'Đếm chữ cái', 'Đọc một dòng chữ. Với mỗi ký tự khác dấu cách, in ký tự và số lần xuất hiện theo mẫu a: 3, mỗi ký tự một dòng, theo thứ tự tăng dần của bảng mã.', 'Đếm xong mới in. sorted(dem) cho danh sách các khóa đã sắp xếp.', {
-        io: [['banana', 'a: 3\nb: 1\nn: 2'], ['a b a', 'a: 2\nb: 1'], ['zZz', 'Z: 1\nz: 2', 'Chữ hoa đứng trước chữ thường trong bảng mã.'], ['x', 'x: 1', 'Thử với một ký tự.']],
+        io: [['banana', 'a: 3\nb: 1\nn: 2'], ['a b a', 'a: 2\nb: 1'], ['zZz', 'Z: 1\nz: 2', 'Chữ hoa đứng trước chữ thường trong bảng mã.'], ['x', 'x: 1', 'Thử với một ký tự.'], ['a', 'a: 1', 'Chỉ có một ký tự.'], ['aA Aa', 'A: 2\na: 2', 'Chữ hoa và chữ thường được đếm riêng.'], ['c b a', 'a: 1\nb: 1\nc: 1', 'Phải in theo thứ tự tăng dần.'], ['1a1 !', '!: 1\n1: 2\na: 1', 'Có chữ số và dấu câu.'], ['zzz', 'z: 3', 'Một ký tự lặp lại nhiều lần.']],
         start: 's = input()\ndem = {}\n# Đếm từng ký tự, bỏ qua dấu cách\n\n# In theo thứ tự đã sắp xếp\n',
         sol: 's = input()\ndem = {}\nfor c in s:\n    if c != " ":\n        dem[c] = dem.get(c, 0) + 1\nfor c in sorted(dem):\n    print(f"{c}: {dem[c]}")',
         hints: ['Mẫu đếm: dem[c] = dem.get(c, 0) + 1', 'Bỏ qua dấu cách bằng if c != " ":', 'Duyệt khi in: for c in sorted(dem):'],
         mustUse: ['for'],
       }),
       prog('u11-n6-c3', 'Giao của hai tập hợp', 'Sở thích chung', 'Hai dòng, mỗi dòng là các số nguyên cách nhau dấu cách. In các số xuất hiện trong cả hai dòng, mỗi số một lần, theo thứ tự tăng dần trên một dòng. Nếu không có số chung, in Không có.', 'Đổi sang set vừa bỏ được số trùng, vừa lấy phần chung bằng một phép &.', {
-        io: [['1 2 3 3\n3 2 9', '2 3'], ['1 2\n5 6', 'Không có'], ['10 9 8\n8 9 10', '8 9 10', 'Kết quả phải xếp theo giá trị số.'], ['5 5 5\n5 5', '5', 'Số lặp lại chỉ in một lần.']],
+        io: [['1 2 3 3\n3 2 9', '2 3'], ['1 2\n5 6', 'Không có'], ['10 9 8\n8 9 10', '8 9 10', 'Kết quả phải xếp theo giá trị số.'], ['5 5 5\n5 5', '5', 'Số lặp lại chỉ in một lần.'], ['1 2\n3 4', 'Không có', 'Không có số chung.'], ['10 9 2\n9 10', '9 10', 'Phải sắp theo giá trị số, 9 đứng trước 10.'], ['5\n5', '5', 'Mỗi dòng chỉ có một số.'], ['-3 -1 2\n-1 -3', '-3 -1', 'Có số âm.'], ['7 7 7\n7 7', '7', 'Số chung bị lặp lại nhiều lần.'], ['10 5\n5 3 -4 11 12 0 10', '5 10', 'Số có hai chữ số và thứ tự tăng dần.']],
         start: 'a = set(map(int, input().split()))\nb = set(map(int, input().split()))\n# Lấy phần chung rồi in theo thứ tự tăng dần\n',
         sol: 'a = set(map(int, input().split()))\nb = set(map(int, input().split()))\nchung = sorted(a & b)\nif chung:\n    print(*chung)\nelse:\n    print("Không có")',
         hints: ['Phần chung của hai tập hợp là a & b.', 'sorted(a & b) cho danh sách tăng dần.', 'print(*chung) in các phần tử cách nhau dấu cách.'],
@@ -130,7 +130,7 @@ export const unit11: CurriculumUnit = {
     ]),
     node(11, 5, 'boss', 'Ải Boss Unit 11: Từ phổ biến nhất', 'Đếm và chọn bằng từ điển', [], [
       prog('u11-n5-boss', 'Boss: Từ phổ biến nhất', 'Boss: Từ phổ biến nhất', 'Viết hàm pho_bien(cau) trả về từ xuất hiện nhiều lần nhất trong câu, không phân biệt chữ hoa với chữ thường (kết quả viết thường). Nếu nhiều từ cùng số lần, trả về từ đứng trước theo thứ tự bảng mã. Câu rỗng thì trả về xâu rỗng.', 'Đếm bằng từ điển, rồi duyệt các từ theo thứ tự đã sắp xếp và chỉ đổi khi số lần LỚN HƠN hẳn. Nhờ vậy khi bằng nhau, từ đứng trước được giữ lại.', {
-        fn: [['pho_bien("con mèo và con chó")', "'con'"], ['pho_bien("Học học nữa học mãi")', "'học'"], ['pho_bien("b a b a")', "'a'", 'Bằng số lần thì chọn từ đứng trước theo bảng mã.'], ['pho_bien("")', "''", 'Câu rỗng trả về xâu rỗng.'], ['pho_bien("  xin   chào xin ")', "'xin'", 'Câu có nhiều dấu cách thừa.']],
+        fn: [['pho_bien("con mèo và con chó")', "'con'"], ['pho_bien("Học học nữa học mãi")', "'học'"], ['pho_bien("b a b a")', "'a'", 'Bằng số lần thì chọn từ đứng trước theo bảng mã.'], ['pho_bien("")', "''", 'Câu rỗng trả về xâu rỗng.'], ['pho_bien("  xin   chào xin ")', "'xin'", 'Câu có nhiều dấu cách thừa.'], ["pho_bien('   ')", "''", 'Câu chỉ có dấu cách.'], ["pho_bien('Xin')", "'xin'", 'Câu chỉ có một từ.'], ["pho_bien('b a c')", "'a'", 'Mọi từ đều xuất hiện một lần.'], ["pho_bien('An an AN binh binh')", "'an'", 'Chữ hoa và chữ thường được tính là một từ.'], ["pho_bien('meo cho cho meo')", "'cho'", 'Hai từ cùng số lần, từ đứng trước theo bảng mã xuất hiện sau.'], ["pho_bien('ga ga meo')", "'ga'", 'Từ phổ biến nhất đứng đầu câu.']],
         reqs: ['Đếm bằng từ điển.', 'Xử lí đúng câu rỗng và trường hợp bằng nhau.'],
         start: 'def pho_bien(cau):\n    dem = {}\n    # Đếm từng từ\n\n    # Chọn từ có số lần lớn nhất\n    return ""\n',
         sol: 'def pho_bien(cau):\n    dem = {}\n    for tu in cau.lower().split():\n        dem[tu] = dem.get(tu, 0) + 1\n    tot = ""\n    for tu in sorted(dem):\n        if tot == "" or dem[tu] > dem[tot]:\n            tot = tu\n    return tot',

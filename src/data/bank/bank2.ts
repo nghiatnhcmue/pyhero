@@ -27,17 +27,17 @@ export const bank2: Exercise[] = [
     fill('b2-10', 'Nhập nhiều số trên một dòng', 'Người dùng nhập 4 6 trên cùng một dòng. Điền để in ra 10:', 'a, b = map(int, input().{{0}}())\nprint(a + b)', ['split', 'strip', 'join', 'int'], 'split() tách dòng thành các phần theo dấu cách, map(int, ...) đổi từng phần sang số nguyên.', { stdin: '4 6' }),
     quiz('b2-11', 'Kiểu dữ liệu của input()', 'Chương trình có dòng x = input(). Người dùng gõ 7 rồi nhấn Enter. Biểu thức x * 3 cho kết quả gì?', ["'777'", '21', '73', 'Báo lỗi'], "x là xâu '7'. Nhân xâu với 3 là lặp lại xâu đó ba lần."),
     prog('b2-12', 'Đổi phút sang giờ', 'Xem phim bao lâu', 'Đọc số phút của một bộ phim (số nguyên). In ra số giờ và số phút lẻ trên một dòng, cách nhau một dấu cách. Ví dụ 135 phút là 2 15.', 'Chia lấy nguyên cho 60 được số giờ, chia lấy dư được số phút lẻ.', {
-      io: [['135', '2 15'], ['60', '1 0'], ['45', '0 45', 'Phim ngắn hơn một giờ.'], ['1440', '24 0', 'Đúng một ngày.']],
+      io: [['135', '2 15'], ['60', '1 0'], ['45', '0 45', 'Phim ngắn hơn một giờ.'], ['1440', '24 0', 'Đúng một ngày.'], ['0', '0 0', 'Phim dài 0 phút.'], ['59', '0 59', 'Còn một phút nữa mới đủ một giờ.'], ['61', '1 1', 'Hơn một giờ đúng một phút.']],
       sol: 'phut = int(input())\nprint(phut // 60, phut % 60)',
       hints: ['Số giờ là phut // 60.', 'Số phút lẻ là phut % 60.'],
     }),
     prog('b2-13', 'Làm tròn số thực', 'Đổi độ C sang độ F', 'Đọc nhiệt độ theo độ C (số thực). In ra nhiệt độ theo độ F, làm tròn 1 chữ số thập phân. Công thức: F = C * 9 / 5 + 32.', 'Dùng float() vì nhiệt độ có thể lẻ, và round(x, 1) để giữ một chữ số thập phân.', {
-      io: [['37', '98.6'], ['0', '32.0'], ['36.6', '97.9', 'Nhiệt độ có phần thập phân.'], ['-40', '-40.0', 'Nhiệt độ âm.']],
+      io: [['37', '98.6'], ['0', '32.0'], ['36.6', '97.9', 'Nhiệt độ có phần thập phân.'], ['-40', '-40.0', 'Nhiệt độ âm.'], ['100', '212.0', 'Nhiệt độ nước sôi.']],
       sol: 'c = float(input())\nprint(round(c * 9 / 5 + 32, 1))',
       hints: ['Đọc số thực bằng float(input()).', 'round(gia_tri, 1) làm tròn một chữ số thập phân.'],
     }),
     prog('b2-14', 'Nhập nhiều số trên một dòng', 'Điểm trung bình ba môn', 'Đọc ba điểm (số thực) trên cùng một dòng, cách nhau dấu cách. In ra điểm trung bình, làm tròn 2 chữ số thập phân.', 'Cộng ba điểm, chia 3 rồi làm tròn.', {
-      io: [['8 7.5 9', '8.17'], ['10 10 10', '10.0'], ['0 5 6.5', '3.83', 'Có một điểm bằng 0.']],
+      io: [['8 7.5 9', '8.17'], ['10 10 10', '10.0'], ['0 5 6.5', '3.83', 'Có một điểm bằng 0.'], ['0 0 0', '0.0', 'Cả ba môn đều 0 điểm.']],
       sol: 'a, b, c = map(float, input().split())\nprint(round((a + b + c) / 3, 2))',
       hints: ['Dùng map(float, input().split()) để nhận ba số thực.', 'Đặt tổng trong ngoặc trước khi chia 3.'],
     }),
@@ -48,12 +48,13 @@ export const bank2: Exercise[] = [
     fill('b2-17', 'Chữ số hàng chục', 'Điền hai phép toán để lấy chữ số hàng chục của n, kết quả là 4:', 'n = 1947\nprint(n {{0}} 10 {{1}} 10)', ['//', '%', '/', '-'], 'n // 10 bỏ chữ số hàng đơn vị, sau đó % 10 lấy chữ số cuối của phần còn lại.'),
     out('b2-18', 'Đổi số thực sang số nguyên', 'int() và round() xử lí phần thập phân khác nhau. Kết quả là gì?', 'x = 6.8\nprint(int(x), round(x), int(-x))', ['6 7 -6', '7 7 -7', '6 7 -7', '6 6 -6'], 'int() bỏ hẳn phần thập phân nên 6.8 thành 6 và -6.8 thành -6. round() làm tròn đến số nguyên gần nhất.'),
     prog('b2-19', 'Tách chữ số', 'Viết ngược số có ba chữ số', 'Đọc vào một số nguyên có đúng ba chữ số, chữ số cuối khác 0. Dùng // và % để in ra số viết theo thứ tự ngược lại.', 'Lấy riêng ba chữ số rồi ghép lại với hàng trăm, chục, đơn vị mới.', {
-      io: [['123', '321'], ['908', '809'], ['555', '555', 'Ba chữ số giống nhau.'], ['101', '101', 'Chữ số hàng chục bằng 0.']],
+      io: [['123', '321'], ['908', '809'], ['555', '555', 'Ba chữ số giống nhau.'], ['101', '101', 'Chữ số hàng chục bằng 0.'], ['999', '999', 'Ba chữ số đều là 9.'], ['109', '901', 'Chữ số hàng chục bằng 0.']],
       sol: 'n = int(input())\ntram = n // 100\nchuc = n // 10 % 10\ndon_vi = n % 10\nprint(don_vi * 100 + chuc * 10 + tram)',
+      rules: [["(operators('//') and operators('%')) or calls('divmod')", 'Dùng // và % để tách các chữ số.']],
       hints: ['Tách hàng trăm, hàng chục, hàng đơn vị vào ba biến.', 'Số mới bằng don_vi * 100 + chuc * 10 + tram.'],
     }),
     prog('b2-20', 'Chia lấy nguyên và lấy dư', 'Đổi tiền lẻ', 'Đọc số tiền (bội của 1000). Đổi ra nhiều tờ 50000 nhất có thể, phần còn lại đổi ra nhiều tờ 10000 nhất, phần còn lại nữa là tờ 1000. In ba số tờ trên một dòng.', 'Sau khi lấy hết tờ lớn, phần dư được chuyển sang loại tờ nhỏ hơn.', {
-      io: [['87000', '1 3 7'], ['50000', '1 0 0'], ['9000', '0 0 9', 'Chỉ dùng được tờ 1000.'], ['249000', '4 4 9', 'Số tiền lớn.']],
+      io: [['87000', '1 3 7'], ['50000', '1 0 0'], ['9000', '0 0 9', 'Chỉ dùng được tờ 1000.'], ['249000', '4 4 9', 'Số tiền lớn.'], ['0', '0 0 0', 'Không có đồng nào.'], ['10000', '0 1 0', 'Đúng một tờ 10000.'], ['49000', '0 4 9', 'Vừa sát mức đổi được một tờ 50000.']],
       sol: 'tien = int(input())\nto50 = tien // 50000\ncon = tien % 50000\nto10 = con // 10000\ncon = con % 10000\nprint(to50, to10, con // 1000)',
       hints: ['Số tờ 50000 là tien // 50000, phần còn lại là tien % 50000.', 'Lặp lại cách đó với tờ 10000 trên phần còn lại.'],
     }),
@@ -63,7 +64,7 @@ export const bank2: Exercise[] = [
       hints: ['Cả hai số đều đọc bằng float().', 'Phép ** được tính trước phép /.'],
     }),
     prog('b2-22', 'Nhập nhiều số trên một dòng', 'Chia đều chi phí', 'Một nhóm đi chơi. Dòng đầu gồm ba khoản chi (số nguyên) cách nhau dấu cách. Dòng sau là số người. In hai dòng: số tiền mỗi người góp (phần nguyên) và số tiền còn thiếu nếu mỗi người chỉ góp đúng số đó.', 'Số tiền còn thiếu chính là số dư của phép chia tổng cho số người.', {
-      io: [['100000 50000 30000\n4', '45000\n0'], ['100 100 100\n7', '42\n6'], ['1 1 1\n5', '0\n3', 'Số người nhiều hơn số tiền.']],
+      io: [['100000 50000 30000\n4', '45000\n0'], ['100 100 100\n7', '42\n6'], ['1 1 1\n5', '0\n3', 'Số người nhiều hơn số tiền.'], ['5000 7000 0\n1', '12000\n0', 'Chỉ có một người thì người đó trả hết.'], ['0 0 0\n3', '0\n0', 'Chuyến đi không tốn tiền.']],
       sol: 'a, b, c = map(int, input().split())\nnguoi = int(input())\ntong = a + b + c\nprint(tong // nguoi)\nprint(tong % nguoi)',
       hints: ['Dùng hai lệnh input(): dòng đầu cần split(), dòng sau thì không.', 'Dùng // cho phần mỗi người và % cho phần còn thiếu.'],
     }),
@@ -71,7 +72,7 @@ export const bank2: Exercise[] = [
   ...level<Exercise>(4, [
     order('b2-23', 'Làm tròn lên bằng phép chia nguyên', 'Mỗi thuyền chở 4 người. Đề cho sẵn khach = 10. Sắp xếp để in ra số thuyền ít nhất cần thuê:', 'cho = 4\nthem = cho - 1\nthuyen = (khach + them) // cho\nprint(thuyen)', '3', 'Cộng thêm cho - 1 trước khi chia nguyên thì phần lẻ được tính thành một thuyền nữa.', { verify: { before: 'khach = 10' } }),
     prog('b2-24', 'Đổi đơn vị thời gian', 'Đồng hồ sau k phút', 'Bây giờ là h giờ m phút (theo đồng hồ 24 giờ). Dòng đầu gồm h và m, dòng sau là k. In giờ và phút sau k phút nữa trên một dòng, cách nhau dấu cách.', 'Đổi hết ra phút, cộng k, lấy dư cho 1440 (số phút của một ngày) rồi đổi ngược lại.', {
-      io: [['7 30\n45', '8 15'], ['23 50\n20', '0 10'], ['0 0\n1440', '0 0', 'Đúng một ngày sau.'], ['12 5\n10000', '10 45', 'Nhiều ngày sau.']],
+      io: [['7 30\n45', '8 15'], ['23 50\n20', '0 10'], ['0 0\n1440', '0 0', 'Đúng một ngày sau.'], ['12 5\n10000', '10 45', 'Nhiều ngày sau.'], ['23 59\n1', '0 0', 'Vừa qua nửa đêm.'], ['10 30\n0', '10 30', 'Không có phút nào trôi qua.'], ['4 8\n3282', '10 50', 'k dài hơn hai ngày.'], ['0 41\n991', '17 12', 'k dài nhiều giờ và lẻ phút.']],
       sol: 'h, m = map(int, input().split())\nk = int(input())\ntong = (h * 60 + m + k) % 1440\nprint(tong // 60, tong % 60)',
       hints: ['Đổi thời điểm hiện tại ra số phút tính từ 0 giờ.', 'Một ngày có 1440 phút, dùng % 1440 để quay lại từ đầu ngày.'],
     }),
@@ -81,12 +82,12 @@ export const bank2: Exercise[] = [
       hints: ['Chữ số hàng trăm là n // 100 % 10.', 'Lưu bốn chữ số vào bốn biến để dùng hai lần.'],
     }),
     prog('b2-26', 'Chia lấy nguyên và lấy dư', 'Xếp sách lên kệ', 'Có n quyển sách, mỗi ngăn xếp được k quyển. Đọc n và k trên một dòng. In ba số trên một dòng: số ngăn xếp đầy, số sách ở ngăn cuối cùng chưa đầy (0 nếu không có), và số ngăn ít nhất cần dùng.', 'Số ngăn cần dùng là phép chia làm tròn lên, tính bằng (n + k - 1) // k.', {
-      io: [['23 5', '4 3 5'], ['20 5', '4 0 4'], ['3 10', '0 3 1', 'Sách chưa đầy một ngăn.'], ['1000 7', '142 6 143', 'Nhiều sách.']],
+      io: [['23 5', '4 3 5'], ['20 5', '4 0 4'], ['3 10', '0 3 1', 'Sách chưa đầy một ngăn.'], ['1000 7', '142 6 143', 'Nhiều sách.'], ['9 1', '9 0 9', 'Mỗi ngăn chỉ xếp được một quyển.']],
       sol: 'n, k = map(int, input().split())\nprint(n // k, n % k, (n + k - 1) // k)',
       hints: ['Hai số đầu là n // k và n % k.', 'Muốn làm tròn lên, cộng thêm k - 1 vào n trước khi chia nguyên.'],
     }),
     prog('b2-27', 'Nhân xâu với số', 'Thanh tiến độ', 'Đọc hai số nguyên xong và tong trên một dòng (0 <= xong <= tong, tong > 0). In thanh tiến độ dài 10 ô: mỗi 10% hoàn thành là một dấu #, phần còn lại là dấu -, sau đó là một dấu cách và số phần trăm (bỏ phần lẻ) kèm dấu %. Ví dụ 3 trên 4 là #######--- 75%.', 'Nhân xâu với số cho phép vẽ phần đã xong và phần còn lại mà không cần vòng lặp.', {
-      io: [['3 4', '#######--- 75%'], ['0 5', '---------- 0%'], ['5 5', '########## 100%', 'Đã xong hết.'], ['1 3', '###------- 33%', 'Phần trăm bị lẻ.']],
+      io: [['3 4', '#######--- 75%'], ['0 5', '---------- 0%'], ['5 5', '########## 100%', 'Đã xong hết.'], ['1 3', '###------- 33%', 'Phần trăm bị lẻ.'], ['1 1', '########## 100%', 'Chỉ có một việc và đã xong.'], ['0 1', '---------- 0%', 'Chỉ có một việc và chưa xong.']],
       sol: 'xong, tong = map(int, input().split())\nphan_tram = xong * 100 // tong\no = phan_tram // 10\nprint("#" * o + "-" * (10 - o) + " " + str(phan_tram) + "%")',
       hints: ['Số phần trăm là xong * 100 // tong.', '"#" * 7 cho ra 7 dấu # liền nhau. Nhớ đổi số phần trăm sang xâu bằng str() khi nối.'],
     }),
@@ -105,6 +106,7 @@ export const bank2: Exercise[] = [
     prog('b2-30', 'Công thức thay cho vòng lặp', 'Tổng các bội số', 'Đọc n và k trên một dòng (1 <= k <= n <= 10 mũ 9). In ra tổng các số chia hết cho k trong khoảng từ 1 đến n. Hãy dùng công thức, không dùng vòng lặp.', 'Các bội của k là k, 2k, ..., mk với m = n // k, nên tổng bằng k * (1 + 2 + ... + m) = k * m * (m + 1) // 2.', {
       io: [['10 3', '18'], ['100 1', '5050'], ['5 5', '5', 'Chỉ có một bội.'], ['1000000000 7', '71428571071428571', 'Số rất lớn, vòng lặp sẽ quá chậm.']],
       sol: 'n, k = map(int, input().split())\nm = n // k\nprint(k * m * (m + 1) // 2)',
+      rules: [["not uses('loop') and not mentions('range')", 'Đề yêu cầu dùng công thức, không dùng vòng lặp.']],
       hints: ['Có m = n // k số chia hết cho k.', 'Đặt k ra ngoài, phần trong ngoặc là tổng 1 + 2 + ... + m = m * (m + 1) // 2.'],
     }),
   ]),

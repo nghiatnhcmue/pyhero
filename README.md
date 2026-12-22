@@ -4,15 +4,22 @@
 
 ## Tính năng nổi bật
 
-- **10 Chuyên đề (Units) hoàn chỉnh**: Biến & `print()`, Kiểu dữ liệu & `input()`, Rẽ nhánh `if-elif-else`, Vòng lặp `for`/`range()`, Vòng lặp `while`/`break`/`continue`, Danh sách `list`, Xâu ký tự `str`, Hàm `def` & Bắt lỗi `try-except`, Thư viện `math` & `random`, Kiểm thử & Gỡ lỗi. Mỗi Unit ghi rõ số bài tương ứng trong SGK Kết nối tri thức và Cánh diều.
-- **Sổ tay kiến thức nhanh**: 53 thẻ kiến thức trực quan có nút **Chạy thử ví dụ** ngay tại chỗ.
+- **23 Chuyên đề (Unit), 161 chặng học**: từ biến & `print()`, rẽ nhánh, vòng lặp, `list`, `str`, hàm & `try-except`, `math` & `random`, kiểm thử & gỡ lỗi, tới từ điển & tập hợp, bảng hai chiều, sắp xếp & tìm kiếm, đệ quy, đồ thị, tham lam, quy hoạch động, tổ hợp, hình học, đường đi ngắn nhất, cấu trúc dữ liệu nâng cao và đọc ghi tệp. Unit nào có trong SGK Tin học (Kết nối tri thức, Cánh diều) thì ghi kèm số bài tương ứng.
+- **Sổ tay kiến thức nhanh**: 143 thẻ kiến thức trực quan có nút **Chạy thử ví dụ** ngay tại chỗ.
 - **6 cơ chế bài tập tương tác**: Điền vào chỗ trống (`[1–4]` phím tắt), Dự đoán Output, Sắp xếp & Thụt lề code (`Parsons Problem`), Bắt lỗi Python kèm dịch Traceback tiếng Việt, Ghép câu lệnh và **Ải Boss viết & chấm code Python thật**.
+- **Kho bài tập**: 1.380 bài có sẵn (60 bài mỗi Unit, 5 mức độ), cộng thêm bài giáo viên soạn được Admin duyệt.
+- **Đội tuyển**: phòng thi tính giờ kiểu OI/ICPC với bộ đề PyHero soạn và danh mục đề thật kèm link gốc. Hết giờ thì code chưa nộp được chấm tự động. Giáo viên ghép đề, giao đề theo khung giờ cho lớp và xem bảng điểm.
+- **Sân chơi (Mini-IDE)**: nhiều tệp, nhập `input()`, bộ test riêng, chạy từng bước xem biến, đo tốc độ, chia sẻ code bằng link.
 - **Vòng lặp giữ chân & Ôn tập**: Đáp án được trộn lại ở mỗi lượt học, trả lời sai đưa về cuối bài để làm lại, Kho lỗi sai ôn cách quãng (đúng 2 lần ở 2 ngày khác nhau mới tính là đã khắc phục), Phòng luyện Hồi tim ❤️, Streak 🔥, Nhiệm vụ hằng ngày, Âm thanh Web Audio synth, Sáng/Tối.
-- **Chế độ Lớp học**: Giáo viên tạo lớp (mã 6 ký tự), giao bài, mở khóa thẳng Unit đang học trên lớp, xem code Ải Boss của học sinh, thống kê lỗi sai phổ biến của cả lớp và xuất bảng điểm CSV chuẩn Excel.
+- **Chế độ Lớp học**:
+  - Dán danh sách từ Excel để tạo tài khoản cho cả lớp một lần, hoặc cho học sinh tự vào bằng mã lớp.
+  - Giao Unit và bài trong Kho kèm hạn nộp. Học sinh thấy việc cần làm ngay trên bản đồ học; giáo viên thấy ai đã xong, ai xong muộn, ai còn thiếu gì và đọc được code đã nộp.
+  - Mở khóa thẳng Unit đang học trên lớp, thống kê lỗi sai phổ biến, xuất bảng điểm CSV mở được bằng Excel.
+- **Tài khoản**: phải đăng nhập, tiến độ lưu trên máy chủ. Người tự học đăng nhập bằng Google hoặc tên đăng nhập và mã PIN, sau này nhập mã lớp thì mang theo tiến độ. Mọi người tự đổi mã PIN, mật khẩu ở mục **Tài khoản**; quên thì giáo viên (hoặc Admin) đặt lại. Tài khoản giáo viên mới phải chờ Admin duyệt.
 
 ## Chạy trên máy cá nhân
 
-Yêu cầu Node.js >= 22 (đã tích hợp `node:sqlite` cho cầu nối API lớp học cục bộ) và Python 3 (nếu chạy script kiểm định học liệu).
+Yêu cầu Node.js >= 22.13 (có sẵn `node:sqlite` cho API lớp học cục bộ) và Python 3 (cho `npm test` và script kiểm định học liệu).
 
 ```powershell
 npm install
@@ -34,11 +41,34 @@ npm test
 npm run build
 ```
 
-`npm run validate-data` chạy mọi đáp án và cả mọi phương án nhiễu: phương án sai mà cho cùng kết quả với đáp án, cách xếp code khác cũng đúng nhưng chưa khai báo, hay thông báo lỗi không khớp Python thật đều bị báo. Code chạy trên trình duyệt và khi kiểm định dùng chung file `public/pyhero-runtime.py`.
+`npm run validate-data` chạy mọi đáp án và cả mọi phương án nhiễu: phương án sai mà cho cùng kết quả với đáp án, cách xếp code khác cũng đúng nhưng chưa khai báo, hay thông báo lỗi không khớp Python thật đều bị báo. Code chạy trên trình duyệt và khi kiểm định dùng chung file `public/pyhero-runtime.py`. Lệnh này cũng chạy luôn bước dò test ở dưới.
+
+### Bộ test của bài viết code
+
+Bài viết code khai báo bằng `prog()`, đề Đội tuyển tự soạn thì bằng `bai()`:
+
+| Trường | Dùng cho |
+| :--- | :--- |
+| `io`, `fn` | Test nhỏ: dữ liệu nhập và kết quả in ra, hoặc lời gọi hàm và giá trị trả về. Có câu gợi ý thì là test ẩn, không có thì hiện trong đề làm ví dụ. |
+| `large` | Dữ liệu lớn đúng bằng giới hạn trong đề. Viết dạng `() => …` để chỉ tạo lúc chấm, trang mở không phải chờ. |
+| `given` | Đề cho sẵn số liệu trong biến: máy chấm đổi giá trị các biến đó rồi chạy lại, bài gõ sẵn kết quả sẽ không đạt. |
+| `final` | Đề yêu cầu đổi giá trị của biến: kiểm tra biến khi chương trình chạy xong. |
+| `rules`, `mustUse` | Yêu cầu về cách viết code, ví dụ `calls('print') == 1`. Các hàm dùng được nằm ở lớp `CodeFacts` trong `public/pyhero-runtime.py`. |
+| `partial` *(chỉ có ở `bai()`)* | Phần trăm số điểm dành cho dữ liệu nhỏ. Câu chia điểm trong đề được viết ra từ chính trường này. |
+
+`npm run check-tests` báo những trường hợp chưa được test, thêm `-- "^b13-"` để chỉ dò các bài có mã bắt đầu bằng `b13-`. Một bài đạt khi:
+
+- Có hàm sinh dữ liệu hợp lệ trong `scripts/test_quality/inputs/`. Script sửa lời giải mẫu thành hàng loạt bài sai (đổi dấu so sánh, lệch 1 đơn vị, bỏ một điều kiện…); bài nào cho kết quả khác lời giải mẫu trên dữ liệu hợp lệ thì phải trượt ít nhất một test.
+- Mỗi giới hạn ghi trong đề có test chạm đúng mốc đó, và không test nào vượt giới hạn.
+- Điều kiện ghi bằng lời (có thể có số âm, giá trị trùng nhau, danh sách rỗng, không được sửa danh sách gốc…) đều có test.
+- Mỗi điều kiện trong lời giải mẫu có test làm nó đúng và test làm nó sai, vì điều kiện chỉ xảy ra một phía nghĩa là còn thiếu một loại dữ liệu.
+- Đề cấm dùng hàm nào hay chia điểm ra sao thì máy chấm làm đúng như vậy.
+
+Giới hạn không thể đạt tới, điều kiện không bao giờ đổi, hoặc câu mà script hiểu sai, thì ghi vào `scripts/test_quality/notes.py` kèm lý do. Bài mức 4, 5 trong Kho và mọi bài Đội tuyển, VNOI còn được so với lời giải thứ hai viết theo cách khác trong `scripts/cross_check/`.
 
 ## Tài khoản Test Mẫu (Tự động khởi tạo)
 
-Khi khởi động ứng dụng, hệ thống tự động tạo sẵn bộ tài khoản mẫu cho cả 3 vai trò (có nút đăng nhập **1 chạm** trên giao diện `/classroom`, `/teacher` và `/admin`):
+Khi khởi động ứng dụng, hệ thống tự động tạo sẵn bộ tài khoản mẫu cho cả 3 vai trò (có nút đăng nhập **1 chạm** ở màn hình đăng nhập):
 
 | Vai trò | Đường dẫn | Mã lớp | Tên đăng nhập | Mật khẩu / PIN |
 | :--- | :--- | :--- | :--- | :--- |
@@ -46,19 +76,19 @@ Khi khởi động ứng dụng, hệ thống tự động tạo sẵn bộ tài
 | **Giáo viên (`GV`)** | `/teacher` | `DEMO10` *(chủ lớp)* | `gv` | `gv123456` |
 | **Học sinh (`HS`)** | `/classroom` | `DEMO10` | `hs` *(hoặc `hs2`, `hs3`)* | `1234` |
 
-> Đặt `DISABLE_DEMO_ACCOUNTS=1` trong biến môi trường nếu muốn tắt tự tạo tài khoản mẫu trên môi trường production.
+> **Trước khi cho người thật dùng, hãy tắt tài khoản mẫu**: mật khẩu ở bảng trên là công khai và tài khoản `admin` có toàn quyền. Đăng nhập bằng Admin thật rồi tắt ở `/admin` → **Cấu hình Google & Hệ thống**, hoặc đặt biến môi trường `DISABLE_DEMO_ACCOUNTS=1`. Đã đặt biến này thì trang Admin không bật lại được.
 
-## Đăng nhập bằng Google (Google OAuth 2.0 / OIDC)
+## Đăng nhập bằng Google
 
-Backend Worker xác thực chữ ký **RS256 JWT** trực tiếp từ Google JWKS (`https://www.googleapis.com/oauth2/v3/certs`) qua Web Crypto API ở endpoint `POST /api/auth/google`:
+Nút Google dùng **Firebase Auth** khi có Firebase Web API Key và Project ID, nếu không thì dùng **Google Identity Services** với OAuth Client ID. Worker tự kiểm tra chữ ký **RS256 JWT** của token ở endpoint `POST /api/auth/google`.
 
-1. Tạo OAuth 2.0 Web Client ID trên Google Cloud Console, thêm Authorized JavaScript origins (`http://localhost:5174`, `http://localhost:5173`, và URL `https://pyhero.<subdomain>.workers.dev`).
-2. Sao chép `.dev.vars.example` thành `.dev.vars` (hoặc cấu hình Environment Variables trên Cloudflare Workers):
+1. Vào `/admin` → **Cấu hình Google & Hệ thống**, dán cấu hình Firebase (hoặc OAuth Client ID) và danh sách email được cấp quyền Admin. Thay đổi có hiệu lực ngay, không cần deploy lại.
+2. Thêm tên miền đang chạy vào **Authorized domains** của Firebase (hoặc Authorized JavaScript origins của OAuth Client ID).
+3. Có thể đặt sẵn bằng biến môi trường thay cho bước 1: sao chép `.dev.vars.example` thành `.dev.vars` (hoặc cấu hình Environment Variables trên Cloudflare Workers):
    ```ini
    GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
    ADMIN_EMAILS=admin@example.com
    ```
-3. Giao diện `/classroom`, `/teacher` và `/admin` sẽ tự động hiển thị nút Google Identity Services chính thức.
 
 ## Triển khai lên Cloudflare Workers + D1
 
@@ -69,9 +99,11 @@ npx wrangler login
 # 2. Kiểm tra build Worker không cần đăng nhập
 npm run cf:dry-run
 
-# 3. Tự động tạo D1 pyhero-db, cập nhật wrangler.toml, chạy migration, build & deploy
+# 3. Dò bài còn thiếu test (có thì dừng), tạo D1 pyhero-db, cập nhật wrangler.toml, chạy migration, build & deploy
 npm run cf:deploy
 ```
+
+Cơ sở dữ liệu đang chạy tự thêm bảng và cột còn thiếu ở lần gọi đầu tiên sau khi triển khai, không cần chạy lệnh nâng cấp. Khi sửa cấu trúc, sửa cả `server/lib.ts` (hoặc `server/contestRoutes.ts`) lẫn `migrations/0001_init.sql`; `npm test` sẽ báo nếu hai bên lệch nhau.
 
 Để gắn `GOOGLE_CLIENT_ID` và `ADMIN_EMAILS` trên Cloudflare Workers:
 

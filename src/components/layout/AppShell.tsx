@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
+import { CircleUserRound, LogOut } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore.tsx';
+import { AccountDialog } from '../auth/AccountDialog.tsx';
 import { StudentAvatarMedallion } from '../icons/HeroAvatars.tsx';
 import {
   BoltGem3DIcon,
@@ -22,6 +23,27 @@ import {
   TrophyPodium3DIcon,
 } from '../icons/PyHeroIcons.tsx';
 
+/** Tên ghi sẵn trong index.html, dùng cho bản đồ học */
+const APP_TITLE = document.title;
+
+const AccountActions: React.FC<{ className: string; onAccount: () => void; onSignOut: () => void }> = ({
+  className,
+  onAccount,
+  onSignOut,
+}) => {
+  const button = `flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border bg-white/80 dark:bg-[#0E1726] py-1.5 text-[11px] font-black text-slate-600 dark:text-slate-300 cursor-pointer ${className}`;
+  return (
+    <div className="flex gap-1.5">
+      <button type="button" onClick={onAccount} className={`${button} hover:text-sky-700 dark:hover:text-sky-300`}>
+        <CircleUserRound className="h-3.5 w-3.5" /> Tài khoản
+      </button>
+      <button type="button" onClick={onSignOut} className={`${button} hover:text-rose-600`}>
+        <LogOut className="h-3.5 w-3.5" /> Đăng xuất
+      </button>
+    </div>
+  );
+};
+
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {
     state,
@@ -34,6 +56,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     signOutTeacher,
   } = useAppStore();
   const location = useLocation();
+  const [showAccount, setShowAccount] = useState(false);
   const isWideRoute =
     location.pathname.startsWith('/teacher') ||
     location.pathname.startsWith('/admin') ||
@@ -55,10 +78,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     },
     { to: '/playground', label: 'Sân chơi', Icon: NavPlayground3DIcon, badge: 0, desktopOnly: false, visible: true },
     { to: '/team', label: 'Đội tuyển', Icon: TrophyPodium3DIcon, badge: 0, desktopOnly: false, visible: true },
-    { to: '/classroom', label: 'Lớp học', Icon: NavClassroom3DIcon, badge: 0, desktopOnly: false, visible: true },
-    { to: '/teacher', label: 'Giáo viên', Icon: NavTeacher3DIcon, badge: 0, desktopOnly: true, visible: isTeacherSession },
+    // Mỗi phiên chỉ có một trong hai: học sinh xem lớp của mình, giáo viên quản lý lớp
+    { to: '/classroom', label: 'Lớp học', Icon: NavClassroom3DIcon, badge: 0, desktopOnly: false, visible: !isTeacherSession },
+    { to: '/teacher', label: 'Giáo viên', Icon: NavTeacher3DIcon, badge: 0, desktopOnly: false, visible: isTeacherSession },
     { to: '/admin', label: 'Quản trị', Icon: NavAdmin3DIcon, badge: 0, desktopOnly: true, visible: isAdminSession },
   ];
+
+  // Mở nhiều thẻ trình duyệt thì nhìn tên là biết thẻ nào
+  const pageName = location.pathname === '/' ? '' : navItems.find((item) => item.to === location.pathname)?.label;
+  useEffect(() => {
+    document.title = pageName ? `${pageName} — PyHero` : APP_TITLE;
+  }, [pageName]);
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[#F7F9FC] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100">
@@ -116,19 +146,29 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   </div>
                   <div className="text-slate-600 dark:text-slate-400 font-bold truncate">
                     {state.studentSession.classroom.code} •{' '}
-                    <span className={syncStatus === 'error' ? 'text-rose-600' : 'text-emerald-600 dark:text-emerald-400'}>
-                      {syncStatus === 'syncing' ? 'Đang lưu...' : syncStatus === 'error' ? 'Chưa đồng bộ' : 'Đã lưu mây'}
+                    <span
+                      className={
+                        syncStatus === 'error' || syncStatus === 'expired'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-emerald-600 dark:text-emerald-400'
+                      }
+                    >
+                      {syncStatus === 'syncing'
+                        ? 'Đang lưu...'
+                        : syncStatus === 'expired'
+                          ? 'Hết phiên'
+                          : syncStatus === 'error'
+                            ? 'Chưa đồng bộ'
+                            : 'Đã lưu mây'}
                     </span>
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => void signOutStudent()}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-200 dark:border-sky-800 bg-white/80 dark:bg-[#0E1726] py-1.5 text-[11px] font-black text-slate-600 dark:text-slate-300 hover:text-rose-600 cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Đăng xuất
-              </button>
+              <AccountActions
+                className="border-sky-200 dark:border-sky-800"
+                onAccount={() => setShowAccount(true)}
+                onSignOut={() => void signOutStudent()}
+              />
             </div>
           </div>
         ) : (
@@ -154,13 +194,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                     </div>
                   </div>
                 </NavLink>
-                <button
-                  type="button"
-                  onClick={() => void signOutTeacher()}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-purple-200 dark:border-purple-800 bg-white/80 dark:bg-[#0E1726] py-1.5 text-[11px] font-black text-slate-600 dark:text-slate-300 hover:text-rose-600 cursor-pointer"
-                >
-                  <LogOut className="h-3.5 w-3.5" /> Đăng xuất
-                </button>
+                <AccountActions
+                  className="border-purple-200 dark:border-purple-800"
+                  onAccount={() => setShowAccount(true)}
+                  onSignOut={() => void signOutTeacher()}
+                />
               </div>
             </div>
           )
@@ -217,17 +255,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 <span>{state.hearts}</span>
               </NavLink>
 
-              {isTeacherSession && (
-                <NavLink
-                  to="/teacher"
-                  title="Cổng Giáo viên"
-                  aria-label="Cổng Giáo viên"
-                  className="md:hidden p-1.5 rounded-2xl border-2 border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/40 shadow-[0_2px_0_#E9D5FF] dark:shadow-[0_2px_0_#581C87] active:translate-y-[1px]"
-                >
-                  <NavTeacher3DIcon size={16} />
-                </NavLink>
-              )}
-
               {isAdminSession && (
                 <NavLink
                   to="/admin"
@@ -241,12 +268,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
               <button
                 type="button"
-                onClick={() => void (state.studentSession ? signOutStudent() : signOutTeacher())}
-                title="Đăng xuất"
-                aria-label="Đăng xuất"
+                onClick={() => setShowAccount(true)}
+                title="Tài khoản và đăng xuất"
+                aria-label="Tài khoản và đăng xuất"
                 className="md:hidden p-1.5 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300 shadow-[0_2px_0_#CBD5E1] dark:shadow-[0_2px_0_#090F1A] cursor-pointer"
               >
-                <LogOut className="h-4 w-4" />
+                <CircleUserRound className="h-4 w-4" />
               </button>
 
               <button
@@ -271,6 +298,21 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </header>
 
         <main className={`flex-1 w-full ${isWideRoute ? 'max-w-7xl' : 'max-w-6xl'} mx-auto px-4 sm:px-6 py-6`}>
+          {syncStatus === 'expired' && state.studentSession && (
+            <div
+              role="alert"
+              className="mb-5 rounded-2xl border-2 border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm font-bold text-rose-800 dark:text-rose-200"
+            >
+              <span>Phiên đăng nhập đã hết hạn nên phần vừa học chưa được lưu. Đăng nhập lại để lưu tiếp.</span>
+              <button
+                type="button"
+                onClick={() => void signOutStudent()}
+                className="rounded-xl border-2 border-rose-300 dark:border-rose-700 bg-white dark:bg-[#131F2E] px-3 py-1.5 text-xs font-black cursor-pointer"
+              >
+                Đăng nhập lại
+              </button>
+            </div>
+          )}
           {children}
         </main>
       </div>
@@ -279,7 +321,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#101927]/95 backdrop-blur border-t-2 border-slate-200 dark:border-slate-800 safe-bottom">
         <div className="grid grid-cols-6">
           {navItems
-            .filter((item) => !item.desktopOnly)
+            .filter((item) => item.visible && !item.desktopOnly)
             .map((item) => {
               const Icon = item.Icon;
             return (
@@ -308,6 +350,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </div>
       </nav>
 
+      {showAccount && <AccountDialog onClose={() => setShowAccount(false)} />}
     </div>
   );
 };

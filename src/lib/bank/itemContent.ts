@@ -53,6 +53,16 @@ export function isExerciseLevel(value: unknown): value is ExerciseLevel {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5;
 }
 
+/** Bỏ các ô phương án để trống mà vẫn giữ đúng đáp án đã đánh dấu */
+export function compactOptions(options: string[], correctIndex: number): { options: string[]; correctIndex: number } {
+  const filled = options.map((o) => o.trim());
+  if (!filled[correctIndex]) throw new ItemContentError('Phương án được đánh dấu đúng đang để trống.');
+  return {
+    options: filled.filter(Boolean),
+    correctIndex: filled.slice(0, correctIndex).filter(Boolean).length,
+  };
+}
+
 type Raw = Record<string, unknown>;
 
 const isRecord = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);

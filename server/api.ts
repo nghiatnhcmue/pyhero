@@ -1,17 +1,21 @@
 import { BOSS_NODE_IDS, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
+import { assignmentProgress } from '../src/lib/engine/assignments.ts';
+import { PIN_FORMAT, STUDENT_USERNAME_FORMAT } from '../src/lib/roster.ts';
 import {
   deleteAuthorStatements,
   deleteClassroomStatements,
   handleBankApi,
   loadItemResults,
+  loadPassedItems,
   sanitizeAssignedItems,
   saveItemResults,
 } from './bankRoutes.ts';
 import { contestCleanupStatements, ensureContestSchema, handleContestApi } from './contestRoutes.ts';
-import type { D1DatabaseLike, Env } from './d1Types.ts';
+import type { D1DatabaseLike, D1PreparedStatementLike, Env } from './d1Types.ts';
 import { verifyGoogleIdToken } from './googleAuth.ts';
 import {
   HttpError,
+  MAX_TESTS_PER_ITEM,
   TEACHER_PENDING_MESSAGE,
   assertTeacherActive,
   checkOrigin,
@@ -25,6 +29,7 @@ import {
   getSession,
   hashSecret,
   json,
+  pastTime,
   pruneExpiredSessions,
   randomHex,
   readJson,
@@ -36,15 +41,23 @@ import {
   str,
   verifySecret,
 } from './lib.ts';
-import { ensureDemoAccounts } from './seed.ts';
+import {
+  DEMO_ACCOUNT_IDS,
+  DEMO_ADMIN_ID,
+  DEMO_CLASS_ID,
+  ensureDemoAccounts,
+  revokeDemoSessionStatements,
+  revokeDemoSessionsOnce,
+} from './seed.ts';
 import { getRuntimeSettings, updateRuntimeSettings } from './settings.ts';
 
 const VALID_UNIT_IDS: ReadonlySet<string> = new Set(UNIT_IDS);
 /** Một lượt đồng bộ có thể kèm code của nhiều bài vừa làm */
 const SYNC_BODY_LIMIT = 512 * 1024;
 const SAFE_AVATARS = new Set(['bibi']);
-const DEMO_ACCOUNT_IDS = ['t_demo_admin', 't_demo_gv', 'st_demo_hs', 'st_demo_hs2', 'st_demo_hs3'];
 const DEMO_ACCOUNT_SET = new Set(DEMO_ACCOUNT_IDS);
+/** Lớp tự học dùng chung cho mọi người chưa vào lớp thầy cô: không thuộc riêng giáo viên nào */
+const SELF_STUDY_CODE = 'TUHOC';
 
 interface TeacherRow {
   id: string;
@@ -91,6 +104,17 @@ interface ProgressRow {
   mistake_stats_json: string;
   client_state_json?: string;
   updated_at: string;
+}
+
+/** Tiến độ một chặng lưu trong completed_nodes_json */
+interface SavedNode {
+  bestAccuracy?: number;
+  xpEarned?: number;
+  /** Lần làm gần nhất */
+  completedAt?: string;
+  /** Lần đầu xong: học lại sau hạn không biến bài nộp đúng hạn thành nộp muộn */
+  firstAt?: string;
+  attempts?: number;
 }
 
 interface CloudMistakeRecord {
@@ -148,6 +172,25 @@ function parseJsonSafe<T>(raw: string | null | undefined, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+/** Số trong khoảng cho phép; giá trị không phải số thì dùng mặc định thay vì ghi NaN vào cơ sở dữ liệu */
+function boundedNumber(value: unknown, min: number, max: number, fallback: number): number {
+  const n = value === null || value === undefined ? NaN : Number(value);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+}
+
+/** Hạn nộp là một ngày có thật, dạng "2026-09-30". Không gửi thì không có hạn. */
+function parseDueDate(value: unknown): string | null {
+  const raw = str(value, 40);
+  if (!raw) return null;
+  const day = raw.slice(0, 10);
+  const time = /^\d{4}-\d{2}-\d{2}(T|$)/.test(raw) ? Date.parse(`${day}T00:00:00.000Z`) : NaN;
+  // Date.parse chấp nhận 30/02 và tự đổi sang tháng 3, nên phải so lại
+  if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== day) {
+    throw new HttpError(400, 'Hạn nộp không hợp lệ.');
+  }
+  return day;
 }
 
 function sanitizeUnitIds(list: unknown): string[] {
@@ -274,6 +317,42 @@ async function allocateUniqueStudentUsername(
     }
   }
   return `${clean.slice(0, 24)}_${randomHex(3)}`;
+}
+
+/** Chuyển học sinh sang lớp khác, giữ nguyên tiến độ. Tên đăng nhập có thể đổi nếu lớp mới đã có người dùng tên đó. */
+async function moveStudentToClass(db: D1DatabaseLike, student: StudentRow, target: ClassroomRow): Promise<StudentRow> {
+  const username = await allocateUniqueStudentUsername(db, target.id, student.username);
+  await db.batch([
+    db.prepare('UPDATE students SET classroom_id = ?, username = ? WHERE id = ?').bind(target.id, username, student.id),
+    db.prepare('UPDATE item_results SET classroom_id = ? WHERE student_id = ?').bind(target.id, student.id),
+    db.prepare('UPDATE boss_submissions SET classroom_id = ? WHERE student_id = ?').bind(target.id, student.id),
+  ]);
+  return { ...student, classroom_id: target.id, username };
+}
+
+/** Tài khoản học sinh gắn với một tài khoản Google, ưu tiên tài khoản học gần đây nhất */
+async function findGoogleStudent(
+  db: D1DatabaseLike,
+  profile: { sub: string; email: string },
+  classroomId?: string,
+): Promise<StudentRow | null> {
+  return db
+    .prepare(
+      `SELECT s.* FROM students s LEFT JOIN student_progress p ON p.student_id = s.id
+       WHERE (s.google_sub = ? OR LOWER(s.email) = ?) AND (? IS NULL OR s.classroom_id = ?)
+       ORDER BY p.updated_at DESC, s.created_at DESC LIMIT 1`,
+    )
+    .bind(profile.sub, profile.email, classroomId ?? null, classroomId ?? null)
+    .first<StudentRow>();
+}
+
+/** Xóa lớp cùng tài khoản, tiến độ, bài giao và kết quả thi của lớp */
+async function removeClassroom(db: D1DatabaseLike, cls: { id: string; code: string }): Promise<void> {
+  if (cls.code === SELF_STUDY_CODE) {
+    throw new HttpError(400, 'Đây là lớp chung của mọi người tự học nên không xóa được.');
+  }
+  await ensureContestSchema(db);
+  await db.batch([...deleteClassroomStatements(db, cls.id), ...contestCleanupStatements(db, { classroomId: cls.id })]);
 }
 
 async function requireTeacherClassroom(db: D1DatabaseLike, teacherId: string, classroomId: string): Promise<ClassroomRow> {
@@ -404,10 +483,16 @@ function mergeClientState(prevRaw: CloudClientState, incomingRaw: unknown): Clou
 
 /** Tạo lớp Tự học Đám mây (TUHOC) khi có người học chọn tự học mà chưa vào lớp thầy cô */
 async function ensureSelfStudyClassroom(db: D1DatabaseLike): Promise<ClassroomRow> {
-  const existing = await db.prepare("SELECT * FROM classrooms WHERE code = 'TUHOC'").first<ClassroomRow>();
+  const existing = await db.prepare('SELECT * FROM classrooms WHERE code = ?').bind(SELF_STUDY_CODE).first<ClassroomRow>();
   if (existing) return existing;
-  const anyTeacher = await db.prepare('SELECT id FROM teachers ORDER BY is_admin DESC LIMIT 1').first<{ id: string }>();
-  let ownerId = anyTeacher?.id;
+  // Chỉ Admin đứng tên lớp này: giáo viên thường không được thấy toàn bộ người tự học. Ưu tiên Admin thật hơn Admin mẫu.
+  const admin = await db
+    .prepare(
+      "SELECT id FROM teachers WHERE is_admin = 1 AND COALESCE(status, 'active') = 'active' ORDER BY id = ?, created_at LIMIT 1",
+    )
+    .bind(DEMO_ADMIN_ID)
+    .first<{ id: string }>();
+  let ownerId = admin?.id;
   const now = new Date().toISOString();
   if (!ownerId) {
     ownerId = 't_system_self';
@@ -423,14 +508,14 @@ async function ensureSelfStudyClassroom(db: D1DatabaseLike): Promise<ClassroomRo
     .prepare(
       'INSERT OR IGNORE INTO classrooms (id, code, name, teacher_id, allow_self_join, unlocked_units_json, created_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
     )
-    .bind('cls_self_study', 'TUHOC', 'Tự học Đám mây PyHero', ownerId, '[]', now)
+    .bind('cls_self_study', SELF_STUDY_CODE, 'Tự học Đám mây PyHero', ownerId, '[]', now)
     .run();
-  return (await db.prepare("SELECT * FROM classrooms WHERE code = 'TUHOC'").first<ClassroomRow>())!;
+  return (await db.prepare('SELECT * FROM classrooms WHERE code = ?').bind(SELF_STUDY_CODE).first<ClassroomRow>())!;
 }
 
 async function findClassroomByCode(db: D1DatabaseLike, code: string): Promise<ClassroomRow | null> {
   if (!code) return null;
-  if (code === 'TUHOC') return ensureSelfStudyClassroom(db);
+  if (code === SELF_STUDY_CODE) return ensureSelfStudyClassroom(db);
   return db.prepare('SELECT * FROM classrooms WHERE code = ?').bind(code).first<ClassroomRow>();
 }
 
@@ -508,6 +593,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     const settings = await getRuntimeSettings(db, env);
     if (settings.demoAccountsEnabled) {
       await ensureDemoAccounts(db);
+    } else {
+      await revokeDemoSessionsOnce(db);
     }
 
     // ---------------- AUTH CHUNG ----------------
@@ -566,6 +653,59 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     }
 
     // ---------------- GOOGLE OAUTH ----------------
+    if (path === '/api/auth/account' && method === 'PATCH') {
+      const session = await getSession(db, request);
+      if (!session) throw new HttpError(401, 'Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập.');
+      await requireRole(db, request, session.role);
+      const id = session.subjectId;
+      if (DEMO_ACCOUNT_SET.has(id)) {
+        throw new HttpError(403, 'Đây là tài khoản mẫu dùng chung nên không đổi được tên và mật khẩu.');
+      }
+      const body = await readJson<{ displayName?: string; currentSecret?: string; newSecret?: string }>(request);
+      const isStudent = session.role === 'student';
+      const st = isStudent ? await db.prepare('SELECT * FROM students WHERE id = ?').bind(id).first<StudentRow>() : null;
+      const teacher = isStudent ? null : await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(id).first<TeacherRow>();
+      const account = st ?? teacher;
+      if (!account) throw new HttpError(404, 'Không tìm thấy tài khoản.');
+
+      const updates: D1PreparedStatementLike[] = [];
+      const table = isStudent ? 'students' : 'teachers';
+      if (body.displayName !== undefined) {
+        const displayName = str(body.displayName, 80);
+        if (displayName.length < 2) throw new HttpError(400, 'Tên hiển thị cần ít nhất 2 ký tự.');
+        if (st) {
+          const cls = await db.prepare('SELECT code FROM classrooms WHERE id = ?').bind(st.classroom_id).first<{ code: string }>();
+          if (cls?.code !== SELF_STUDY_CODE) {
+            throw new HttpError(403, 'Tên trong lớp do thầy/cô quản lý. Hãy nhờ thầy/cô sửa giúp.');
+          }
+        }
+        updates.push(db.prepare(`UPDATE ${table} SET display_name = ? WHERE id = ?`).bind(displayName, id));
+        account.display_name = displayName;
+      }
+      if (body.newSecret !== undefined) {
+        const next = isStudent ? str(body.newSecret, 12) : String(body.newSecret);
+        if (isStudent && !PIN_FORMAT.test(next)) throw new HttpError(400, 'Mã PIN mới cần 4–8 ký tự chữ hoặc số.');
+        if (!isStudent && next.length < 8) throw new HttpError(400, 'Mật khẩu mới cần ít nhất 8 ký tự.');
+        const rateKey = `p:${id}`;
+        await checkRateLimit(db, rateKey);
+        const current = isStudent ? str(body.currentSecret, 20) : String(body.currentSecret ?? '');
+        if (!(await verifySecret(current, st?.pin_hash ?? teacher!.pass_hash, account.salt))) {
+          await recordFailure(db, rateKey);
+          throw new HttpError(400, isStudent ? 'Mã PIN hiện tại chưa đúng.' : 'Mật khẩu hiện tại chưa đúng.');
+        }
+        await clearFailures(db, rateKey);
+        const { hash, salt } = await hashSecret(next);
+        updates.push(
+          db.prepare(`UPDATE ${table} SET ${isStudent ? 'pin_hash' : 'pass_hash'} = ?, salt = ? WHERE id = ?`).bind(hash, salt, id),
+          // Các máy khác phải đăng nhập lại bằng mã mới
+          db.prepare('DELETE FROM sessions WHERE subject_id = ? AND token_hash != ?').bind(id, session.tokenHash),
+        );
+      }
+      if (updates.length === 0) throw new HttpError(400, 'Chưa có thay đổi nào để lưu.');
+      await db.batch(updates);
+      return json({ success: true, ...(st ? { student: serializeStudentPublic(st) } : { teacher: serializeTeacherPublic(teacher!) }) });
+    }
+
     if (path === '/api/auth/google' && method === 'POST') {
       if (!settings.googleClientId && !settings.firebaseProjectId) {
         throw new HttpError(
@@ -585,7 +725,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           mistakeStats?: Record<string, number>;
           clientState?: unknown;
         };
-      }>(request);
+      }>(request, SYNC_BODY_LIMIT);
 
       const profile = await verifyGoogleIdToken(
         String(body.idToken || ''),
@@ -668,12 +808,25 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       // Google Student Flow
       const classCode = str(body.classCode, 12).toUpperCase();
       if (classCode) {
-        const cls = await findClassroomByCode(db, classCode);
+        let cls = await findClassroomByCode(db, classCode);
         if (!cls) throw new HttpError(404, 'Không tìm thấy lớp học với mã này. Hãy hỏi lại thầy/cô nhé.');
-        let student = await db
-          .prepare('SELECT * FROM students WHERE classroom_id = ? AND (google_sub = ? OR LOWER(email) = ?) LIMIT 1')
-          .bind(cls.id, profile.sub, profile.email)
-          .first<StudentRow>();
+        let student = await findGoogleStudent(db, profile, cls.id);
+
+        // Đã học bằng tài khoản Google này ở nơi khác thì dùng tiếp tài khoản đó, đừng tạo một tài khoản trống
+        if (!student && cls.code === SELF_STUDY_CODE) {
+          // Tự học rồi đã chuyển vào lớp thầy cô, nay đăng nhập lại ở mục Tự học (lựa chọn mặc định)
+          student = await findGoogleStudent(db, profile);
+          const current = student
+            ? await db.prepare('SELECT * FROM classrooms WHERE id = ?').bind(student.classroom_id).first<ClassroomRow>()
+            : null;
+          if (current) cls = current;
+          else student = null;
+        } else if (!student && Number(cls.allow_self_join) === 1) {
+          // Đang tự học, nay nhập mã lớp thầy cô ngay ở màn đăng nhập
+          const selfStudy = await ensureSelfStudyClassroom(db);
+          const learner = await findGoogleStudent(db, profile, selfStudy.id);
+          if (learner) student = await moveStudentToClass(db, learner, cls);
+        }
 
         if (!student) {
           if (Number(cls.allow_self_join) !== 1) {
@@ -685,7 +838,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           const now = new Date().toISOString();
           const initXp = Math.max(0, Math.min(1_000_000, Number(body.initialProgress?.xp || 0) || 0));
           const initStreak = Math.max(0, Math.min(3650, Number(body.initialProgress?.streak || 0) || 0));
-          const initHearts = Math.max(0, Math.min(5, Number(body.initialProgress?.hearts ?? 5)));
+          const initHearts = boundedNumber(body.initialProgress?.hearts, 0, 5, 5);
           const initNodes = JSON.stringify(body.initialProgress?.completedNodes || {});
           const initMistakes = JSON.stringify(body.initialProgress?.mistakeStats || {});
           const initClientState = JSON.stringify(sanitizeClientState(body.initialProgress?.clientState));
@@ -702,7 +855,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
               .bind(studentId, initXp, initStreak, initHearts, initNodes, initMistakes, initClientState, now),
           ]);
           student = (await db.prepare('SELECT * FROM students WHERE id = ?').bind(studentId).first<StudentRow>())!;
-        } else if (student.google_sub !== profile.sub || student.email !== profile.email) {
+        }
+        if (student.google_sub !== profile.sub || student.email !== profile.email) {
           await db
             .prepare('UPDATE students SET google_sub = ?, email = ? WHERE id = ?')
             .bind(profile.sub, profile.email, student.id)
@@ -723,10 +877,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         });
       }
 
-      const existingStudent = await db
-        .prepare('SELECT * FROM students WHERE google_sub = ? OR LOWER(email) = ? ORDER BY created_at DESC LIMIT 1')
-        .bind(profile.sub, profile.email)
-        .first<StudentRow>();
+      const existingStudent = await findGoogleStudent(db, profile);
       if (!existingStudent) {
         return fail(428, 'Hãy nhập Mã lớp (6 ký tự, VD: DEMO10) rồi bấm Vào lớp bằng Google lần đầu.', {
           needsClassCode: true,
@@ -912,7 +1063,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       return json(
         {
           success: true,
-          teacher: { id, username, displayName, email, isAdmin: isAdmin === 1 },
+          teacher: { id, username, displayName, email, isAdmin: isAdmin === 1, status: 'active' },
         },
         201,
       );
@@ -920,7 +1071,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
     const adminTeacherMatch = path.match(/^\/api\/admin\/teachers\/([^/]+)$/);
     if (adminTeacherMatch && method === 'PATCH') {
-      const { admin } = await requireAdmin(db, request);
+      const { admin, session } = await requireAdmin(db, request);
       const targetId = adminTeacherMatch[1];
       const target = await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(targetId).first<TeacherRow>();
       if (!target) throw new HttpError(404, 'Không tìm thấy tài khoản giáo viên.');
@@ -975,9 +1126,13 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           .bind(nextIsAdmin, nextStatus, nextDisplayName, target.id)
           .run();
       }
-      // Thu hồi quyền: khóa/đưa về chờ duyệt hoặc hạ quyền Admin thì buộc đăng nhập lại
-      if (nextStatus !== 'active' || (Number(target.is_admin) === 1 && nextIsAdmin !== 1)) {
-        await db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(target.id).run();
+      // Đổi mật khẩu, khóa, đưa về chờ duyệt hoặc hạ quyền Admin thì buộc đăng nhập lại ở mọi máy,
+      // trừ phiên của Admin đang tự đổi mật khẩu cho mình
+      if (body.password !== undefined || nextStatus !== 'active' || (Number(target.is_admin) === 1 && nextIsAdmin !== 1)) {
+        await db
+          .prepare('DELETE FROM sessions WHERE subject_id = ? AND token_hash != ?')
+          .bind(target.id, session.tokenHash)
+          .run();
       }
 
       const updated = (await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(target.id).first<TeacherRow>())!;
@@ -990,15 +1145,23 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       if (targetId === admin.id) {
         throw new HttpError(400, 'Không thể tự xóa tài khoản Admin đang đăng nhập.');
       }
+      if (targetId === DEMO_ADMIN_ID && settings.demoAccountsEnabled) {
+        throw new HttpError(
+          400,
+          'Khi còn bật Tài khoản Mẫu, tài khoản này sẽ tự được tạo lại. Hãy tắt “Tài khoản Mẫu 1 chạm” trong Cấu hình hệ thống trước.',
+        );
+      }
       const target = await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(targetId).first<TeacherRow>();
       if (!target) throw new HttpError(404, 'Không tìm thấy tài khoản giáo viên.');
 
       const clsRows = await db
-        .prepare('SELECT id FROM classrooms WHERE teacher_id = ?')
-        .bind(targetId)
+        .prepare('SELECT id FROM classrooms WHERE teacher_id = ? AND code != ?')
+        .bind(targetId, SELF_STUDY_CODE)
         .all<{ id: string }>();
       await ensureContestSchema(db);
       await db.batch([
+        // Lớp tự học là của chung: giao lại cho Admin đang thao tác, không xóa theo người đứng tên
+        db.prepare('UPDATE classrooms SET teacher_id = ? WHERE teacher_id = ? AND code = ?').bind(admin.id, targetId, SELF_STUDY_CODE),
         ...clsRows.results.flatMap((c) => [...deleteClassroomStatements(db, c.id), ...contestCleanupStatements(db, { classroomId: c.id })]),
         ...deleteAuthorStatements(db, targetId),
         db.prepare('DELETE FROM contest_sets WHERE teacher_id = ?').bind(targetId),
@@ -1012,15 +1175,16 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (adminClassMatch && method === 'DELETE') {
       await requireAdmin(db, request);
       const classId = adminClassMatch[1];
-      const cls = await db.prepare('SELECT id FROM classrooms WHERE id = ?').bind(classId).first();
+      const cls = await db.prepare('SELECT id, code FROM classrooms WHERE id = ?').bind(classId).first<{ id: string; code: string }>();
       if (!cls) throw new HttpError(404, 'Không tìm thấy lớp học.');
-      await ensureContestSchema(db);
-      await db.batch([...deleteClassroomStatements(db, classId), ...contestCleanupStatements(db, { classroomId: classId })]);
+      await removeClassroom(db, cls);
       return json({ success: true });
     }
 
     if (path === '/api/admin/reset-demo' && method === 'POST') {
       await requireAdmin(db, request);
+      await ensureContestSchema(db);
+      await db.batch(contestCleanupStatements(db, { classroomId: DEMO_CLASS_ID }));
       await ensureDemoAccounts(db, true);
       return json({ success: true });
     }
@@ -1063,9 +1227,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         await ensureDemoAccounts(db);
       } else {
         // Thu hồi ngay các phiên đăng nhập của tài khoản mẫu để mật khẩu công khai không còn dùng được
-        await db.batch(
-          DEMO_ACCOUNT_IDS.map((id) => db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(id)),
-        );
+        await db.batch(revokeDemoSessionStatements(db));
       }
       return json({ success: true, settings: updated });
     }
@@ -1076,8 +1238,14 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       // Chống spam yêu cầu: mỗi IP chỉ gửi vài yêu cầu mỗi 15 phút
       const regKey = `r:${clientIp(request)}`;
       await checkRateLimit(db, regKey, 5);
-      if (settings.teacherInviteCode && !safeEqual(str(body.inviteCode, 100), settings.teacherInviteCode)) {
-        throw new HttpError(403, 'Mã mời Giáo viên chưa đúng.');
+      if (settings.teacherInviteCode) {
+        // Đếm riêng số lần nhập sai mã mời, để không dò mã được mà cũng không trừ vào lượt gửi yêu cầu
+        const inviteKey = `i:${clientIp(request)}`;
+        await checkRateLimit(db, inviteKey);
+        if (!safeEqual(str(body.inviteCode, 100), settings.teacherInviteCode)) {
+          await recordFailure(db, inviteKey);
+          throw new HttpError(403, 'Mã mời Giáo viên chưa đúng.');
+        }
       }
       const username = str(body.username, 40).toLowerCase();
       if (!/^[a-z0-9._-]{2,40}$/.test(username)) {
@@ -1225,6 +1393,16 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       return json({ success: true, classroom: serializeClassroom(updated!) });
     }
 
+    if (classMatch && method === 'DELETE') {
+      const s = await requireRole(db, request, 'teacher');
+      const cls = await requireTeacherClassroom(db, s.subjectId, classMatch[1]);
+      if (cls.id === DEMO_CLASS_ID && settings.demoAccountsEnabled) {
+        throw new HttpError(400, 'Đây là lớp mẫu dùng chung nên không xóa được khi tài khoản mẫu còn bật.');
+      }
+      await removeClassroom(db, cls);
+      return json({ success: true });
+    }
+
     const classStudentsMatch = path.match(/^\/api\/teacher\/classes\/([^/]+)\/students$/);
     if (classStudentsMatch && method === 'POST') {
       const s = await requireRole(db, request, 'teacher');
@@ -1234,10 +1412,10 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const username = str(body.username, 40).toLowerCase();
       const pin = str(body.pin, 12);
       if (displayName.length < 2) throw new HttpError(400, 'Họ tên học sinh cần ít nhất 2 ký tự.');
-      if (!/^[a-z0-9._-]{2,40}$/.test(username)) {
+      if (!STUDENT_USERNAME_FORMAT.test(username)) {
         throw new HttpError(400, 'Tên đăng nhập học sinh gồm 2–40 ký tự không dấu, số, ., _, -.');
       }
-      if (!/^[a-zA-Z0-9]{4,8}$/.test(pin)) {
+      if (!PIN_FORMAT.test(pin)) {
         throw new HttpError(400, 'Mã PIN cần 4–8 ký tự chữ hoặc số.');
       }
       const dup = await db
@@ -1279,7 +1457,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       await requireTeacherClassroom(db, s.subjectId, st.classroom_id);
       const body = await readJson<{ pin?: string }>(request);
       const pin = str(body.pin, 12);
-      if (!/^[a-zA-Z0-9]{4,8}$/.test(pin)) throw new HttpError(400, 'Mã PIN mới cần 4–8 ký tự chữ hoặc số.');
+      if (!PIN_FORMAT.test(pin)) throw new HttpError(400, 'Mã PIN mới cần 4–8 ký tự chữ hoặc số.');
       const { hash, salt } = await hashSecret(pin);
       await db.batch([
         db.prepare('UPDATE students SET pin_hash = ?, salt = ? WHERE id = ?').bind(hash, salt, st.id),
@@ -1288,10 +1466,61 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       return json({ success: true });
     }
 
-    const deleteStudentMatch = path.match(/^\/api\/teacher\/students\/([^/]+)$/);
-    if (deleteStudentMatch && method === 'DELETE') {
+    const bossCodeMatch = path.match(/^\/api\/teacher\/students\/([^/]+)\/boss$/);
+    if (bossCodeMatch && method === 'GET') {
       const s = await requireRole(db, request, 'teacher');
-      const st = await db.prepare('SELECT * FROM students WHERE id = ?').bind(deleteStudentMatch[1]).first<StudentRow>();
+      const st = await db.prepare('SELECT * FROM students WHERE id = ?').bind(bossCodeMatch[1]).first<StudentRow>();
+      if (!st) throw new HttpError(404, 'Không tìm thấy học sinh.');
+      await requireTeacherClassroom(db, s.subjectId, st.classroom_id);
+      // Mỗi ải lấy một bài: bài đạt gần nhất, chưa đạt thì bài nộp gần nhất
+      const res = await db
+        .prepare(
+          `SELECT * FROM (
+             SELECT b.*, ROW_NUMBER() OVER (PARTITION BY node_id ORDER BY passed DESC, created_at DESC) AS pick
+             FROM boss_submissions b WHERE student_id = ?
+           ) WHERE pick = 1 ORDER BY created_at DESC`,
+        )
+        .bind(st.id)
+        .all<BossSubRow>();
+      return json({
+        success: true,
+        submissions: res.results.map((b) => ({
+          id: b.id,
+          nodeId: b.node_id,
+          code: b.code,
+          passedTests: Number(b.passed_tests),
+          totalTests: Number(b.total_tests),
+          passed: Number(b.passed) === 1,
+          createdAt: b.created_at,
+        })),
+      });
+    }
+
+    const studentMatch = path.match(/^\/api\/teacher\/students\/([^/]+)$/);
+    if (studentMatch && method === 'PATCH') {
+      const s = await requireRole(db, request, 'teacher');
+      const st = await db.prepare('SELECT * FROM students WHERE id = ?').bind(studentMatch[1]).first<StudentRow>();
+      if (!st) throw new HttpError(404, 'Không tìm thấy học sinh.');
+      await requireTeacherClassroom(db, s.subjectId, st.classroom_id);
+      const body = await readJson<{ displayName?: string; username?: string }>(request);
+      const displayName = body.displayName === undefined ? st.display_name : str(body.displayName, 80);
+      const username = body.username === undefined ? st.username : str(body.username, 40).toLowerCase();
+      if (displayName.length < 2) throw new HttpError(400, 'Họ tên học sinh cần ít nhất 2 ký tự.');
+      if (!STUDENT_USERNAME_FORMAT.test(username)) {
+        throw new HttpError(400, 'Tên đăng nhập học sinh gồm 2–40 ký tự không dấu, số, ., _, -.');
+      }
+      const dup = await db
+        .prepare('SELECT id FROM students WHERE classroom_id = ? AND username = ? AND id != ?')
+        .bind(st.classroom_id, username, st.id)
+        .first();
+      if (dup) throw new HttpError(409, 'Tên đăng nhập này đã tồn tại trong lớp.');
+      await db.prepare('UPDATE students SET display_name = ?, username = ? WHERE id = ?').bind(displayName, username, st.id).run();
+      return json({ success: true, student: serializeStudentPublic({ ...st, display_name: displayName, username }) });
+    }
+
+    if (studentMatch && method === 'DELETE') {
+      const s = await requireRole(db, request, 'teacher');
+      const st = await db.prepare('SELECT * FROM students WHERE id = ?').bind(studentMatch[1]).first<StudentRow>();
       if (!st) throw new HttpError(404, 'Không tìm thấy học sinh.');
       await requireTeacherClassroom(db, s.subjectId, st.classroom_id);
       await ensureContestSchema(db);
@@ -1331,7 +1560,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const now = new Date().toISOString();
       const requireBoss = body.requireBoss ? 1 : 0;
       const targetXp = Math.max(0, Math.min(10000, Number(body.targetXp || 0) || 0));
-      const dueAt = body.dueAt ? str(body.dueAt, 40) : null;
+      const dueAt = parseDueDate(body.dueAt);
 
       const stmts = [
         db
@@ -1361,14 +1590,30 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       );
     }
 
-    const delAssignMatch = path.match(/^\/api\/teacher\/assignments\/([^/]+)$/);
-    if (delAssignMatch && method === 'DELETE') {
+    const assignMatch = path.match(/^\/api\/teacher\/assignments\/([^/]+)$/);
+    if (assignMatch && (method === 'DELETE' || method === 'PATCH')) {
       const s = await requireRole(db, request, 'teacher');
-      const asg = await db.prepare('SELECT * FROM assignments WHERE id = ?').bind(delAssignMatch[1]).first<AssignmentRow>();
+      const asg = await db.prepare('SELECT * FROM assignments WHERE id = ?').bind(assignMatch[1]).first<AssignmentRow>();
       if (!asg) throw new HttpError(404, 'Không tìm thấy bài giao.');
       await requireTeacherClassroom(db, s.subjectId, asg.classroom_id);
-      await db.prepare('DELETE FROM assignments WHERE id = ?').bind(asg.id).run();
-      return json({ success: true });
+      if (method === 'DELETE') {
+        await db.prepare('DELETE FROM assignments WHERE id = ?').bind(asg.id).run();
+        return json({ success: true });
+      }
+      const body = await readJson<{ title?: string; dueAt?: string | null; requireBoss?: boolean }>(request);
+      const title = body.title === undefined ? asg.title : str(body.title, 120);
+      if (title.length < 2) throw new HttpError(400, 'Tiêu đề bài giao cần ít nhất 2 ký tự.');
+      const next: AssignmentRow = {
+        ...asg,
+        title,
+        due_at: body.dueAt === undefined ? asg.due_at : parseDueDate(body.dueAt),
+        require_boss: body.requireBoss === undefined ? asg.require_boss : body.requireBoss ? 1 : 0,
+      };
+      await db
+        .prepare('UPDATE assignments SET title = ?, due_at = ?, require_boss = ? WHERE id = ?')
+        .bind(next.title, next.due_at, next.require_boss, asg.id)
+        .run();
+      return json({ success: true, assignment: serializeAssignment(next) });
     }
 
     const dashboardMatch = path.match(/^\/api\/teacher\/classes\/([^/]+)\/dashboard$/);
@@ -1376,7 +1621,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const s = await requireRole(db, request, 'teacher');
       const cls = await requireTeacherClassroom(db, s.subjectId, dashboardMatch[1]);
 
-      const [studentsRes, assignmentsRes, bossRes] = await Promise.all([
+      const assignmentsRes = await db
+        .prepare('SELECT * FROM assignments WHERE classroom_id = ? ORDER BY created_at DESC')
+        .bind(cls.id)
+        .all<AssignmentRow>();
+      const assignments = assignmentsRes.results.map(serializeAssignment);
+      const [studentsRes, bossRes, passedItems] = await Promise.all([
         db
           .prepare(
             `SELECT s.id, s.username, s.display_name, s.avatar, s.created_at,
@@ -1403,32 +1653,13 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
             mistake_stats_json: string;
             progress_updated_at: string | null;
           }>(),
-        db.prepare('SELECT * FROM assignments WHERE classroom_id = ? ORDER BY created_at DESC').bind(cls.id).all<AssignmentRow>(),
         db
-          .prepare('SELECT * FROM boss_submissions WHERE classroom_id = ? ORDER BY created_at DESC LIMIT 200')
+          .prepare('SELECT student_id, COUNT(DISTINCT node_id) AS n FROM boss_submissions WHERE classroom_id = ? GROUP BY student_id')
           .bind(cls.id)
-          .all<BossSubRow>(),
+          .all<{ student_id: string; n: number }>(),
+        loadPassedItems(db, cls.id, assignments.flatMap((a) => a.itemIds)),
       ]);
-
-      const subsByStudent = new Map<string, ReturnType<typeof serializeBossSub>[]>();
-      function serializeBossSub(b: BossSubRow) {
-        return {
-          id: b.id,
-          nodeId: b.node_id,
-          code: b.code,
-          passedTests: Number(b.passed_tests),
-          totalTests: Number(b.total_tests),
-          passed: Number(b.passed) === 1,
-          createdAt: b.created_at,
-        };
-      }
-      for (const b of bossRes.results) {
-        const list = subsByStudent.get(b.student_id) || [];
-        if (!list.some((x) => x.nodeId === b.node_id)) {
-          list.push(serializeBossSub(b));
-          subsByStudent.set(b.student_id, list);
-        }
-      }
+      const bossCounts = new Map(bossRes.results.map((b) => [b.student_id, Number(b.n)]));
 
       const mistakeCounter = new Map<string, number>();
       const students = studentsRes.results.map((st) => {
@@ -1438,7 +1669,6 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           const n = Number(count || 0);
           if (n > 0) mistakeCounter.set(exId, (mistakeCounter.get(exId) || 0) + n);
         }
-        const subs = subsByStudent.get(st.id) || [];
         return {
           id: st.id,
           username: st.username,
@@ -1450,7 +1680,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           completedNodes,
           completedCount: Object.keys(completedNodes).length,
           bossPassedCount: Object.keys(completedNodes).filter((id) => BOSS_NODE_IDS.has(id)).length,
-          bossSubmissions: subs,
+          bossSubmissionCount: bossCounts.get(st.id) ?? 0,
           updatedAt: st.progress_updated_at || st.created_at,
         };
       });
@@ -1463,7 +1693,17 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       return json({
         success: true,
         classroom: serializeClassroom(cls),
-        assignments: assignmentsRes.results.map(serializeAssignment),
+        assignments: assignments.map((a) => ({
+          ...a,
+          doneCount: students.filter(
+            (st) =>
+              assignmentProgress(
+                a,
+                (id) => Boolean(st.completedNodes[id]),
+                (id) => Boolean(passedItems.get(st.id)?.has(id)),
+              ).finished,
+          ).length,
+        })),
         students,
         commonMistakes,
       });
@@ -1485,7 +1725,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           mistakeStats?: Record<string, number>;
           clientState?: unknown;
         };
-      }>(request);
+      }>(request, SYNC_BODY_LIMIT);
 
       const code = str(body.classCode, 12).toUpperCase();
       const cls = await findClassroomByCode(db, code);
@@ -1498,10 +1738,10 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const username = str(body.username, 40).toLowerCase();
       const pin = str(body.pin, 12);
       if (displayName.length < 2) throw new HttpError(400, 'Họ và tên cần ít nhất 2 ký tự.');
-      if (!/^[a-z0-9._-]{2,40}$/.test(username)) {
+      if (!STUDENT_USERNAME_FORMAT.test(username)) {
         throw new HttpError(400, 'Tên đăng nhập cần 2–40 ký tự viết liền không dấu (chữ, số, ., _, -).');
       }
-      if (!/^[a-zA-Z0-9]{4,8}$/.test(pin)) {
+      if (!PIN_FORMAT.test(pin)) {
         throw new HttpError(400, 'Mã PIN cần 4–8 ký tự chữ hoặc số.');
       }
 
@@ -1519,7 +1759,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const avatar = sanitizeAvatar(body.avatar);
       const initXp = Math.max(0, Math.min(1_000_000, Number(body.initialProgress?.xp || 0) || 0));
       const initStreak = Math.max(0, Math.min(3650, Number(body.initialProgress?.streak || 0) || 0));
-      const initHearts = Math.max(0, Math.min(5, Number(body.initialProgress?.hearts ?? 5)));
+      const initHearts = boundedNumber(body.initialProgress?.hearts, 0, 5, 5);
       const initNodes = JSON.stringify(body.initialProgress?.completedNodes || {});
       const initMistakes = JSON.stringify(body.initialProgress?.mistakeStats || {});
       const initClientState = JSON.stringify(sanitizeClientState(body.initialProgress?.clientState));
@@ -1627,13 +1867,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         throw new HttpError(403, 'Lớp học này đang khóa tự tham gia.');
       }
 
-      const nextUsername = await allocateUniqueStudentUsername(db, targetCls.id, st.username);
-      await db.batch([
-        db.prepare('UPDATE students SET classroom_id = ?, username = ? WHERE id = ?').bind(targetCls.id, nextUsername, st.id),
-        db.prepare('UPDATE item_results SET classroom_id = ? WHERE student_id = ?').bind(targetCls.id, st.id),
-        db.prepare('UPDATE boss_submissions SET classroom_id = ? WHERE student_id = ?').bind(targetCls.id, st.id),
-      ]);
-      const updatedSt = (await db.prepare('SELECT * FROM students WHERE id = ?').bind(st.id).first<StudentRow>())!;
+      const updatedSt = await moveStudentToClass(db, st, targetCls);
       const payload = await buildStudentClassroomPayload(db, updatedSt, targetCls);
       return json({
         success: true,
@@ -1654,7 +1888,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         streak?: number;
         hearts?: number;
         avatar?: string;
-        completedNodes?: Record<string, { bestAccuracy?: number; xpEarned?: number; completedAt?: string; attempts?: number }>;
+        completedNodes?: Record<string, SavedNode>;
         mistakeStats?: Record<string, number>;
         clientState?: unknown;
         itemResults?: unknown;
@@ -1669,15 +1903,13 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }
 
       const existing = await db.prepare('SELECT * FROM student_progress WHERE student_id = ?').bind(st.id).first<ProgressRow>();
-      const prevNodes = parseJsonSafe<Record<string, { bestAccuracy?: number; xpEarned?: number; completedAt?: string; attempts?: number }>>(
-        existing?.completed_nodes_json,
-        {},
-      );
+      const prevNodes = parseJsonSafe<Record<string, SavedNode>>(existing?.completed_nodes_json, {});
       const prevMistakes = parseJsonSafe<Record<string, number>>(existing?.mistake_stats_json, {});
       const prevClientState = parseJsonSafe<CloudClientState>(existing?.client_state_json, {});
       const mergedClientState = mergeClientState(prevClientState, body.clientState);
 
       const mergedNodes = { ...prevNodes };
+      const syncedAt = new Date().toISOString();
       if (body.completedNodes && typeof body.completedNodes === 'object') {
         for (const [nodeId, info] of Object.entries(body.completedNodes)) {
           if (!info || typeof info !== 'object') continue;
@@ -1685,7 +1917,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           mergedNodes[nodeId] = {
             bestAccuracy: Math.max(Number(prev?.bestAccuracy || 0), Number(info.bestAccuracy || 0)),
             xpEarned: Math.max(Number(prev?.xpEarned || 0), Number(info.xpEarned || 0)),
-            completedAt: info.completedAt || prev?.completedAt || new Date().toISOString(),
+            completedAt: info.completedAt || prev?.completedAt || syncedAt,
+            firstAt: prev?.firstAt || prev?.completedAt || pastTime(info.completedAt, syncedAt),
             attempts: Math.max(Number(prev?.attempts || 0), Number(info.attempts || 1)),
           };
         }
@@ -1707,7 +1940,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         body.streak === undefined
           ? Number(existing?.streak || 0)
           : Math.max(0, Math.min(3650, Number(body.streak) || 0));
-      const nextHearts = Math.max(0, Math.min(5, Number(body.hearts ?? existing?.hearts ?? 5)));
+      const nextHearts = boundedNumber(body.hearts, 0, 5, Number(existing?.hearts ?? 5));
       const now = new Date().toISOString();
 
       await db
@@ -1769,7 +2002,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         throw new HttpError(400, 'Mã ải Boss không hợp lệ.');
       }
       const code = String(body.code ?? '').slice(0, 16_000);
-      const totalTests = Math.max(1, Math.min(20, Number(body.totalTests || 1) || 1));
+      const totalTests = Math.max(1, Math.min(MAX_TESTS_PER_ITEM, Number(body.totalTests || 1) || 1));
       const passedTests = Math.max(0, Math.min(totalTests, Number(body.passedTests || 0) || 0));
       const passed = body.passed ? 1 : 0;
       const id = `bs_${randomHex(8)}`;

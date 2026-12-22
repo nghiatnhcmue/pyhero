@@ -52,6 +52,12 @@ export const bank22: Exercise[] = [
           ['nho_hon_gan_nhat([])', '[]', 'Danh sách rỗng.'],
           ['nho_hon_gan_nhat([3, 3, 2])', '[2, 2, -1]', 'Bằng nhau chưa phải là nhỏ hơn hẳn.'],
           ['nho_hon_gan_nhat([5, 6, 7, 2])', '[2, 2, 2, -1]', 'Một số nhỏ trả lời cho nhiều số trước đó.'],
+          ['nho_hon_gan_nhat([5])', '[-1]', 'Chỉ có một số.'],
+          ['nho_hon_gan_nhat([3, 2, 1])', '[2, 1, -1]', 'Dãy giảm dần.'],
+          ['nho_hon_gan_nhat([2, 2])', '[-1, -1]', 'Hai số bằng nhau thì không nhỏ hơn hẳn.'],
+          ['nho_hon_gan_nhat([10, 9])', '[9, -1]', 'Phải so theo giá trị số.'],
+          ['nho_hon_gan_nhat([4, 7, 7, 5, 3])', '[3, 5, 5, 3, -1]', 'Nhiều số cùng chờ một số nhỏ hơn.'],
+          ['nho_hon_gan_nhat([-3, 0, -5])', '[-5, -5, -1]', 'Có số âm.'],
         ],
         large: [
           [
@@ -80,6 +86,12 @@ export const bank22: Exercise[] = [
           ['co_chu_trinh(3, [])', 'False', 'Không có cạnh nào.'],
           ['co_chu_trinh(3, [(0, 1), (1, 0)])', 'True', 'Hai cạnh cùng nối một cặp đỉnh tạo thành vòng.'],
           ['co_chu_trinh(2, [(0, 0)])', 'True', 'Cạnh nối một đỉnh với chính nó là chu trình.'],
+          ['co_chu_trinh(1, [])', 'False', 'Chỉ có một đỉnh.'],
+          ['co_chu_trinh(5, [(0, 1), (2, 3), (3, 4), (4, 2)])', 'True', 'Vòng nằm ở phần không chứa đỉnh 0.'],
+          ['co_chu_trinh(4, [(3, 2), (2, 1), (1, 0), (0, 3)])', 'True', 'Cạnh cuối cùng khép kín vòng.'],
+          ['co_chu_trinh(6, [(0, 1), (2, 3), (4, 5), (1, 2), (3, 4)])', 'False', 'Sáu đỉnh nối thành một hàng, không có vòng.'],
+          ['co_chu_trinh(4, [(0, 1), (0, 2), (0, 3)])', 'False', 'Mọi cạnh cùng nối với một đỉnh.'],
+          ['co_chu_trinh(7, [(4, 0)])', 'False', 'Chỉ có một cạnh, ghi từ số lớn về số nhỏ.'],
         ],
         large: [
           [
@@ -157,6 +169,13 @@ export const bank22: Exercise[] = [
           ['max_cua_so([4, 2, 1], 1)', '[4, 2, 1]'],
           ['max_cua_so([5, 5, 5], 2)', '[5, 5]', 'Các số bằng nhau.'],
           ['max_cua_so([-5, -2, -8, -1], 2)', '[-2, -2, -1]', 'Mọi số đều âm.'],
+          ['max_cua_so([5], 1)', '[5]', 'Chỉ có một phần tử.'],
+          ['max_cua_so([1, 2, 3], 3)', '[3]', 'Cửa sổ dài bằng cả danh sách.'],
+          ['max_cua_so([5, 4, 3, 2], 2)', '[5, 4, 3]', 'Dãy giảm dần nên số lớn nhất luôn rời cửa sổ.'],
+          ['max_cua_so([9, 1, 1, 1, 8], 3)', '[9, 1, 8]', 'Số lớn nhất vừa ra khỏi cửa sổ.'],
+          ['max_cua_so([9, 10, 8], 2)', '[10, 10]', 'Phải so theo giá trị số.'],
+          ['max_cua_so([1, 2, 3, 4], 2)', '[2, 3, 4]', 'Dãy tăng dần.'],
+          ['max_cua_so([-1, -7, -4], 2)', '[-1, -4]', 'Số lớn nhất nằm ở đầu danh sách và là số âm.'],
         ],
         large: [
           [
@@ -184,12 +203,19 @@ export const bank22: Exercise[] = [
           ['kich_thuoc_nhom(3, [("G", 0, 1), ("G", 0, 1), ("H", 0)])', '[2]', 'Gộp hai bạn đã cùng nhóm không làm tăng kích thước.'],
           ['kich_thuoc_nhom(2, [("H", 1)])', '[1]', 'Chưa gộp thì nhóm có 1 người.'],
           ['kich_thuoc_nhom(3, [("G", 0, 2)])', '[]', 'Không có lệnh hỏi nào.'],
+          ["kich_thuoc_nhom(1, [('H', 0)])", '[1]', 'Chỉ có một học sinh.'],
+          ["kich_thuoc_nhom(3, [('G', 0, 0), ('H', 0)])", '[1]', 'Gộp một học sinh với chính mình.'],
+          ["kich_thuoc_nhom(4, [('G', 0, 1), ('G', 2, 3), ('G', 1, 2), ('H', 3), ('H', 0)])", '[4, 4]', 'Gộp hai nhóm hai học sinh.'],
+          ["kich_thuoc_nhom(5, [('G', 4, 3), ('G', 3, 2), ('G', 2, 4), ('H', 4), ('H', 0)])", '[3, 1]', 'Lệnh gộp cuối không làm nhóm lớn thêm.'],
+          ['kich_thuoc_nhom(3, [])', '[]', 'Không có lệnh nào.'],
+          ["kich_thuoc_nhom(6, [('G', 5, 3), ('H', 3), ('H', 3)])", '[2, 2]', 'Hỏi cùng một em hai lần.'],
+          ["kich_thuoc_nhom(5, [('G', 0, 1), ('G', 1, 2), ('G', 3, 0), ('H', 3), ('H', 2)])", '[4, 4]', 'Một em lẻ được gộp với nhóm đã có ba em.'],
         ],
         large: [
           [
-            'sum(kich_thuoc_nhom(5000, [("G", i, i + 1) for i in range(4999)] + [("H", 0), ("H", 4999)]))',
-            '10000',
-            '5000 đỉnh nối thành chuỗi dài.',
+            'sum(kich_thuoc_nhom(9999, [("G", i, i + 1) for i in range(9998)] + [("H", 0), ("H", 9998)]))',
+            '19998',
+            '9999 em được gộp dần thành một nhóm.',
           ],
         ],
         sol: 'def kich_thuoc_nhom(n, lenh):\n    cha = list(range(n))\n    sl = [1] * n\n\n    def tim(x):\n        while cha[x] != x:\n            cha[x] = cha[cha[x]]\n            x = cha[x]\n        return x\n\n    kq = []\n    for bo in lenh:\n        if bo[0] == "G":\n            a, b = tim(bo[1]), tim(bo[2])\n            if a != b:\n                if sl[a] < sl[b]:\n                    a, b = b, a\n                cha[b] = a\n                sl[a] += sl[b]\n        else:\n            kq.append(sl[tim(bo[1])])\n    return kq',
@@ -211,6 +237,11 @@ export const bank22: Exercise[] = [
           ['dem_tien_to(["a", "ab", "abc"], ["", "a", "abcd"])', '[3, 3, 0]', 'Tiền tố rỗng khớp với mọi từ.'],
           ['dem_tien_to([], ["a", ""])', '[0, 0]', 'Từ điển rỗng.'],
           ['dem_tien_to(["cat", "car", "dog"], ["ca", "do", "z"])', '[2, 1, 0]'],
+          ["dem_tien_to(['an'], [])", '[]', 'Không có truy vấn nào.'],
+          ["dem_tien_to(['an', 'an'], ['an'])", '[2]', 'Từ trùng nhau được đếm riêng.'],
+          ["dem_tien_to(['an'], ['anh'])", '[0]', 'Tiền tố dài hơn từ.'],
+          ["dem_tien_to(['ban', 'an'], ['an'])", '[1]', 'Phần khớp nằm ở cuối từ thì không tính.'],
+          ["dem_tien_to(['An', 'an'], ['a', 'A'])", '[1, 1]', 'Chữ hoa khác chữ thường.'],
         ],
         large: [
           [
@@ -275,6 +306,13 @@ export const bank22: Exercise[] = [
           ['hinh_chu_nhat([])', '0', 'Không có cột nào.'],
           ['hinh_chu_nhat([0, 0, 0])', '0', 'Mọi cột đều cao 0.'],
           ['hinh_chu_nhat([2, 1, 2])', '3', 'Hình chữ nhật cao 1 kéo dài cả 3 cột.'],
+          ['hinh_chu_nhat([5])', '5', 'Chỉ có một cột.'],
+          ['hinh_chu_nhat([2, 2, 2])', '6', 'Các cột bằng nhau.'],
+          ['hinh_chu_nhat([1, 2, 3, 4])', '6', 'Các cột cao dần.'],
+          ['hinh_chu_nhat([4, 3, 2, 1])', '6', 'Các cột thấp dần.'],
+          ['hinh_chu_nhat([5, 0, 5])', '5', 'Cột cao 0 chia đôi biểu đồ.'],
+          ['hinh_chu_nhat([3, 5, 5, 3])', '12', 'Hình lớn nhất trải ra cả hai phía cột cao.'],
+          ['hinh_chu_nhat([9, 10])', '18', 'Phải so theo giá trị số.'],
         ],
         large: [
           ['hinh_chu_nhat([i % 100 + 1 for i in range(20000)])', '20000', '20000 cột: duyệt hai vòng lặp sẽ quá chậm.'],
@@ -299,6 +337,13 @@ export const bank22: Exercise[] = [
           ['dem_nghich_the([5, 4, 3, 2, 1])', '10', 'Dãy giảm hoàn toàn có n*(n-1)//2 cặp.'],
           ['dem_nghich_the([2, 2, 1])', '2', 'Các số bằng nhau không tính là nghịch thế.'],
           ['dem_nghich_the([1000000000, -5, 100])', '2', 'Giá trị lớn và âm cần nén hạng trước.'],
+          ['dem_nghich_the([])', '0', 'Danh sách rỗng.'],
+          ['dem_nghich_the([2, 1])', '1', 'Chỉ có hai số.'],
+          ['dem_nghich_the([2, 2, 2])', '0', 'Các số bằng nhau không phải là nghịch thế.'],
+          ['dem_nghich_the([2, 1, 2, 1])', '3', 'Có số lặp lại.'],
+          ['dem_nghich_the([10, 9, 100, 8])', '4', 'Phải so theo giá trị số.'],
+          ['dem_nghich_the([-1, -5, -3])', '2', 'Chỉ có số âm.'],
+          ['dem_nghich_the([0, -1, 0, -2])', '4', 'Có số âm và hai số 0.'],
         ],
         large: [
           [
@@ -326,6 +371,14 @@ export const bank22: Exercise[] = [
           ['truy_van_max([-5, -2, -9], [("M", 0, 2), ("S", 1, -10), ("M", 0, 2)])', '[-2, -5]', 'Mọi phần tử đều âm.'],
           ['truy_van_max([7], [("M", 0, 0)])', '[7]', 'Chỉ có một phần tử.'],
           ['truy_van_max([3, 1, 2], [("S", 0, 9)])', '[]', 'Không có lệnh hỏi.'],
+          ["truy_van_max([9, 1, 2], [('S', 0, 0), ('M', 0, 2)])", '[2]', 'Số lớn nhất vừa bị thay.'],
+          ["truy_van_max([3, 7, 6, 5, 4, 8], [('M', 1, 4), ('M', 2, 4), ('M', 0, 5), ('M', 5, 5)])", '[7, 6, 8, 8]', 'Hỏi đoạn ở giữa, đoạn đầy đủ và đoạn một phần tử.'],
+          ["truy_van_max([1, 2, 3], [('S', 1, 9), ('S', 1, 0), ('M', 0, 2), ('M', 1, 1)])", '[3, 0]', 'Một phần tử được gán hai lần.'],
+          ["truy_van_max([9, 10], [('M', 0, 1)])", '[10]', 'Phải so theo giá trị số.'],
+          ["truy_van_max([-7, -3, -8, -1], [('M', 0, 2), ('M', 2, 2)])", '[-3, -8]', 'Chỉ có số âm.'],
+          ["truy_van_max([11, -3], [('S', 1, 6), ('S', 1, 0), ('M', 0, 1)])", '[11]', 'Chỉ có hai số, số sau được gán hai lần.'],
+          ["truy_van_max([4, 2], [('M', 0, 1), ('M', 1, 1), ('S', 1, -2), ('M', 0, 0), ('S', 0, -9), ('M', 0, 1)])", '[4, 2, 4, -2]', 'Gán và hỏi xen kẽ trên hai số.'],
+          ["truy_van_max([0, 0, -1], [('M', 0, 2), ('S', 1, -5), ('M', 1, 2)])", '[0, -1]', 'Có số 0, số âm và số trùng nhau.'],
         ],
         large: [
           [
@@ -356,6 +409,12 @@ export const bank22: Exercise[] = [
           ['tra_cuu_tu([("D", ""), ("A", "a"), ("D", "")])', '[False, True]', 'Tiền tố rỗng khi từ điển trống.'],
           ['tra_cuu_tu([("A", "cat"), ("T", "cat"), ("T", "ca"), ("T", "cats")])', '[True, False, False]'],
           ['tra_cuu_tu([("A", "x")])', '[]', 'Không có lệnh truy vấn.'],
+          ['tra_cuu_tu([])', '[]', 'Không có lệnh nào.'],
+          ["tra_cuu_tu([('T', 'an'), ('D', 'a')])", '[False, False]', 'Từ điển đang rỗng.'],
+          ["tra_cuu_tu([('A', 'an'), ('D', 'an'), ('D', 'anh')])", '[True, False]', 'Hỏi tiền tố bằng cả từ và dài hơn từ.'],
+          ["tra_cuu_tu([('T', 'an'), ('A', 'an'), ('T', 'an')])", '[False, True]', 'Hỏi trước rồi mới thêm từ.'],
+          ["tra_cuu_tu([('A', 'an'), ('A', 'an'), ('T', 'an'), ('T', 'n')])", '[True, False]', 'Thêm một từ hai lần.'],
+          ["tra_cuu_tu([('A', 'An'), ('T', 'an'), ('D', 'a')])", '[False, False]', 'Chữ hoa khác chữ thường.'],
         ],
         large: [
           [
@@ -393,6 +452,14 @@ export const bank22: Exercise[] = [
           ['tong_min_doan([2, 2, 2])', '12', 'Các số bằng nhau cần tránh đếm trùng đoạn.'],
           ['tong_min_doan([5])', '5'],
           ['tong_min_doan([])', '0', 'Danh sách rỗng.'],
+          ['tong_min_doan([5, 5])', '15', 'Hai số bằng nhau.'],
+          ['tong_min_doan([1, 2, 3])', '10', 'Dãy tăng dần.'],
+          ['tong_min_doan([3, 2, 1])', '10', 'Dãy giảm dần.'],
+          ['tong_min_doan([1, 3, 1])', '8', 'Số nhỏ nhất xuất hiện ở hai đầu.'],
+          ['tong_min_doan([1000000000, 1000000000])', '999999986', 'Tổng lớn hơn 1000000007.'],
+          ['tong_min_doan([-3, 2])', '1000000003', 'Tổng âm, số dư vẫn phải không âm.'],
+          ['tong_min_doan([0, 0, 4])', '4', 'Có số 0.'],
+          ['tong_min_doan([7, 22, 19])', '81', 'Số nhỏ nhất đứng đầu danh sách.'],
         ],
         large: [
           [
@@ -420,6 +487,11 @@ export const bank22: Exercise[] = [
           ['thong_ke_nhom(1, [(0, 0)])', '[(1, 1)]', 'Một đỉnh tự nối chính nó.'],
           ['thong_ke_nhom(5, [])', '[]', 'Không có cạnh nào được thêm.'],
           ['thong_ke_nhom(5, [(0, 1), (1, 2), (3, 4)])', '[(4, 2), (3, 3), (2, 3)]'],
+          ['thong_ke_nhom(3, [(1, 2), (2, 1)])', '[(2, 2), (2, 2)]', 'Một cạnh được thêm hai lần.'],
+          ['thong_ke_nhom(6, [(0, 1), (2, 3), (4, 5), (1, 3), (5, 0)])', '[(5, 2), (4, 2), (3, 2), (2, 4), (1, 6)]', 'Gộp các nhóm hai đỉnh.'],
+          ['thong_ke_nhom(6, [(0, 1), (1, 2), (3, 4), (4, 5), (3, 5)])', '[(5, 2), (4, 3), (3, 3), (2, 3), (2, 3)]', 'Hai nhóm lớn nhất có kích thước bằng nhau.'],
+          ['thong_ke_nhom(2, [(1, 0)])', '[(1, 2)]', 'Chỉ có hai đỉnh.'],
+          ['thong_ke_nhom(5, [(4, 1), (1, 4), (1, 1)])', '[(4, 2), (4, 2), (4, 2)]', 'Có cạnh lặp lại và cạnh nối một đỉnh với chính nó.'],
         ],
         large: [
           [
@@ -447,6 +519,14 @@ export const bank22: Exercise[] = [
           ['truy_van_gcd([14], [("G", 0, 0), ("S", 0, 21), ("G", 0, 0)])', '[14, 21]'],
           ['truy_van_gcd([4, 8], [("S", 0, 12)])', '[]', 'Không có lệnh hỏi.'],
           ['truy_van_gcd([10, 15, 25, 35], [("G", 0, 3), ("G", 2, 3)])', '[5, 5]'],
+          ["truy_van_gcd([12, 18, 24], [('G', 0, 2), ('S', 0, 7), ('G', 0, 2), ('G', 1, 2)])", '[6, 1, 6]', 'Sau khi gán, ước chung còn 1.'],
+          ["truy_van_gcd([5, 5], [('G', 0, 1)])", '[5]', 'Hai số bằng nhau.'],
+          ["truy_van_gcd([32, 16, 8, 24, 48], [('G', 0, 4), ('G', 0, 1), ('G', 3, 4), ('G', 4, 4)])", '[8, 16, 24, 48]', 'Hỏi đoạn đầu, đoạn cuối và cả danh sách.'],
+          ["truy_van_gcd([6, 10, 15], [('G', 0, 1), ('G', 1, 2), ('G', 0, 2)])", '[2, 5, 1]', 'Từng cặp có ước chung nhưng cả ba thì không.'],
+          ["truy_van_gcd([3, 9], [('S', 1, 9), ('S', 1, 6), ('G', 0, 1), ('G', 1, 1)])", '[3, 6]', 'Một phần tử được gán hai lần.'],
+          ["truy_van_gcd([119, 61, 33, 10, 100], [('S', 2, 26), ('G', 3, 3), ('G', 0, 2), ('G', 0, 2), ('S', 3, 76), ('S', 3, 98), ('G', 3, 4)])", '[10, 1, 1, 2]', 'Gán một ô hai lần rồi hỏi đoạn có ô đó.'],
+          ["truy_van_gcd([84, 11, 1], [('S', 1, 34), ('G', 1, 2), ('G', 2, 2)])", '[1, 1]', 'Hỏi các đoạn ở cuối danh sách.'],
+          ["truy_van_gcd([3, 11], [('G', 0, 0), ('S', 0, 90), ('G', 1, 1), ('G', 0, 1), ('G', 0, 0), ('G', 0, 1), ('S', 1, 67), ('S', 1, 55), ('S', 0, 81), ('G', 0, 1), ('G', 1, 1), ('G', 0, 1), ('G', 0, 1), ('G', 1, 1), ('S', 0, 73), ('S', 1, 76), ('G', 0, 0), ('S', 1, 22), ('S', 1, 89)])", '[3, 11, 1, 90, 1, 1, 55, 1, 1, 55, 73]', 'Nhiều lần gán và hỏi trên hai số.'],
         ],
         large: [
           [
@@ -474,9 +554,14 @@ export const bank22: Exercise[] = [
           ['dem_xau_con("aaaa")', '4', 'Chỉ có a, aa, aaa, aaaa.'],
           ['dem_xau_con("")', '0', 'Xâu rỗng không có xâu con khác rỗng.'],
           ['dem_xau_con("abc")', '6'],
+          ["dem_xau_con('a')", '1', 'Chỉ có một ký tự.'],
+          ["dem_xau_con('ab')", '3', 'Hai ký tự khác nhau.'],
+          ["dem_xau_con('aA')", '3', 'Chữ hoa khác chữ thường.'],
+          ["dem_xau_con('abab')", '7', 'Một cụm lặp lại hai lần.'],
+          ["dem_xau_con('abcabc')", '15', 'Ba ký tự lặp lại hai lần.'],
         ],
         large: [
-          ['dem_xau_con(("abacaba" * 35)[:240])', '1652', 'Xâu dài 240 ký tự.'],
+          ['dem_xau_con(("abacaba" * 36)[:250])', '1722', 'Xâu dài 250 ký tự.'],
         ],
         sol: 'def dem_xau_con(s):\n    goc = {}\n    dem = 0\n    for i in range(len(s)):\n        nut = goc\n        for j in range(i, len(s)):\n            c = s[j]\n            if c not in nut:\n                nut[c] = {}\n                dem += 1\n            nut = nut[c]\n    return dem',
         hints: [
@@ -499,6 +584,13 @@ export const bank22: Exercise[] = [
           ['noi_bo_sung(3, [(0, 1), (1, 2)], [(0, 2, 10)])', '0', 'Tất cả đã thông nhau từ trước.'],
           ['noi_bo_sung(4, [(0, 1)], [(2, 3, 4)])', '-1', 'Không thể nối thông toàn bộ.'],
           ['noi_bo_sung(1, [], [])', '0', 'Chỉ có một đảo.'],
+          ['noi_bo_sung(2, [], [(0, 1, 5), (0, 1, 3)])', '3', 'Hai tuyến cùng nối hai đảo.'],
+          ['noi_bo_sung(3, [], [])', '-1', 'Không có cầu và không có tuyến nào.'],
+          ['noi_bo_sung(4, [(0, 1), (1, 0)], [(1, 2, 4), (2, 3, 1)])', '5', 'Cầu có sẵn được ghi hai lần.'],
+          ['noi_bo_sung(4, [(0, 1), (2, 3)], [(0, 3, 9), (1, 2, 2)])', '2', 'Chỉ cần một tuyến để nối hai vùng.'],
+          ['noi_bo_sung(3, [], [(0, 1, 10), (1, 2, 9), (0, 2, 2)])', '11', 'Phải so theo giá trị số.'],
+          ['noi_bo_sung(5, [(0, 1), (1, 2), (0, 2)], [(2, 3, 3), (3, 4, 3), (2, 4, 3)])', '6', 'Cầu có sẵn tạo thành vòng.'],
+          ['noi_bo_sung(5, [(2, 2), (4, 2), (2, 2)], [(1, 2, 48), (4, 4, 4), (3, 4, 37), (3, 4, 31), (3, 4, 43), (0, 2, 34)])', '113', 'Có ba tuyến cùng nối hai đảo.'],
         ],
         large: [
           [
@@ -526,6 +618,12 @@ export const bank22: Exercise[] = [
           ['cong_doan_hoi_tong(4, [("?", 1, 4)])', '[0]'],
           ['cong_doan_hoi_tong(3, [("+", 1, 3, 5), ("+", 2, 2, -4), ("?", 1, 3)])', '[11]', 'v có thể âm.'],
           ['cong_doan_hoi_tong(3, [("+", 1, 2, 7)])', '[]', 'Không có câu hỏi nào.'],
+          ["cong_doan_hoi_tong(1, [('+', 1, 1, 5), ('?', 1, 1)])", '[5]', 'Dãy chỉ có một số.'],
+          ["cong_doan_hoi_tong(5, [('+', 2, 4, 3), ('?', 1, 1), ('?', 2, 2), ('?', 4, 5), ('?', 1, 5)])", '[0, 3, 3, 9]', 'Hỏi hai đầu đoạn và vị trí sát bên ngoài.'],
+          ["cong_doan_hoi_tong(4, [('+', 1, 4, -2), ('?', 2, 3)])", '[-4]', 'Hỏi đoạn nằm giữa đoạn đã cộng.'],
+          ["cong_doan_hoi_tong(3, [('+', 3, 3, 7), ('?', 1, 2), ('?', 3, 3)])", '[0, 7]', 'Chỉ cộng vào số cuối dãy.'],
+          ["cong_doan_hoi_tong(4, [('+', 1, 4, 5), ('+', 1, 4, -5), ('?', 1, 4)])", '[0]', 'Cộng rồi trừ lại hết.'],
+          ["cong_doan_hoi_tong(14, [('+', 9, 11, -26), ('?', 9, 14), ('?', 3, 7)])", '[-78, 0]', 'Đoạn hỏi dài hơn đoạn đã cộng.'],
         ],
         large: [
           [
@@ -553,6 +651,14 @@ export const bank22: Exercise[] = [
           ['doan_con_max([-5, -2, -8], [("Q", 0, 2), ("Q", 0, 0)])', '[-2, -5]', 'Mọi số đều âm, đoạn con phải khác rỗng.'],
           ['doan_con_max([1, 2], [("S", 0, 5)])', '[]', 'Không có câu hỏi nào.'],
           ['doan_con_max([4, -1, 2, 1], [("Q", 1, 3), ("S", 1, -10), ("Q", 0, 3)])', '[3, 4]'],
+          ["doan_con_max([5], [('Q', 0, 0), ('S', 0, -3), ('Q', 0, 0)])", '[5, -3]', 'Chỉ có một số, sau đó đổi thành số âm.'],
+          ["doan_con_max([3, -5, 4], [('Q', 0, 2), ('Q', 0, 1)])", '[4, 3]', 'Không nên nối hai phần qua số âm lớn.'],
+          ["doan_con_max([5, -2, 6], [('Q', 0, 2)])", '[9]', 'Nên nối hai phần qua số âm nhỏ.'],
+          ["doan_con_max([1, 2, 3, 4], [('Q', 0, 3), ('Q', 1, 2)])", '[10, 5]', 'Chỉ có số dương thì lấy hết.'],
+          ["doan_con_max([0, -2], [('Q', 0, 1), ('Q', 1, 1)])", '[0, -2]', 'Có số 0 và số âm.'],
+          ["doan_con_max([9, -9, 6, -1, 7], [('Q', 2, 4), ('S', 1, -1), ('Q', 0, 4)])", '[12, 20]', 'Đoạn tốt nhất dài ra sau khi gán.'],
+          ["doan_con_max([48, 11, 47, 42, 27, -12, -7, 13, 25, 10, 39, -20, -26, -7, 3, 48, -3, 13, -3, -49, 9, 14, 26], [('Q', 21, 22), ('S', 8, -12), ('Q', 20, 20), ('Q', 5, 9), ('Q', 4, 22), ('S', 9, 37)])", '[40, 9, 13, 66]', 'Danh sách dài, hỏi nhiều đoạn khác nhau.'],
+          ["doan_con_max([-31, -36, 41, 13, 31, 33, 24, -11, 1, -46, 0, 22, 34, 6, 41, -40, -2, -50, 1, -39, 38, 10, 17, 37, -7, 40, -50, -11, -28, -28, 47], [('Q', 6, 25), ('S', 3, -39), ('S', 28, -11), ('S', 5, 19), ('S', 30, 40)])", '[135]', 'Danh sách dài, hỏi một đoạn lớn ở giữa.'],
         ],
         large: [
           [

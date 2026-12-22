@@ -75,7 +75,7 @@ def _(a1, m1, a2, m2):
     return -1
 
 
-@check("b14-59", lambda r: (ints(r, r.randint(0, 14), 0, 5), r.randint(0, 6)))
+@check("b14-59", lambda r: (ints(r, r.randint(0, 14), -2, 3), r.randint(0, 6)))
 def _(a, k):
     return sum(len(set(a[i:j])) == k for i, j in spans(len(a)))
 

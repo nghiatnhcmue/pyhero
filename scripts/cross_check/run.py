@@ -1,4 +1,4 @@
-"""Đối chiếu lời giải mẫu của bài mức 4, 5 trong kho với lời giải thứ hai.
+"""Đối chiếu lời giải mẫu với lời giải thứ hai: bài mức 4, 5 trong Kho, mọi bài Đội tuyển và bài VNOI.
 
 Mỗi tệp uNN.py khai báo lời giải thứ hai bằng @check(mã bài, hàm sinh dữ liệu).
 Bài viết hàm: hàm sinh trả về bộ tham số. Bài đọc input(): hàm sinh trả về nội dung nhập.
@@ -12,6 +12,7 @@ import os
 import random
 import sys
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -29,58 +30,66 @@ def lines(text):
     return [line.rstrip() for line in str(text).rstrip().splitlines()]
 
 
-def run_program(code, text, io_file=None):
+def run_program(program, text, io_file=None):
+    """Nội dung chương trình ghi ra tệp .OUT, hoặc in ra màn hình nếu bài không dùng tệp."""
     if io_file:
-        old_cwd = os.getcwd()
-        with tempfile.TemporaryDirectory() as tmp:
-            os.chdir(tmp)
-            try:
-                Path(f"{io_file}.INP").write_text(text, encoding="utf-8")
-                with redirect_stdout(io.StringIO()):
-                    exec(compile(code, "bai.py", "exec"), {"__name__": "__main__"})
-                out_path = Path(f"{io_file}.OUT")
-                return out_path.read_text(encoding="utf-8") if out_path.exists() else ""
-            finally:
-                os.chdir(old_cwd)
+        output = Path(f"{io_file}.OUT")
+        output.unlink(missing_ok=True)
+        Path(f"{io_file}.INP").write_text(text, encoding="utf-8")
     old, sys.stdin = sys.stdin, io.StringIO(text)
     buffer = io.StringIO()
     try:
         with redirect_stdout(buffer):
-            exec(compile(code, "bai.py", "exec"), {"__name__": "__main__"})
+            exec(program, {"__name__": "__main__"})
     finally:
         sys.stdin = old
+    if io_file:
+        return output.read_text(encoding="utf-8") if output.exists() else ""
     return buffer.getvalue()
 
 
 def compare(task):
     generate, second = CHECKS[task["id"]]
     rng = random.Random(task["id"])
+    solution = compile(task["solution"], "bai.py", "exec")
     env = {"__name__": "bai"}
     if task["fn"]:
-        exec(compile(task["solution"], "bai.py", "exec"), env)
+        exec(solution, env)
+    tried = set()
     for _ in range(ROUNDS):
         data = generate(rng)
+        key = repr(data)
+        if key in tried:
+            continue
+        tried.add(key)
         if task["fn"]:
             got = env[task["fn"]](*copy.deepcopy(data))
             want = second(*copy.deepcopy(data))
             same = got == want and type(got) is type(want)
         else:
-            got, want = run_program(task["solution"], data, task.get("ioFile")), second(data)
+            got, want = run_program(solution, data, task.get("ioFile")), second(data)
             same = lines(got) == lines(want)
         if not same:
             return f"{task['id']}: với {data!r:.300} lời giải mẫu cho {got!r:.200}, lời giải thứ hai cho {want!r:.200}"
     return None
 
 
-problems = []
-for task in json.load(sys.stdin):
+def check(task):
     if task["id"] not in CHECKS:
-        problems.append(f"{task['id']}: chưa có lời giải thứ hai trong scripts/cross_check")
-        continue
-    try:
-        problem = compare(task)
-    except Exception as error:
-        problem = f"{task['id']}: đối chiếu bị lỗi {type(error).__name__}: {error}"
-    if problem:
-        problems.append(problem)
-sys.stdout.write(json.dumps(problems, ensure_ascii=False))
+        return f"{task['id']}: chưa có lời giải thứ hai trong scripts/cross_check"
+    start = os.getcwd()
+    with tempfile.TemporaryDirectory() as folder:
+        os.chdir(folder)
+        try:
+            return compare(task)
+        except Exception as error:
+            return f"{task['id']}: đối chiếu bị lỗi {type(error).__name__}: {error}"
+        finally:
+            os.chdir(start)
+
+
+if __name__ == "__main__":
+    tasks = json.load(sys.stdin)
+    with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) - 2)) as pool:
+        problems = [p for p in pool.map(check, tasks) if p]
+    sys.stdout.write(json.dumps(problems, ensure_ascii=False))

@@ -336,7 +336,7 @@ export const FixBugView: React.FC<{
       />
 
       <div className="rounded-2xl border-2 border-rose-200 dark:border-rose-800/80 bg-rose-50 dark:bg-rose-950/40 p-4 space-y-1.5">
-        <div className="font-mono text-xs font-bold text-rose-700 dark:text-rose-300">
+        <div className="font-mono text-xs font-bold text-rose-700 dark:text-rose-300 whitespace-pre-wrap break-words">
           {exercise.tracebackRaw}
         </div>
         <div className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200">

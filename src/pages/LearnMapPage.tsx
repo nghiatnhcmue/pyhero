@@ -7,12 +7,12 @@ import {
   TOTAL_NODES_COUNT,
   isNodeUnlocked,
   isUnitUnlocked,
-  requiredNodes,
 } from '../data/curriculum/index.ts';
 import { getHeroRank } from '../lib/engine/grader.ts';
 import { toDateStr } from '../lib/engine/progress.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import type { CurriculumUnit, LessonNode } from '../types/curriculum.ts';
+import { AssignmentCard, useOrderedAssignments } from '../components/classroom/AssignmentCard.tsx';
 import { HandbookModal } from '../components/handbook/HandbookModal.tsx';
 import { RankCrestIcon } from '../components/icons/HeroAvatars.tsx';
 import {
@@ -31,6 +31,8 @@ import {
 import { BibiMascot, type BibiMood } from '../components/ui/BibiMascot.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
 
+/** Số bài giao hiện ngay trên bản đồ, phần còn lại xem ở trang Lớp học */
+const MAP_ASSIGNMENTS = 2;
 const TRAIL_STAGE_W = 360;
 const NODE_STEP_Y = 122;
 const FIRST_NODE_Y = 62;
@@ -64,6 +66,7 @@ export const LearnMapPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { state, syncStatus, allUnlockedUnitIds, syncClassroomNow } = useAppStore();
+  const assignments = useOrderedAssignments();
   const [handbookUnit, setHandbookUnit] = useState<CurriculumUnit | null>(null);
   const [syncingNow, setSyncingNow] = useState(false);
 
@@ -74,7 +77,8 @@ export const LearnMapPage: React.FC = () => {
       document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [location.hash]);
+    // key đổi cả khi bấm lại đúng đường dẫn cũ, để nút "Học Unit" lần nào cũng cuộn tới nơi
+  }, [location.hash, location.key]);
 
   const completedCount = Object.keys(state.completedNodes).length;
   const rank = getHeroRank(state.xp);
@@ -128,73 +132,25 @@ export const LearnMapPage: React.FC = () => {
       {/* Cột Bản đồ chính */}
       <div className="lg:col-span-8 space-y-8">
         {/* Banner giới thiệu / Nhiệm vụ lớp học */}
-        {state.studentSession && state.studentSession.assignments.length > 0 ? (
+        {state.studentSession && assignments.length > 0 ? (
           <div className="rounded-3xl border-2 border-sky-300 dark:border-sky-800 bg-sky-50/90 dark:bg-sky-950/40 p-5 space-y-3 shadow-[0_4px_0_#BAE6FD] dark:shadow-[0_4px_0_#0C4A6E]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-black text-sky-800 dark:text-sky-200 text-sm">
-                <ClipboardList className="h-5 w-5" />
-                Nhiệm vụ Lớp {state.studentSession.classroom.name} được giao
+                <ClipboardList className="h-5 w-5 shrink-0" />
+                Nhiệm vụ được giao • {state.studentSession.classroom.name}
               </div>
               <button
                 type="button"
                 onClick={() => navigate('/classroom')}
-                className="text-xs font-extrabold text-sky-600 dark:text-sky-300 hover:underline cursor-pointer"
+                className="shrink-0 text-xs font-extrabold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
               >
-                Xem xếp hạng →
+                {assignments.length > MAP_ASSIGNMENTS ? `Xem cả ${assignments.length} bài →` : 'Vào lớp học →'}
               </button>
             </div>
             <div className="space-y-2.5">
-              {state.studentSession.assignments.slice(0, 2).map((asg) => {
-                const firstUnit = asg.unitIds[0];
-                const hasItems = (asg.itemIds?.length ?? 0) > 0;
-                const doneItems = (asg.itemIds ?? []).filter((id) => Boolean(state.itemResults[id]?.passed)).length;
-                const allUnitsDone = hasItems
-                  ? doneItems === asg.itemIds.length
-                  : asg.unitIds.every((uid) => {
-                      const u = CURRICULUM_UNITS.find((x) => x.id === uid);
-                      return u ? requiredNodes(u).every((n) => Boolean(state.completedNodes[n.id])) : false;
-                    });
-                return (
-                  <div
-                    key={asg.id}
-                    className="flex items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#131F2E] border-2 border-sky-200 dark:border-sky-800 px-4 py-3"
-                  >
-                    <div>
-                      <div className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                        {asg.title}
-                        {allUnitsDone && (
-                          <span className="rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-black">
-                            ĐÃ XONG
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                        {hasItems
-                          ? `Kho bài tập: ${doneItems}/${asg.itemIds.length} bài`
-                          : `Chuyên đề: ${asg.unitIds.map((u) => u.replace('unit-', 'Unit ')).join(', ')}`}
-                        {asg.requireBoss && !hasItems ? ' • Bắt buộc vượt Ải Boss' : ''}
-                      </div>
-                    </div>
-                    {hasItems ? (
-                      <DuoButton size="sm" variant="green" onClick={() => navigate(`/assignment/${asg.id}`)}>
-                        Làm bài
-                      </DuoButton>
-                    ) : (
-                      firstUnit && (
-                        <DuoButton
-                          size="sm"
-                          variant="blue"
-                          onClick={() => {
-                            document.getElementById(firstUnit)?.scrollIntoView({ behavior: 'smooth' });
-                          }}
-                        >
-                          Đi tới
-                        </DuoButton>
-                      )
-                    )}
-                  </div>
-                );
-              })}
+              {assignments.slice(0, MAP_ASSIGNMENTS).map((asg) => (
+                <AssignmentCard key={asg.id} assignment={asg} />
+              ))}
             </div>
           </div>
         ) : (
@@ -549,12 +505,18 @@ export const LearnMapPage: React.FC = () => {
             </span>
             <span
               className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
-                syncStatus === 'error'
+                syncStatus === 'error' || syncStatus === 'expired'
                   ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                   : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
               }`}
             >
-              {syncStatus === 'syncing' ? 'Đang lưu...' : syncStatus === 'error' ? 'Tạm ngoại tuyến' : 'Đã lưu mây'}
+              {syncStatus === 'syncing'
+                ? 'Đang lưu...'
+                : syncStatus === 'expired'
+                  ? 'Hết phiên đăng nhập'
+                  : syncStatus === 'error'
+                    ? 'Tạm ngoại tuyến'
+                    : 'Đã lưu mây'}
             </span>
           </div>
           {state.studentSession ? (

@@ -1,5 +1,6 @@
 // Cổng vào dữ liệu mục Đội tuyển. Danh mục bộ đề nhẹ nên nạp cùng trang;
 // test của các bài (vài trăm KB) chỉ tải khi học sinh mở một bộ đề.
+import { loadChunk } from '../../lib/chunks.ts';
 import type { CodeBossExercise } from '../../types/curriculum.ts';
 import { ORIGINAL_CONTEST_SETS } from './originalCatalog.ts';
 import { REAL_CONTEST_SETS, REAL_SETS_COLLECTED_AT } from './realCatalog.ts';
@@ -24,13 +25,15 @@ let itemsPromise: Promise<Map<string, CodeBossExercise>> | null = null;
 
 export function loadContestItems(): Promise<Map<string, CodeBossExercise>> {
   if (!itemsPromise) {
-    itemsPromise = Promise.all([
-      import('../vnoi/graded.ts'),
-      import('./realGraded.ts'),
-      import('./originalSets.ts'),
-      import('./originalSets2.ts'),
-      import('./originalSets3.ts'),
-    ])
+    itemsPromise = loadChunk(() =>
+      Promise.all([
+        import('../vnoi/graded.ts'),
+        import('./realGraded.ts'),
+        import('./originalSets.ts'),
+        import('./originalSets2.ts'),
+        import('./originalSets3.ts'),
+      ]),
+    )
       .then(([vnoi, real, o1, o2, o3]) => {
         const map = new Map<string, CodeBossExercise>();
         // Vài bài trong đề thật trùng bài VNOI đã chấm trong kho: bộ đề trỏ thẳng vào mã của kho

@@ -136,6 +136,18 @@ export interface BossTestCase {
   hintVi?: string;
   /** Dữ liệu lớn: quá thời gian ở đây nghĩa là thuật toán chậm, không phải lặp vô hạn */
   isLarge?: boolean;
+  /** Điểm của test khi thi Đội tuyển. Không ghi thì các test bằng điểm nhau. */
+  points?: number;
+  /** Chạy lại với giá trị khác cho các biến đề cho sẵn: tên biến và giá trị viết theo cú pháp Python */
+  given?: Record<string, string>;
+}
+
+/** Điều kiện về cách viết code trong đề, kiểm trên cây cú pháp vì kết quả in ra không cho biết */
+export interface CodeRule {
+  /** Biểu thức Python gọi các hàm của lớp CodeFacts trong pyhero-runtime.py, ví dụ calls('print') == 1 */
+  check: string;
+  /** Lời nhắc khi bài làm chưa đáp ứng */
+  message: string;
 }
 
 /** Cấu trúc bắt buộc xuất hiện trong bài làm, kiểm bằng cây cú pháp (ast) của Python */
@@ -151,6 +163,7 @@ export interface CodeBossExercise extends BaseExercise {
   hints: string[];
   testCases: BossTestCase[];
   mustUse?: RequiredConstruct[];
+  codeRules?: CodeRule[];
   /** Vào ra bằng tệp: BAI1 nghĩa là đọc BAI1.INP và ghi BAI1.OUT. stdin của test là nội dung tệp vào. */
   ioFile?: string;
 }

@@ -49,16 +49,22 @@ declare global {
   }
 }
 
-const DEFAULT_AUTH_CONFIG: AuthConfigData = {
+/** Cấu hình đăng nhập kèm trạng thái đã hỏi được máy chủ hay chưa */
+export type AuthConfigState = AuthConfigData & { status: 'loading' | 'ready' | 'error' };
+
+/** Chưa biết máy chủ có mở tài khoản mẫu không thì chưa mời dùng */
+const EMPTY_AUTH_CONFIG: AuthConfigState = {
   googleClientId: null,
   firebaseApiKey: null,
   firebaseProjectId: null,
   firebaseAuthDomain: null,
-  demoAccountsEnabled: true,
+  demoAccountsEnabled: false,
   requireTeacherInvite: false,
+  status: 'loading',
 };
+const CONFIG_RETRY_MS = 5000;
 
-let cachedConfigPromise: Promise<AuthConfigData> | null = null;
+let cachedConfigPromise: Promise<AuthConfigState> | null = null;
 const configListeners = new Set<() => void>();
 
 export function invalidateAuthConfigCache(): void {
@@ -66,7 +72,7 @@ export function invalidateAuthConfigCache(): void {
   for (const listener of configListeners) listener();
 }
 
-function fetchAuthConfig(): Promise<AuthConfigData> {
+function fetchAuthConfig(): Promise<AuthConfigState> {
   if (!cachedConfigPromise) {
     cachedConfigPromise = apiClient
       .authConfig()
@@ -77,14 +83,19 @@ function fetchAuthConfig(): Promise<AuthConfigData> {
         firebaseAuthDomain: res.firebaseAuthDomain || null,
         demoAccountsEnabled: res.demoAccountsEnabled !== false,
         requireTeacherInvite: Boolean(res.requireTeacherInvite),
+        status: 'ready' as const,
       }))
-      .catch(() => DEFAULT_AUTH_CONFIG);
+      .catch(() => {
+        // Không nhớ lần hỏi hỏng, nếu không thì có mạng lại vẫn không đăng nhập được
+        cachedConfigPromise = null;
+        return { ...EMPTY_AUTH_CONFIG, status: 'error' as const };
+      });
   }
   return cachedConfigPromise;
 }
 
-export function useAuthConfig(): AuthConfigData {
-  const [config, setConfig] = useState<AuthConfigData>(DEFAULT_AUTH_CONFIG);
+export function useAuthConfig(): AuthConfigState {
+  const [config, setConfig] = useState<AuthConfigState>(EMPTY_AUTH_CONFIG);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -97,11 +108,15 @@ export function useAuthConfig(): AuthConfigData {
 
   useEffect(() => {
     let active = true;
+    let retryId: number | undefined;
     void fetchAuthConfig().then((res) => {
-      if (active) setConfig(res);
+      if (!active) return;
+      setConfig(res);
+      if (res.status === 'error') retryId = window.setTimeout(() => setTick((t) => t + 1), CONFIG_RETRY_MS);
     });
     return () => {
       active = false;
+      window.clearTimeout(retryId);
     };
   }, [tick]);
 
@@ -118,7 +133,11 @@ function loadExternalScript(src: string): Promise<void> {
         return;
       }
       existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error(`Không tải được script: ${src}`)), { once: true });
+      existing.addEventListener(
+        'error',
+        () => reject(new Error('Không tải được phần đăng nhập Google. Kiểm tra mạng rồi thử lại.')),
+        { once: true },
+      );
       return;
     }
     const script = document.createElement('script');
@@ -129,7 +148,11 @@ function loadExternalScript(src: string): Promise<void> {
       script.dataset.loaded = '1';
       resolve();
     };
-    script.onerror = () => reject(new Error(`Không tải được script: ${src}`));
+    script.onerror = () => {
+      // Bỏ thẻ hỏng đi thì lần bấm sau mới tải lại được
+      script.remove();
+      reject(new Error('Không tải được phần đăng nhập Google. Kiểm tra mạng rồi thử lại.'));
+    };
     document.head.appendChild(script);
   });
 }
@@ -221,6 +244,8 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   const gsiRef = useRef<HTMLDivElement | null>(null);
   const onCredentialRef = useRef(onCredential);
   onCredentialRef.current = onCredential;
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
   const hasFirebase = Boolean(config.firebaseApiKey && config.firebaseProjectId);
   const hasGisOnly = !hasFirebase && Boolean(config.googleClientId);
@@ -240,7 +265,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
             if (resp.credential) {
               void onCredentialRef.current(resp.credential);
             } else {
-              onError?.('Không nhận được mã xác thực từ Google.');
+              onErrorRef.current?.('Không nhận được mã xác thực từ Google.');
             }
           },
         });
@@ -257,13 +282,18 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
       })
       .catch((err) => {
         if (active) {
-          onError?.(err instanceof Error ? err.message : 'Không tải được nút Google Sign-In.');
+          onErrorRef.current?.(err instanceof Error ? err.message : 'Không tải được nút Google Sign-In.');
         }
       });
     return () => {
       active = false;
     };
-  }, [hasGisOnly, config.googleClientId, onError]);
+  }, [hasGisOnly, config.googleClientId]);
+
+  // Tải sẵn khi sắp bấm: tải xong mới mở cửa sổ thì trình duyệt dễ coi đó là cửa sổ quảng cáo và chặn
+  const preloadFirebase = () => {
+    if (hasFirebase) void ensureFirebaseCompat().catch(() => {});
+  };
 
   const handleFirebasePopup = async () => {
     if (disabled || popupBusy || !hasFirebase) return;
@@ -292,6 +322,14 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
         );
         return;
       }
+      if (code === 'auth/popup-blocked') {
+        onError?.('Trình duyệt vừa chặn cửa sổ đăng nhập Google. Bấm nút Google lần nữa, hoặc cho phép trang này mở cửa sổ mới.');
+        return;
+      }
+      if (code === 'auth/network-request-failed') {
+        onError?.('Không kết nối được Google. Kiểm tra mạng rồi thử lại.');
+        return;
+      }
       onError?.(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
     } finally {
       setPopupBusy(false);
@@ -301,8 +339,10 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   if (hasGisOnly) {
     return (
       <div className="space-y-1.5">
+        {/* Nút của Google là khung nhúng nền sáng: khác chế độ màu với trang thì trình duyệt tô trắng cả khung */}
         <div
           ref={gsiRef}
+          style={{ colorScheme: 'light' }}
           className={`min-h-[44px] flex items-center justify-center rounded-2xl ${disabled ? 'pointer-events-none opacity-60' : ''}`}
         />
         {!gisReady && (
@@ -316,7 +356,9 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
     <div className="space-y-2">
       <button
         type="button"
-        disabled={disabled || popupBusy}
+        disabled={disabled || popupBusy || config.status === 'loading'}
+        onPointerEnter={preloadFirebase}
+        onFocus={preloadFirebase}
         onClick={hasFirebase ? handleFirebasePopup : () => setShowSetupHint((v) => !v)}
         className="w-full inline-flex items-center justify-center gap-2.5 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1220] px-4 py-2.5 text-sm font-black text-slate-700 dark:text-slate-100 shadow-[0_3px_0_#CBD5E1] dark:shadow-[0_3px_0_#090F1A] hover:bg-slate-50 dark:hover:bg-slate-800/80 active:translate-y-[1px] transition cursor-pointer disabled:opacity-60"
       >
@@ -324,7 +366,16 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
         <span>{popupBusy ? 'Đang mở cửa sổ Google...' : label}</span>
       </button>
 
-      {!hasFirebase && !hasGisOnly && showSetupHint && (
+      {config.status === 'error' && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 text-[11px] font-bold text-rose-800 dark:text-rose-200 leading-relaxed"
+        >
+          Chưa kết nối được máy chủ nên chưa đăng nhập được. Đang tự thử lại…
+        </div>
+      )}
+
+      {config.status === 'ready' && !hasFirebase && !hasGisOnly && showSetupHint && (
         <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/90 dark:bg-amber-950/50 px-3 py-2 text-[11px] font-bold text-amber-800 dark:text-amber-200 leading-relaxed">
           Chưa gắn <code className="font-mono">GOOGLE_CLIENT_ID</code> hoặc Firebase Auth trên máy chủ. Admin có thể mở{' '}
           <strong>Quản trị (/admin) → Cấu hình Google & Hệ thống</strong> để dán nhanh cấu hình hoặc dùng tài khoản mẫu.

@@ -1,5 +1,16 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Check, Copy, Sparkles } from 'lucide-react';
+import { Check, Copy, Sparkles, X } from 'lucide-react';
+import { copyText } from '../../lib/clipboard.ts';
+import {
+  applyTextEdit,
+  backspaceIndent,
+  dedent,
+  indent,
+  insertText,
+  newLine,
+  toggleComment,
+  type TextEdit,
+} from '../../lib/editor/editorCommands.ts';
 import { TOKEN_CLASSES, formatPythonLight, tokenizePython } from '../../lib/editor/pythonHighlight.ts';
 
 interface CodeEditorBoxProps {
@@ -21,8 +32,10 @@ interface CodeEditorBoxProps {
   editorRef?: React.MutableRefObject<HTMLTextAreaElement | null>;
 }
 
+const TAB_TOKEN = '    ';
+
 const QUICK_TOKENS = [
-  { label: 'Tab ⇥', insert: '    ' },
+  { label: 'Tab ⇥', insert: TAB_TOKEN },
   { label: ':', insert: ':' },
   { label: '(', insert: '(' },
   { label: ')', insert: ')' },
@@ -55,7 +68,7 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
   const internalRef = useRef<HTMLTextAreaElement | null>(null);
   const preRef = useRef<HTMLPreElement | null>(null);
   const gutterRef = useRef<HTMLDivElement | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   const setTextareaRef = (el: HTMLTextAreaElement | null) => {
     internalRef.current = el;
@@ -76,107 +89,86 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
     }
   };
 
-  const insertAtCursor = (snippet: string) => {
+  /**
+   * Sửa qua lệnh soạn thảo của trình duyệt để Ctrl+Z hoàn tác được.
+   * Gán thẳng nội dung mới sẽ xóa sạch lịch sử hoàn tác, nên chỉ dùng khi trình duyệt không hỗ trợ.
+   */
+  const applyEdit = (edit: TextEdit | null) => {
+    if (!edit) return;
     const el = internalRef.current;
-    if (!el) {
-      onChange(value + snippet);
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(edit.from, edit.to);
+    const done = edit.insert
+      ? document.execCommand('insertText', false, edit.insert)
+      : document.execCommand('delete');
+    if (done) {
+      el.setSelectionRange(edit.selStart, edit.selEnd);
       return;
     }
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const next = value.slice(0, start) + snippet + value.slice(end);
-    onChange(next);
-    window.requestAnimationFrame(() => {
-      el.focus();
-      const pos = start + snippet.length;
-      el.setSelectionRange(pos, pos);
-    });
+    onChange(applyTextEdit(el.value, edit));
+    window.requestAnimationFrame(() => el.setSelectionRange(edit.selStart, edit.selEnd));
   };
 
-  const toggleCommentSelection = (el: HTMLTextAreaElement) => {
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const blockStart = value.lastIndexOf('\n', start - 1) + 1;
-    const blockEndIdx = value.indexOf('\n', end);
-    const blockEnd = blockEndIdx === -1 ? value.length : blockEndIdx;
-    const lines = value.slice(blockStart, blockEnd).split('\n');
-    const allCommented = lines.every((l) => l.trim() === '' || l.trimStart().startsWith('#'));
-    const nextLines = lines.map((l) => {
-      if (l.trim() === '') return l;
-      if (allCommented) return l.replace(/^(\s*)#\s?/, '$1');
-      return l.replace(/^(\s*)/, '$1# ');
-    });
-    const replaced = nextLines.join('\n');
-    onChange(value.slice(0, blockStart) + replaced + value.slice(blockEnd));
-    window.requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(blockStart, blockStart + replaced.length);
-    });
+  const insertToken = (token: string) => {
+    const el = internalRef.current;
+    if (!el) return;
+    const { value: text, selectionStart: start, selectionEnd: end } = el;
+    applyEdit(token === TAB_TOKEN ? indent(text, start, end) : insertText(start, end, token));
+  };
+
+  const formatAll = () => {
+    const el = internalRef.current;
+    if (!el) return;
+    const next = formatPythonLight(el.value);
+    if (next === el.value) return;
+    const pos = Math.min(el.selectionStart, next.length);
+    applyEdit({ from: 0, to: el.value.length, insert: next, selStart: pos, selEnd: pos });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    const el = e.currentTarget;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
+    // Đang gõ dở một chữ có dấu bằng bộ gõ: để trình duyệt tự xử lí
+    if (e.nativeEvent.isComposing) return;
+    // Lấy chữ ngay trong khung: khung tự đổi xuống dòng kiểu Windows, nên vị trí con trỏ chỉ khớp với bản này
+    const { value: text, selectionStart: start, selectionEnd: end } = e.currentTarget;
+    const withCtrl = e.ctrlKey || e.metaKey;
 
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && onRunShortcut) {
+    if (withCtrl && e.key === 'Enter' && onRunShortcut) {
       e.preventDefault();
       onRunShortcut();
       return;
     }
 
-    if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+    if (withCtrl && e.key === '/') {
       e.preventDefault();
-      toggleCommentSelection(el);
+      applyEdit(toggleComment(text, start, end));
       return;
     }
 
-    if (e.key === 'Tab') {
+    if (e.key === 'Tab' && !withCtrl && !e.altKey) {
       e.preventDefault();
-      if (e.shiftKey) {
-        const lineStart = value.lastIndexOf('\n', start - 1) + 1;
-        if (value.slice(lineStart, lineStart + 4) === '    ') {
-          const next = value.slice(0, lineStart) + value.slice(lineStart + 4);
-          onChange(next);
-          window.requestAnimationFrame(() => {
-            el.setSelectionRange(Math.max(lineStart, start - 4), Math.max(lineStart, end - 4));
-          });
-        }
-      } else {
-        insertAtCursor('    ');
-      }
+      applyEdit(e.shiftKey ? dedent(text, start, end) : indent(text, start, end));
       return;
     }
 
-    if (e.key === 'Backspace' && start === end && start >= 4) {
-      const lineStart = value.lastIndexOf('\n', start - 1) + 1;
-      const before = value.slice(lineStart, start);
-      if (before.length > 0 && before.length % 4 === 0 && /^[ ]+$/.test(before)) {
+    if (e.key === 'Backspace' && !withCtrl && !e.altKey) {
+      const edit = backspaceIndent(text, start, end);
+      if (edit) {
         e.preventDefault();
-        const next = value.slice(0, start - 4) + value.slice(end);
-        onChange(next);
-        window.requestAnimationFrame(() => el.setSelectionRange(start - 4, start - 4));
-        return;
+        applyEdit(edit);
       }
+      return;
     }
 
     if (e.key === 'Enter') {
       e.preventDefault();
-      const lineStart = value.lastIndexOf('\n', start - 1) + 1;
-      const currentLine = value.slice(lineStart, start);
-      const indentMatch = currentLine.match(/^(\s*)/);
-      let indent = indentMatch ? indentMatch[1] : '';
-      if (currentLine.trimEnd().endsWith(':')) {
-        indent += '    ';
-      }
-      insertAtCursor('\n' + indent);
+      applyEdit(newLine(text, start, end));
     }
   };
 
   const handleCopy = async () => {
-    await navigator.clipboard?.writeText(value).catch(() => {});
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1200);
+    setCopyState((await copyText(value)) ? 'copied' : 'failed');
+    window.setTimeout(() => setCopyState('idle'), 1600);
   };
 
   return (
@@ -194,7 +186,7 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
             <>
               <button
                 type="button"
-                onClick={() => onChange(formatPythonLight(value))}
+                onClick={formatAll}
                 title="Chuẩn hóa khoảng trắng"
                 className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-1 text-[10px] font-black text-slate-200 cursor-pointer"
               >
@@ -206,8 +198,14 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
                 title="Sao chép code"
                 className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-1 text-[10px] font-black text-slate-200 cursor-pointer"
               >
-                {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                {copied ? 'Đã chép' : 'Copy'}
+                {copyState === 'copied' ? (
+                  <Check className="h-3 w-3 text-emerald-400" />
+                ) : copyState === 'failed' ? (
+                  <X className="h-3 w-3 text-rose-400" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                {copyState === 'copied' ? 'Đã chép' : copyState === 'failed' ? 'Không chép được' : 'Copy'}
               </button>
             </>
           )}
@@ -223,7 +221,9 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
           <button
             key={tok.label}
             type="button"
-            onClick={() => insertAtCursor(tok.insert)}
+            // Giữ con trỏ trong khung code khi bấm nút
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => insertToken(tok.insert)}
             className="shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-200 active:scale-95 cursor-pointer"
           >
             {tok.label}
@@ -308,7 +308,7 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
             autoComplete="off"
             autoCorrect="off"
             placeholder={placeholder}
-            className="code-font relative z-10 h-full w-full resize-none overflow-auto whitespace-pre bg-transparent p-3 font-mono text-[13.5px] sm:text-sm leading-6 text-transparent caret-emerald-300 selection:bg-sky-500/35 placeholder:text-slate-500 focus:outline-none"
+            className="code-font relative z-10 h-full w-full resize-none overflow-auto whitespace-pre bg-transparent p-3 font-mono text-[13.5px] sm:text-sm leading-6 text-transparent caret-emerald-300 selection:!bg-sky-500/35 selection:!text-transparent placeholder:text-slate-500 focus:outline-none"
             style={{ tabSize: 4 }}
           />
         </div>

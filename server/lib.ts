@@ -1,6 +1,8 @@
 import type { D1DatabaseLike, Env } from './d1Types.ts';
 
 export const MAX_BODY_BYTES = 64 * 1024;
+/** Số test nhiều nhất của một bài, để số liệu lạ gửi lên không làm hỏng bảng điểm */
+export const MAX_TESTS_PER_ITEM = 200;
 const PBKDF2_ITERATIONS = 100_000;
 const TEACHER_TTL_MS = 7 * 24 * 3600 * 1000;
 const STUDENT_TTL_MS = 180 * 24 * 3600 * 1000;
@@ -225,6 +227,7 @@ export const SCHEMA_SQL = [
     total_tests INTEGER NOT NULL,
     code TEXT,
     updated_at TEXT NOT NULL,
+    passed_at TEXT,
     PRIMARY KEY (student_id, item_id)
   )`,
   `CREATE TABLE IF NOT EXISTS login_attempts (
@@ -248,6 +251,7 @@ const MIGRATION_ALTERS = [
   'ALTER TABLE students ADD COLUMN google_sub TEXT',
   "ALTER TABLE assignments ADD COLUMN item_ids_json TEXT NOT NULL DEFAULT '[]'",
   "ALTER TABLE student_progress ADD COLUMN client_state_json TEXT NOT NULL DEFAULT '{}'",
+  'ALTER TABLE item_results ADD COLUMN passed_at TEXT',
 ];
 
 const POST_MIGRATION_INDEXES = [
@@ -261,9 +265,8 @@ export function ensureSchema(db: D1DatabaseLike): Promise<void> {
   if (!schemaReady.has(db)) {
     const p = (async () => {
       await db.batch(SCHEMA_SQL.map((sql) => db.prepare(sql)));
-      for (const sql of MIGRATION_ALTERS) {
-        await db.prepare(sql).run().catch(() => undefined);
-      }
+      // Cột đã có thì lệnh báo lỗi và được bỏ qua. Gửi cùng lúc để Worker mới khởi động không phải chờ từng lệnh.
+      await Promise.all(MIGRATION_ALTERS.map((sql) => db.prepare(sql).run().catch(() => undefined)));
       await db.batch(POST_MIGRATION_INDEXES.map((sql) => db.prepare(sql)));
     })().catch((err) => {
       schemaReady.delete(db);
@@ -376,6 +379,12 @@ export async function requireAdmin(
     throw new HttpError(403, 'Tài khoản này không có quyền Quản trị viên (Admin).');
   }
   return { session, admin: row };
+}
+
+/** Giờ làm bài do máy học sinh ghi, để làm lúc mất mạng vẫn đúng giờ. Giờ sai hoặc ở tương lai thì dùng giờ máy chủ. */
+export function pastTime(value: unknown, now: string): string {
+  const t = typeof value === 'string' ? Date.parse(value) : NaN;
+  return t <= Date.parse(now) ? new Date(t).toISOString() : now;
 }
 
 export function clientIp(request: Request): string {

@@ -7,7 +7,7 @@
 # Danh sách email Google được tự động cấp quyền Admin khi đăng nhập Google (cách nhau dấu phẩy)
 # ADMIN_EMAILS=admin@example.com
 
-# Mã mời bắt buộc khi Giáo viên tự đăng ký tài khoản mới (để trống nếu cho đăng ký mở)
+# Mã mời khi Giáo viên tự đăng ký (để trống nếu không cần mã). Có mã hay không thì tài khoản mới vẫn chờ Admin duyệt.
 # TEACHER_INVITE_CODE=
 
 # Đặt =1 nếu muốn tắt tự động tạo tài khoản mẫu (admin, gv, hs) trên môi trường thật

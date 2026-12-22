@@ -1,17 +1,23 @@
 // Lưu lượt thi Đội tuyển trên máy (localStorage), tách theo tài khoản vì máy phòng học dùng chung.
-// Chưa đồng bộ lên máy chủ: kết quả chỉ để tự luyện.
+// Bài làm chỉ nằm trên máy. Riêng đề giáo viên giao thì kết quả từng bài được gửi lên lớp (TeamPage).
 import type { ContestScoring, ContestSet } from '../../data/contest/types.ts';
 import type { ExamTestResult } from './examGrader.ts';
-import type { ProblemStanding, SubmissionRecord } from './scoring.ts';
+import { shareOf, type ProblemStanding, type SubmissionRecord } from './scoring.ts';
 
 export interface StoredSubmission extends SubmissionRecord {
   /** Chỉ lần nộp cuối của mỗi bài giữ chi tiết từng test, để xem lại sau giờ thi */
   results?: ExamTestResult[];
+  /** Phòng thi tự nộp lúc kết thúc, không phải học sinh bấm */
+  auto?: boolean;
 }
 
 export interface ExamProblemState {
   code: string;
   submissions: StoredSubmission[];
+  /** Code đã sửa sau lần nộp cuối */
+  dirty?: boolean;
+  /** Code còn lại lúc kết thúc đã được chấm nhưng không cao điểm hơn lần nộp cuối, nên không tính */
+  dropped?: { passed: number; total: number };
 }
 
 export interface ExamAttempt {
@@ -26,11 +32,13 @@ export interface ExamAttempt {
   hideResults: boolean;
   /** Đề giáo viên giao: giờ đóng đề (ms), hết giờ sớm hơn nếu đóng đề trước khi hết thời gian làm bài */
   closesAt?: number;
+  /** Đề giáo viên giao: bản chụp đề, để thi tiếp khi mất mạng và xem lại được cả khi giáo viên đã gỡ đề */
+  set?: ContestSet;
   /** Khóa là số thứ tự bài trong bộ đề */
   problems: Record<string, ExamProblemState>;
 }
 
-interface ContestStore {
+export interface ContestStore {
   version: 1;
   active: ExamAttempt | null;
   history: ExamAttempt[];
@@ -111,25 +119,56 @@ export function deadlineOf(a: ExamAttempt): number {
   return a.closesAt ? Math.min(byDuration, a.closesAt) : byDuration;
 }
 
+/** Lượt thi đề giáo viên giao: mã bộ đề là mã lần giao (ca_…), kết quả được gửi lên lớp */
+export function isAssignedAttempt(a: Pick<ExamAttempt, 'setId'>): boolean {
+  return a.setId.startsWith('ca_');
+}
+
 export function isExpired(a: ExamAttempt, now = Date.now()): boolean {
   return now >= deadlineOf(a);
 }
 
+function withProblem(a: ExamAttempt, index: number, next: ExamProblemState): ExamAttempt {
+  return { ...a, problems: { ...a.problems, [String(index)]: next } };
+}
+
+const isFullScore = (s: SubmissionRecord) => s.total > 0 && s.passed === s.total;
+
 /** Thêm một lần nộp; các lần trước bỏ chi tiết từng test cho nhẹ */
 export function addSubmission(a: ExamAttempt, index: number, code: string, sub: StoredSubmission): ExamAttempt {
-  const key = String(index);
-  const prev = a.problems[key] ?? { code: '', submissions: [] };
+  const submitted = code.slice(0, CODE_LIMIT);
+  const prev = a.problems[String(index)] ?? { code: submitted, submissions: [] };
   const older = prev.submissions.map(({ results: _drop, ...rest }) => rest);
-  return {
-    ...a,
-    problems: { ...a.problems, [key]: { code: code.slice(0, CODE_LIMIT), submissions: [...older, sub] } },
-  };
+  // Chấm mất vài giây, trong lúc đó học sinh có thể đã gõ tiếp: giữ code đang có trong khung soạn
+  return withProblem(a, index, { code: prev.code, submissions: [...older, sub], dirty: prev.code !== submitted });
+}
+
+/**
+ * Ghi lần phòng thi tự nộp lúc kết thúc. Hết giờ khi đang sửa dở thì code thường hỏng,
+ * nên lần này chỉ được tính nếu cao điểm hơn lần học sinh nộp cuối cùng.
+ */
+export function addAutoSubmission(a: ExamAttempt, index: number, code: string, sub: StoredSubmission): ExamAttempt {
+  const prev = a.problems[String(index)];
+  const last = prev?.submissions[prev.submissions.length - 1];
+  const better = !last || (a.scoring === 'icpc' ? isFullScore(sub) : shareOf(sub) > shareOf(last));
+  if (better) return addSubmission(a, index, code, { ...sub, auto: true });
+  return withProblem(a, index, { ...prev, dirty: false, dropped: { passed: sub.passed, total: sub.total } });
 }
 
 export function setCode(a: ExamAttempt, index: number, code: string): ExamAttempt {
-  const key = String(index);
-  const prev = a.problems[key] ?? { code: '', submissions: [] };
-  return { ...a, problems: { ...a.problems, [key]: { ...prev, code: code.slice(0, CODE_LIMIT) } } };
+  const prev = a.problems[String(index)] ?? { code: '', submissions: [] };
+  const next = code.slice(0, CODE_LIMIT);
+  return next === prev.code ? a : withProblem(a, index, { ...prev, code: next, dirty: true });
+}
+
+/** Còn code chưa nộp, và chấm thêm thì điểm có thể tăng: lúc kết thúc phải nộp nốt bài này */
+export function hasPendingCode(a: ExamAttempt, index: number, starter: string): boolean {
+  const p = a.problems[String(index)];
+  if (!p?.code.trim()) return false;
+  const last = p.submissions[p.submissions.length - 1];
+  if (!last) return p.code.trim() !== starter.trim();
+  const done = a.scoring === 'icpc' ? p.submissions.some(isFullScore) : isFullScore(last);
+  return Boolean(p.dirty) && !done;
 }
 
 export function finishAttempt(store: ContestStore, attempt: ExamAttempt, now = Date.now()): ContestStore {

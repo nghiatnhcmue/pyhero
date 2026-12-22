@@ -70,6 +70,10 @@ function updateWranglerToml(dbId) {
 
 function main() {
   ensureWranglerAuth();
+
+  console.log('🧪 Dò bài viết code còn thiếu test (npm run check-tests)...');
+  run('npm run check-tests');
+
   const dbId = resolveD1DatabaseId();
   updateWranglerToml(dbId);
 
