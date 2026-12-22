@@ -17,7 +17,10 @@ MAX_STEPS = 20_000
 # Ít việc hơn mức này thì mở thêm tiến trình chỉ tốn thời gian
 MIN_TASKS_FOR_POOL = 300
 # Nhiều tiến trình cùng chạy thì việc nào cũng chậm đi, nên lời giải mẫu nào lâu hơn mức này được đo lại một mình
-REMEASURE_MS = 200
+REMEASURE_MS = 300
+MAX_REMEASURES = 3
+# Thời gian đếm xong vòng lặp trong slowness() trên máy đã dùng để đặt giới hạn thời gian cho lời giải mẫu
+YARDSTICK_MS = 22
 
 execute = None
 
@@ -54,6 +57,27 @@ def timed(run, trusted):
     return {**result, 'ms': (time.perf_counter() - start) * 1000}
 
 
+def slowness():
+    """Lúc này máy chậm gấp mấy lần máy đã dùng để đặt giới hạn thời gian."""
+    fastest = float('inf')
+    for _ in range(3):
+        start = time.perf_counter()
+        total = 0
+        for i in range(400_000):
+            total += i * i % 7
+        fastest = min(fastest, time.perf_counter() - start)
+    return fastest * 1000 / YARDSTICK_MS
+
+
+def steady_ms(task, ms):
+    """Đo lại lời giải mẫu bị chậm. Máy yếu hay đang bận việc khác thì đoạn mẫu cũng chậm theo nên không tính vào."""
+    for _ in range(MAX_REMEASURES):
+        if ms <= REMEASURE_MS:
+            break
+        ms = min(ms, run_one(task)['ms'] / slowness())
+    return ms
+
+
 def start_worker(runtime_path, home):
     """Mỗi tiến trình có bộ chạy riêng và thư mục riêng để bài làm tạo tệp."""
     global execute
@@ -79,14 +103,16 @@ def run_one(t):
 
 
 def run_all(runtime_path, home, tasks):
+    slow = slowness()
     if len(tasks) < MIN_TASKS_FOR_POOL:
-        return [run_one(t) for t in tasks]
-    workers = max(1, (os.cpu_count() or 2) - 2)
-    with ProcessPoolExecutor(workers, initializer=start_worker, initargs=(runtime_path, home)) as pool:
-        results = list(pool.map(run_one, tasks, chunksize=16))
-    for i, t in enumerate(tasks):
-        if t.get('trusted') and results[i]['ms'] > REMEASURE_MS:
-            results[i]['ms'] = min(results[i]['ms'], run_one(t)['ms'])
+        results = [run_one(t) for t in tasks]
+    else:
+        workers = max(1, (os.cpu_count() or 2) - 2)
+        with ProcessPoolExecutor(workers, initializer=start_worker, initargs=(runtime_path, home)) as pool:
+            results = list(pool.map(run_one, tasks, chunksize=16))
+    for task, result in zip(tasks, results):
+        if task.get('trusted'):
+            result['ms'] = steady_ms(task, result['ms'] / slow)
     return results
 
 
