@@ -1,15 +1,15 @@
 // Phần giao diện dùng chung của mục Đội tuyển: thông tin bài, đề bài, ví dụ, nhãn kết quả từng test.
 import React from 'react';
-import { ExternalLink, FileCode2 } from 'lucide-react';
+import { FileCode2 } from 'lucide-react';
+import { isRealExamProblem } from '../../data/contest/index.ts';
 import type { ContestProblemRef, ContestSet } from '../../data/contest/types.ts';
-import { vnoiUrl } from '../../data/vnoi/links.ts';
 import { acceptedFileKeysForSet, fileKey, type TestVerdict } from '../../lib/contest/scoring.ts';
 import type { BossTestCase, CodeBossExercise } from '../../types/curriculum.ts';
 
 export interface ProblemView {
   index: number;
   ref: ContestProblemRef;
-  /** Không có nghĩa là PyHero chưa có test: làm và nộp trên VNOI */
+  /** Không có nghĩa là PyHero chưa có đề và test cho bài này */
   item?: CodeBossExercise;
   ioFile?: string;
   /** Tên tệp gợi ý khi lưu bài làm, cũng là tên hiện trên trình soạn code */
@@ -29,6 +29,11 @@ export function buildProblemViews(set: ContestSet, items: Map<string, CodeBossEx
     const base = item?.ioFile ?? (fileKey(ref.label) || String.fromCharCode(65 + index));
     return { index, ref, item, ioFile: item?.ioFile, fileName: `${base}.py`, keys: keys[index] };
   });
+}
+
+/** 4.5 hiện là "4,5" */
+export function formatPoints(points: number): string {
+  return String(points).replace('.', ',');
 }
 
 export function formatDateTime(iso: string | number): string {
@@ -81,17 +86,6 @@ export const VerdictLegend: React.FC = () => (
   </div>
 );
 
-export const VnoiLink: React.FC<{ code: string; children?: React.ReactNode; className?: string }> = ({ code, children, className = '' }) => (
-  <a
-    href={vnoiUrl(code)}
-    target="_blank"
-    rel="noopener noreferrer"
-    className={`inline-flex items-center gap-1 font-extrabold text-sky-600 dark:text-sky-400 hover:underline ${className}`}
-  >
-    {children ?? 'Đọc đề trên VNOI'} <ExternalLink className="h-3.5 w-3.5" />
-  </a>
-);
-
 const IoBlock: React.FC<{ title: string; text: string }> = ({ title, text }) => (
   <div className="min-w-0">
     <div className="text-[11px] font-black uppercase text-slate-500 dark:text-slate-400 mb-1">{title}</div>
@@ -101,11 +95,11 @@ const IoBlock: React.FC<{ title: string; text: string }> = ({ title, text }) => 
   </div>
 );
 
-/** Đề bài trong phòng thi. Bài tự soạn có đủ đề; bài thật chỉ có tóm tắt vào ra, đề đọc trên VNOI. */
+/** Đề bài trong phòng thi. Bài của đề thi thật dùng đề PyHero viết lại ngắn gọn. */
 export const ProblemStatement: React.FC<{ view: ProblemView }> = ({ view }) => {
   const { item, ref, ioFile } = view;
-  // Bài có mã VNOI là bài của đề thật: đề đọc trên VNOI. Đề giáo viên ghép có thể lẫn cả hai loại.
-  const onVnoi = Boolean(ref.vnoiCode);
+  // Đề giáo viên ghép có thể lẫn bài của đề thi thật với bài tự soạn
+  const fromRealExam = isRealExamProblem(ref);
   const examples = exampleTests(item);
   const inName = ioFile ? `${ioFile}.INP` : 'bàn phím';
   const outName = ioFile ? `${ioFile}.OUT` : 'màn hình';
@@ -114,7 +108,7 @@ export const ProblemStatement: React.FC<{ view: ProblemView }> = ({ view }) => {
     <div className="space-y-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-black">{problemTitle(ref)}</h2>
-        <span className="text-xs font-black rounded-lg bg-slate-100 dark:bg-slate-800 px-2 py-0.5">{ref.points} điểm</span>
+        <span className="text-xs font-black rounded-lg bg-slate-100 dark:bg-slate-800 px-2 py-0.5">{formatPoints(ref.points)} điểm</span>
         {ioFile && (
           <span className="inline-flex items-center gap-1 text-xs font-black rounded-lg bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 px-2 py-0.5">
             <FileCode2 className="h-3.5 w-3.5" /> {ioFile}.py • {ioFile}.INP → {ioFile}.OUT
@@ -122,22 +116,13 @@ export const ProblemStatement: React.FC<{ view: ProblemView }> = ({ view }) => {
         )}
       </div>
 
-      {!item && ref.vnoiCode && (
+      {!item && (
         <div className="rounded-2xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 font-bold text-amber-900 dark:text-amber-100">
-          PyHero chưa có bộ test cho bài này. Bạn đọc đề, làm và nộp trên VNOI; ở đây vẫn viết và chạy thử được với dữ liệu tự nhập.
-          <div className="mt-1.5">
-            <VnoiLink code={ref.vnoiCode} />
-          </div>
+          PyHero chưa có đề và bộ test cho bài này. Bạn vẫn viết và chạy thử được với dữ liệu tự nhập.
         </div>
       )}
 
-      {item && !onVnoi && <p className="whitespace-pre-line leading-relaxed">{item.prompt}</p>}
-      {item && onVnoi && (
-        <div className="rounded-2xl border-2 border-sky-200 dark:border-sky-900 bg-sky-50 dark:bg-sky-950/30 p-3 space-y-1.5">
-          <p className="font-bold">Đề bài nằm trên VNOI. PyHero chấm bằng bộ test riêng, dữ liệu nhỏ hơn đề gốc.</p>
-          {ref.vnoiCode && <VnoiLink code={ref.vnoiCode} />}
-        </div>
-      )}
+      {item && <p className="whitespace-pre-line leading-relaxed">{item.prompt}</p>}
 
       {item && item.requirements.length > 0 && (
         <ul className="list-disc pl-5 space-y-1 font-semibold text-slate-700 dark:text-slate-200">
@@ -145,6 +130,12 @@ export const ProblemStatement: React.FC<{ view: ProblemView }> = ({ view }) => {
             <li key={r}>{r}</li>
           ))}
         </ul>
+      )}
+
+      {item && fromRealExam && (
+        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+          Đề này PyHero viết lại ngắn gọn theo đề thi. Bộ test là của PyHero, dữ liệu có thể nhỏ hơn đề gốc.
+        </p>
       )}
 
       {examples.length > 0 && (

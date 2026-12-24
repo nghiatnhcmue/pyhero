@@ -247,8 +247,8 @@ function parseSetBody(
     if (!problemIndex.has(itemId)) throw new HttpError(400, `Không có bài chấm được mã ${itemId || '(trống)'}.`);
     if (seen.has(itemId)) throw new HttpError(400, 'Một bài không được chọn hai lần trong cùng đề.');
     seen.add(itemId);
-    const points = Math.round(Number((p as Record<string, unknown>)?.points ?? 100));
-    if (!Number.isFinite(points) || points < 1 || points > 1000) throw new HttpError(400, 'Điểm mỗi bài từ 1 đến 1000.');
+    const points = Math.round(Number((p as Record<string, unknown>)?.points ?? 100) * 100) / 100;
+    if (!Number.isFinite(points) || points < 0.25 || points > 1000) throw new HttpError(400, 'Điểm mỗi bài từ 0,25 đến 1000.');
     return { itemId, points: scoring === 'icpc' ? 1 : points };
   });
   return { title, durationMin, scoring, problems };

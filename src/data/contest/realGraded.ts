@@ -1,5 +1,5 @@
 // Bài trong các bộ đề thật được PyHero chấm tự động (mục Đội tuyển).
-// Đề bài nằm trên oj.vnoi.info, PyHero không chép đề. Test, lời giải mẫu và gợi ý ở đây do PyHero tự soạn,
+// Đề là bản viết ngắn bằng lời của PyHero, không chép đề gốc. Test, lời giải mẫu và gợi ý cũng do PyHero tự soạn,
 // dữ liệu nhỏ hơn đề gốc để Python chạy kịp trên trình duyệt.
 import type { CodeBossExercise, ExerciseLevel } from '../../types/curriculum.ts';
 import { lines, rng, seq } from '../curriculum/bigData.ts';
@@ -15,6 +15,8 @@ export interface RealGradedItem {
 }
 
 interface RealSpec {
+  /** Đề bài viết bằng lời của PyHero, đủ để làm bài mà không cần xem đề gốc */
+  de: string;
   /** Tóm tắt định dạng vào ra, viết lại bằng lời của PyHero */
   format: string[];
   io: TestSpec[];
@@ -25,10 +27,8 @@ interface RealSpec {
   file?: string;
 }
 
-const NOTE = 'PyHero chấm bằng bộ test riêng, dữ liệu nhỏ hơn đề gốc, nên đạt ở đây chưa chắc đạt trên VNOI.';
-
 function fileNote(file?: string): string {
-  return file ? ` Như đề gốc, chương trình đọc tệp ${file}.INP và ghi kết quả ra tệp ${file}.OUT.` : '';
+  return file ? `\nChương trình đọc tệp ${file}.INP và ghi kết quả ra tệp ${file}.OUT.` : '';
 }
 
 function fileStarter(file: string): string {
@@ -44,7 +44,7 @@ function real(
   why: string,
   spec: RealSpec,
 ): RealGradedItem {
-  const prompt = `Đọc đề bài "${title}" (mã ${code.toUpperCase()}) trên VNOI rồi viết chương trình ở đây.${fileNote(spec.file)} ${NOTE}`;
+  const prompt = `${spec.de}${fileNote(spec.file)}`;
   const [item] = level(lv, [
     prog(id, concept, title, prompt, why, {
       io: spec.io,
@@ -60,10 +60,10 @@ function real(
 }
 
 /** Bài đã có trong kho (đọc bàn phím), dùng lại cho bộ đề thật với vào ra bằng tệp như đề gốc */
-function fromBank(id: string, code: string, title: string, bankId: string, file: string, sol: string): RealGradedItem {
+function fromBank(id: string, code: string, title: string, bankId: string, file: string, de: string, sol: string): RealGradedItem {
   const src = VNOI_GRADED.find((v) => v.item.id === bankId);
   if (!src) throw new Error(`Không thấy bài ${bankId} trong VNOI_GRADED`);
-  const prompt = `Đọc đề bài "${title}" (mã ${code.toUpperCase()}) trên VNOI rồi viết chương trình ở đây.${fileNote(file)} ${NOTE}`;
+  const prompt = `${de}${fileNote(file)}`;
   const item: CodeBossExercise = {
     ...src.item,
     id,
@@ -111,6 +111,7 @@ const RIGHT_TRUNC = [
 export const REAL_GRADED: RealGradedItem[] = [
   // ===== HSG THPT Hải Phòng 2021 (bài 1 dùng lại b7-61) =====
   real('dt-hp21-b', 'hp_thpt_21_b', 'HSG THPT Hải Phòng 2021 - Bài 2', 4, 'Sàng, kiểm tra nguyên tố và mảng cộng dồn', 'Mỗi số chỉ cần xét một lần (nhớ kết quả), rồi mảng cộng dồn trả lời mỗi câu hỏi đoạn [u, v] trong O(1).', {
+    de: 'Cho dãy N số nguyên dương và T câu hỏi. Mỗi câu hỏi cho hai vị trí u, v (u ≤ v): từ vị trí u tới vị trí v có bao nhiêu số thỏa cả ba điều kiện sau?\n• Là số nguyên tố.\n• Xóa dần từng chữ số ở bên phải, các số còn lại đều là số nguyên tố. Ví dụ 313 → 31 → 3.\n• Viết thêm được một chữ số vào bên phải để lại được một số nguyên tố.',
     format: [
       'Vào: N; dòng hai là N số; dòng ba là T; T dòng sau, mỗi dòng hai số u, v.',
       'Ra: T dòng, mỗi dòng là số lượng số thỏa ba điều kiện của đề trong đoạn a[u..v].',
@@ -173,6 +174,7 @@ print("\\n".join(map(str, kq)))`,
     ],
   }),
   real('dt-hp21-c', 'hp_thpt_21_c', 'HSG THPT Hải Phòng 2021 - Bài 3', 4, 'Tìm cặp có tổng cho trước bằng từ điển', 'a_p + a_q = 2k nên với mỗi p chỉ cần biết giá trị 2k - a_p có ở chỉ số nào khác; từ điển trả lời việc đó ngay.', {
+    de: 'Cho dãy n số nguyên và số k. Tìm hai vị trí khác nhau p, q sao cho trung bình cộng của hai số ở đó đúng bằng k, tức là (a_p + a_q) / 2 = k.',
     format: [
       'Vào: dòng một là n và k; dòng hai là n số nguyên.',
       'Ra: hai chỉ số p, q, hoặc "0 0" nếu không có.',
@@ -230,6 +232,7 @@ print(kq)`,
 
   // ===== HSG THPT Hải Phòng 2022 =====
   real('dt-hp22-a', 'hp_thpt_22_a', 'HSG THPT Hải Phòng 2022 - Bài 1', 1, 'Đếm xâu con', 'Phương thức count của xâu đếm số lần một xâu con xuất hiện.', {
+    de: 'Cho một xâu chữ thường. Đếm số lần đoạn ký tự virus xuất hiện trong xâu.',
     format: ['Vào: một xâu chữ thường, dài không quá 250.', 'Ra: số lần xuất hiện đoạn ký tự của đề trong xâu.'],
     io: [
       ['xvirusvirusx', '2'],
@@ -247,10 +250,11 @@ print(kq)`,
     hints: ['Xâu có phương thức count(x) đếm số lần x xuất hiện.', 'Đọc xâu bằng input().strip() rồi in s.count("virus").'],
   }),
   real('dt-hp22-b', 'hp_thpt_22_b', 'HSG THPT Hải Phòng 2022 - Bài 2', 4, 'Sắp xếp với phép so sánh tự định nghĩa', 'Số x đứng trước y khi xâu x + y lớn hơn y + x. Sắp xếp theo phép so sánh đó rồi ghép lại là được số lớn nhất.', {
+    de: 'Cho n số nguyên dương nhỏ hơn 100. Viết tất cả các số đó liền nhau theo một thứ tự nào đó để được một số mới. Tìm số mới lớn nhất.',
     format: ['Vào: n; dòng hai là n số nguyên dương nhỏ hơn 100.', 'Ra: số lớn nhất ghép được từ các số theo một thứ tự nào đó.'],
     io: [
       ['3\n9 91 5', '9915'],
-      ['2\n12 121', '12121'],
+      ['2\n8 89', '898'],
       ['1\n7', '7', 'Chỉ có một số.'],
       ['4\n10 2 30 3', '330210', 'Số có chữ số 0.'],
       ['5\n99 9 98 89 8', '99998898', 'Nhiều số có chung chữ số đầu.'],
@@ -286,6 +290,7 @@ print("".join(a))`,
     ],
   }),
   real('dt-hp22-c', 'hp_thpt_22_c', 'HSG THPT Hải Phòng 2022 - Bài 3', 4, 'Tìm kiếm nhị phân trên đáp án', 'Số trứng có được tới giây t tăng dần theo t, nên tìm t nhỏ nhất bằng tìm kiếm nhị phân thay vì thử từng giây.', {
+    de: 'Trại có n con gà. Con gà thứ i đẻ quả trứng đầu tiên ở giây thứ p_i, sau đó cứ mỗi t_i giây lại đẻ thêm một quả. Tìm số giây ít nhất để cả trại có ít nhất x quả trứng.',
     format: ['Vào: dòng một là n và x; n dòng sau, mỗi dòng p_i và t_i.', 'Ra: số giây ít nhất để có ít nhất x quả trứng.', 'Dữ liệu PyHero: n ≤ 20, x ≤ 10^15.'],
     io: [
       ['1 4\n3 2', '9'],
@@ -329,6 +334,7 @@ print(lo)`,
 
   // ===== HSG THPT Hải Phòng 2023 =====
   real('dt-hp23-a', 'hp_thpt_23_a', 'HSG THPT Hải Phòng 2023 - Bài 1', 2, 'Đếm ước tới căn bậc hai', 'Ước đi theo cặp d và N // d, nên chỉ cần duyệt d tới căn bậc hai của N.', {
+    de: 'Cho số nguyên dương N. Đếm số ước dương của N.',
     format: ['Vào: một số nguyên dương N (N ≤ 10^9).', 'Ra: số ước dương của N.'],
     io: [
       ['12', '6'],
@@ -354,6 +360,7 @@ print(dem)`,
     hints: ['Duyệt d từ 1 trong khi d * d ≤ N.', 'Mỗi ước d cho thêm ước N // d. Khi d * d == N thì chỉ đếm một lần.'],
   }),
   real('dt-hp23-b', 'hp_thpt_23_b', 'HSG THPT Hải Phòng 2023 - Bài 2', 1, 'Duyệt ký tự của xâu', 'Phương thức isdigit cho biết một ký tự có phải chữ số.', {
+    de: 'Cho một xâu gồm chữ thường và chữ số. Đếm xem trong xâu có bao nhiêu ký tự là chữ số.',
     format: ['Vào: một xâu gồm chữ thường và chữ số, dài không quá 250.', 'Ra: số ký tự chữ số trong xâu.'],
     io: [
       ['ab12c3', '3'],
@@ -369,6 +376,7 @@ print(dem)`,
     hints: ['Duyệt for c in s và đếm các ký tự có c.isdigit() đúng.'],
   }),
   real('dt-hp23-c', 'hp_thpt_23_c', 'HSG THPT Hải Phòng 2023 - Bài 3', 3, 'Mảng cộng dồn và kiểm tra nguyên tố', 'Tổng đoạn [u, v] bằng s[v] - s[u - 1] với s là mảng cộng dồn, không phải cộng lại từng đoạn.', {
+    de: 'Cho dãy n số nguyên và m câu hỏi. Mỗi câu hỏi cho hai vị trí u, v (u ≤ v): tổng các số từ vị trí u tới vị trí v có phải là số nguyên tố không?',
     format: [
       'Vào: n và m; dòng hai là n số nguyên; m dòng sau, mỗi dòng u và v.',
       'Ra: m dòng, ghi 1 nếu tổng đoạn là số nguyên tố, ngược lại 0.',
@@ -413,6 +421,7 @@ print("\\n".join(kq))`,
     ],
   }),
   real('dt-hp23-d', 'hp_thpt_23_d', 'HSG THPT Hải Phòng 2023 - Bài 4', 3, 'Tìm cặp chẵn lẻ bằng tập hợp', 'Lưu các số chẵn vào tập hợp; với mỗi số lẻ x chỉ cần hỏi k - x có trong tập hay không.', {
+    de: 'Mỗi bộ test cho dãy N số nguyên dương và số k. Có thể lấy một số chẵn và một số lẻ trong dãy sao cho tổng của chúng đúng bằng k không? Ghi 1 nếu có, ghi 0 nếu không.',
     format: ['Vào: t; mỗi bộ test gồm dòng N, k và dòng N số nguyên dương.', 'Ra: một dòng gồm t ký tự 0 hoặc 1 viết liền nhau.'],
     io: [
       ['2\n3 7\n2 5 4\n2 4\n1 3', '10'],
@@ -463,6 +472,7 @@ print("".join(kq))`,
 
   // ===== HSG THPT TPHCM 2021 =====
   real('dt-hcm21-a', 'hcm_thpt_21_a', 'HSG THPT TPHCM 2021 - Số trang', 2, 'Mô phỏng bằng vòng lặp', 'Đếm dần số chữ số của từng trang, bắt đầu từ trang 4, tới khi đủ N.', {
+    de: 'Một quyển sách đánh số trang bắt đầu từ 1, nhưng ba trang đầu không in số. Từ trang 4 trở đi, trang nào cũng in số của mình. Người ta đã in tất cả N chữ số. Hỏi quyển sách có bao nhiêu trang?',
     format: ['Vào: một số nguyên N (N ≤ 10000).', 'Ra: số trang của quyển sách.'],
     io: [
       ['6', '9'],
@@ -485,6 +495,7 @@ print(trang)`,
     hints: ['Ba trang đầu không có số. Bắt đầu từ trang 4, cộng dần số chữ số của mỗi trang.', 'Dừng khi tổng số chữ số đạt N.'],
   }),
   real('dt-hcm21-b', 'hcm_thpt_21_b', 'HSG THPT TPHCM 2021 - Thay thế', 4, 'Tìm kiếm theo chiều rộng (BFS)', 'Mỗi số dư là một đỉnh, mỗi thao tác là một cạnh. BFS cho số thao tác ít nhất từ N tới R.', {
+    de: 'Ban đầu có số N. Mỗi thao tác thay số X đang có bằng số dư khi chia cho P của một trong ba số X + A, X + B hoặc X + A + B. Tìm số thao tác ít nhất để nhận được số R. Luôn phải làm ít nhất một thao tác, kể cả khi N bằng R.',
     format: ['Vào: dòng một là N, P; dòng hai là A, B, R.', 'Ra: số thao tác ít nhất để được R, không được thì -1.', 'Dữ liệu PyHero: P ≤ 200000.'],
     io: [
       ['5 10\n3 4 1', '2'],
@@ -497,6 +508,7 @@ print(trang)`,
       ['5 12\n4 6 8', '-1', 'Cộng bao nhiêu lần cũng không tới được R.'],
       ['6 5\n4 1 3\n', '2', 'N lớn hơn P, cần hai thao tác.'],
       ['987654321 200000\n1233 7 150000', '401', 'P lớn nhất.'],
+      ['3 10\n1 2 3', '4', 'N bằng R nhưng vẫn phải làm ít nhất một thao tác.'],
     ],
     large: [
       ['123456789 199999\n1234 5678 777', '288', 'P gần 200000.'],
@@ -524,6 +536,7 @@ print(dist[r])`,
     ],
   }),
   real('dt-hcm21-c', 'hcm_thpt_21_c', 'HSG THPT TPHCM 2021 - Tìm đường', 5, 'Hợp nhất tập hợp (DSU) theo cạnh tăng dần', 'Thêm các cạnh giữa hai ô kề theo độ lệch tăng dần; cạnh làm ô đầu và ô cuối liên thông là đáp án.', {
+    de: 'Cho bảng độ cao gồm N hàng, N cột. Từ một ô được bước sang ô có chung cạnh; độ lệch của bước đó là chênh lệch độ cao giữa hai ô. Đi từ ô (1, 1) tới ô (N, N) sao cho độ lệch lớn nhất trên đường đi là nhỏ nhất. In độ lệch đó.',
     format: ['Vào: N; N dòng sau, mỗi dòng N số là độ cao.', 'Ra: độ lệch lớn nhất nhỏ nhất có thể trên đường từ (1, 1) tới (N, N).', 'Dữ liệu PyHero: N ≤ 150.'],
     io: [
       ['3\n1 2 3\n6 5 4\n7 8 9', '1'],
@@ -582,6 +595,7 @@ print(kq)`,
 
   // ===== HSG THPT TPHCM 2022 =====
   real('dt-hcm22-a', 'hcm_thpt_22_a', 'HSG THPT TPHCM 2022 - Trội chéo', 3, 'Duyệt bảng hai chiều', 'Với mỗi hàng so phần tử trên đường chéo với tổng các phần tử còn lại: tổng cả hàng trừ phần tử chéo.', {
+    de: 'Cho bảng n hàng, n cột gồm các số không âm. Xét từng hàng: so số nằm trên đường chéo chính với tổng các số còn lại của hàng. Nếu số trên đường chéo lớn hơn hẳn tổng đó thì gọi nó là phần tử trội.\nBảng được gọi là trội chéo khi ở mọi hàng, số trên đường chéo đều không nhỏ hơn tổng các số còn lại, và có ít nhất một phần tử trội. Bảng trội chéo thì in YES và số phần tử trội, ngược lại in NO.',
     format: ['Vào: n; n dòng sau, mỗi dòng n số.', 'Ra: YES và số phần tử trội trên dòng hai, hoặc NO.', 'Dữ liệu PyHero: n ≤ 400.'],
     io: [
       ['2\n3 1\n2 2', 'YES\n1'],
@@ -640,6 +654,7 @@ else:
     ],
   }),
   real('dt-hcm22-b', 'hcm_thpt_22_b', 'HSG THPT TPHCM 2022 - Biến đổi gene', 5, 'Cây Fenwick: cộng đoạn, tính tổng đoạn', 'Hai cây Fenwick cho phép cộng một giá trị vào cả đoạn và tính tổng đoạn, mỗi việc chỉ mất O(log N).', {
+    de: 'Đoạn gene có N vị trí, ban đầu vị trí nào cũng mang giá trị 0. Có Q truy vấn thuộc hai loại:\n• 1 L R K: cộng thêm vào mỗi vị trí từ L tới R số dư khi chia số Fibonacci thứ K cho 1007. Dãy Fibonacci là 1, 1, 2, 3, 5, 8…\n• 2 L R: tính tổng giá trị các vị trí từ L tới R (tổng này không lấy dư).',
     format: [
       'Vào: N và Q; Q dòng sau là truy vấn "1 L R K" hoặc "2 L R".',
       'Ra: kết quả các truy vấn loại 2, mỗi kết quả một dòng.',
@@ -725,6 +740,7 @@ print("\\n".join(map(str, kq)))`,
     ],
   }),
   real('dt-hcm22-c', 'hcm_thpt_22_c', 'HSG THPT TPHCM 2022 - Đề xuất đường', 5, 'Dijkstra từ hai phía', 'Chạy Dijkstra từ S trên đồ thị và từ T trên đồ thị đảo chiều; mỗi đường đề xuất U - V được đánh giá trong O(1).', {
+    de: 'Bản đồ có N nút giao và M đường một chiều, đường thứ i đi từ A tới B dài L. Có K đường hai chiều đang được đề xuất, mỗi đường nối U và V, dài Q. Người ta chỉ xây nhiều nhất một đường trong số đó. Tìm độ dài ngắn nhất có thể có của đường đi từ S tới T.',
     format: [
       'Vào: N, M, K, S, T; M dòng đường một chiều A B L; K dòng đường đề xuất U V Q.',
       'Ra: độ dài đường đi ngắn nhất nhỏ nhất từ S tới T sau khi xây một đường, không có đường thì -1.',
@@ -795,6 +811,7 @@ print(best if best != float("inf") else -1)`,
 
   // ===== HSG THPT TPHCM 2023 =====
   real('dt-hcm23-a', 'hcm_thpt_23_a', 'HSG THPT TPHCM 2023 - Thuật toán sắp xếp', 4, 'Đếm phần tử còn lại bằng cây Fenwick', 'Thứ tự các phần tử chưa xếp không đổi, nên số lần đổi chỗ là số phần tử chưa xếp nằm giữa vị trí ban đầu và đầu (hoặc cuối) dãy.', {
+    de: 'Cho một hoán vị của các số từ 1 tới n. Việc sắp xếp gồm n bước, chỉ xét các số chưa xếp:\n• Bước lẻ: đưa số nhỏ nhất về đầu phần chưa xếp.\n• Bước chẵn: đưa số lớn nhất về cuối phần chưa xếp.\nMỗi lần chỉ được đổi chỗ hai số đứng cạnh nhau. Với từng bước, cho biết số lần đổi chỗ.',
     format: ['Vào: n; n dòng sau, mỗi dòng một giá trị (một hoán vị của 1..n).', 'Ra: n dòng, dòng i là số lần đổi chỗ ở bước i.', 'Dữ liệu PyHero: n ≤ 1000.'],
     io: [
       ['4\n3\n1\n4\n2', '1\n1\n1\n0'],
@@ -860,6 +877,7 @@ print("\\n".join(map(str, kq)))`,
     ],
   }),
   real('dt-hcm23-b', 'hcm_thpt_23_b', 'HSG THPT TPHCM 2023 - Bắn tàu', 5, 'Quy hoạch động chia dãy thành đoạn', 'Mỗi lần giữ một mức năng lượng ứng với một đoạn tàu liên tiếp, mức tốt nhất là khoảng cách lớn nhất trong đoạn. Bài toán thành chia dãy thành tối đa K + 1 đoạn.', {
+    de: 'Có N con tàu xuất hiện lần lượt, con tàu thứ i ở khoảng cách d_i. Muốn bắn trúng nó, pháo phải đặt ở mức năng lượng E ≥ d_i, và bị trừ E - d_i điểm. Mức năng lượng ban đầu chọn tùy ý, sau đó được thay đổi nhiều nhất K lần. Phải bắn trúng tất cả các tàu theo đúng thứ tự. Tìm tổng số điểm bị trừ ít nhất.',
     format: ['Vào: N và K; dòng hai là N khoảng cách.', 'Ra: số điểm bị trừ ít nhất.', 'Dữ liệu PyHero: N ≤ 400, K nhỏ khi N lớn.'],
     io: [
       ['4 1\n5 1 6 2', '6'],
@@ -911,6 +929,7 @@ print(dp[n - 1])`,
     ],
   }),
   real('dt-hcm23-c', 'hcm_thpt_23_c', 'HSG THPT TPHCM 2023 - Lát gạch', 5, 'Hợp nhất tập hợp (DSU) cho các hình chữ nhật chạm nhau', 'Hai viên gạch chạm nhau khi hai hình chữ nhật đóng có điểm chung. Sắp xếp theo hoành độ để chỉ xét các viên gần nhau, rồi gộp nhóm bằng DSU.', {
+    de: 'Trên mặt phẳng có N viên gạch hình chữ nhật, cạnh song song với hai trục tọa độ, không viên nào đè lên viên nào. Viên thứ i có góc dưới bên trái là (X, Y), dài D theo trục hoành và rộng C theo trục tung.\nHai viên chạm nhau ở cạnh hoặc ở góc thì thuộc cùng một khu vực; các viên nối với nhau qua những viên khác cũng thuộc cùng khu vực. Tìm diện tích khu vực lớn nhất.',
     format: ['Vào: N; N dòng sau, mỗi dòng X, Y, D, C.', 'Ra: diện tích khu vực đã lát lớn nhất.', 'Dữ liệu PyHero: N ≤ 1500.'],
     io: [
       ['3\n0 0 2 2\n2 0 1 1\n5 5 1 1', '5'],
@@ -980,6 +999,7 @@ print(max(dien_tich.values()))`,
 
   // ===== HSG THPT Thanh Hóa 2020 (vào ra bằng tệp) =====
   real('dt-th20-a', 'th_thpt_20_a', 'HSG THPT Thanh Hóa 2020 - Chia quà', 3, 'Ước chung lớn nhất và đếm ước', 'Số học sinh phải chia hết cả X và Y, tức là một ước của ƯCLN(X, Y). Đáp án là số ước của ƯCLN.', {
+    de: 'Cô giáo có X quyển vở và Y cây bút, muốn chia hết cho N học sinh sao cho mọi em nhận số vở bằng nhau và số bút bằng nhau. Có bao nhiêu số nguyên dương N làm được như vậy?',
     file: 'CAU1',
     format: ['Vào (CAU1.INP): hai số X, Y.', 'Ra (CAU1.OUT): số phương án chia quà.'],
     io: [
@@ -1007,7 +1027,7 @@ with open("CAU1.OUT", "w") as f:
     print(dem, file=f)`,
     hints: ['N chia hết cả X và Y nghĩa là N là ước của ƯCLN(X, Y).', 'Đếm ước của ƯCLN bằng cách duyệt tới căn bậc hai.'],
   }),
-  fromBank('dt-th20-b', 'th_thpt_20_b', 'HSG THPT Thanh Hóa 2020 - Điểm ảnh', 'b11-61', 'CAU2', `from collections import Counter
+  fromBank('dt-th20-b', 'th_thpt_20_b', 'HSG THPT Thanh Hóa 2020 - Điểm ảnh', 'b11-61', 'CAU2', 'Một bức ảnh có N điểm ảnh, mỗi điểm ảnh có một mã màu. Tìm số điểm ảnh của màu xuất hiện nhiều nhất.', `from collections import Counter
 
 with open("CAU2.INP") as f:
     data = f.read().split()
@@ -1015,6 +1035,7 @@ n = int(data[0])
 with open("CAU2.OUT", "w") as f:
     print(max(Counter(data[1:1 + n]).values()), file=f)`),
   real('dt-th20-c', 'th_thpt_20_c', 'HSG THPT Thanh Hóa 2020 - Xóa số', 4, 'Đếm đoạn con theo số dư của tổng cộng dồn', 'Số mới chia hết cho 3 khi tổng chữ số bị xóa đồng dư với tổng cả số (mod 3). Đếm đoạn như vậy bằng số dư của tổng cộng dồn.', {
+    de: 'Cho số tự nhiên N. Được xóa một đoạn chữ số đứng liền nhau, hoặc không xóa gì, nhưng không được xóa hết. Các chữ số còn lại ghép theo thứ tự cũ thành một số mới. Đếm số cách làm để số mới chia hết cho 3. Hai cách khác nhau khi hai đoạn bị xóa ở vị trí khác nhau.',
     file: 'CAU3',
     format: ['Vào (CAU3.INP): số tự nhiên N (tối đa 10^5 chữ số).', 'Ra (CAU3.OUT): số cách xóa để số còn lại chia hết cho 3.'],
     io: [
@@ -1055,6 +1076,7 @@ with open("CAU3.OUT", "w") as f:
     ],
   }),
   real('dt-th20-d', 'th_thpt_20_d', 'HSG THPT Thanh Hóa 2020 - Từ vựng', 3, 'Đếm cặp bằng công thức', 'Mỗi cặp gồm một nguyên âm và một phụ âm cho đúng một từ (lấy vị trí đứng trước làm đầu). Đáp án là số nguyên âm nhân số phụ âm.', {
+    de: 'Cho xâu S gồm chữ thường. Một từ vựng là một đoạn ký tự liền nhau của S có một đầu là nguyên âm (a, e, i, o, u), đầu kia là phụ âm. Đếm số từ vựng có trong S; hai đoạn ở vị trí khác nhau thì tính riêng.',
     file: 'CAU4',
     format: ['Vào (CAU4.INP): xâu S chữ thường, dài không quá 10^6.', 'Ra (CAU4.OUT): số từ vựng theo quy tắc của đề.'],
     io: [
@@ -1083,6 +1105,7 @@ with open("CAU4.OUT", "w") as f:
     ],
   }),
   real('dt-th20-e', 'th_thpt_20_e', 'HSG THPT Thanh Hóa 2020 - Tam giác', 4, 'Sắp xếp và tìm kiếm nhị phân', 'Sau khi sắp xếp, với hai cạnh nhỏ a < b cố định, cạnh lớn nhất c chạy trong một khoảng; so c² với a² + b² chia khoảng đó thành ba phần.', {
+    de: 'Cho N đoạn thẳng có độ dài khác nhau. Mỗi cách chọn ba đoạn ghép được thành tam giác cho một tam giác. Đếm số tam giác nhọn, số tam giác vuông và số tam giác tù.',
     file: 'CAU5',
     format: ['Vào (CAU5.INP): N; dòng hai là N độ dài khác nhau.', 'Ra (CAU5.OUT): số tam giác nhọn, vuông, tù trên một dòng.', 'Dữ liệu PyHero: N ≤ 400.'],
     io: [
@@ -1132,6 +1155,7 @@ with open("CAU5.OUT", "w") as f:
 
   // ===== HSG THPT Thanh Hóa 2021 (vào ra bằng tệp) =====
   real('dt-th21-a', 'th_thpt_21_a', 'HSG THPT Thanh Hóa 2021 - Cách ly', 2, 'Lập luận trường hợp nhỏ nhất, lớn nhất', 'Người thực hiện tốt là người biết cách mà không có tên trong danh sách. Nhiều nhất khi danh sách dồn vào người không biết cách, ít nhất khi dồn vào người biết cách.', {
+    de: 'Khu cách ly có N người, trong đó a người biết cách phòng dịch. Có b người bị ghi tên vì không làm đúng quy định, nhưng danh sách không nói rõ là ai. Người làm tốt là người biết cách phòng dịch và không bị ghi tên. Số người làm tốt ít nhất và nhiều nhất có thể là bao nhiêu?',
     file: 'BAI1',
     format: ['Vào (BAI1.INP): ba số N, a, b.', 'Ra (BAI1.OUT): số lượng ít nhất và nhiều nhất trên một dòng.'],
     io: [
@@ -1155,6 +1179,7 @@ with open("BAI1.OUT", "w") as f:
     ],
   }),
   real('dt-th21-b', 'th_thpt_21_b', 'HSG THPT Thanh Hóa 2021 - Bàn phím kẹt', 4, 'Nén xâu theo các đoạn ký tự giống nhau', 'Viết mỗi từ thành dãy (ký tự, số lần lặp liên tiếp). Từ gõ lần đầu có thể đúng khi cùng dãy ký tự và mỗi đoạn lặp không ít hơn từ gõ lần hai.', {
+    de: 'Bàn phím bị kẹt nên khi gõ một chữ, chữ đó có thể hiện ra nhiều lần liền nhau; riêng phím dấu cách không bị kẹt. Một văn bản được gõ lần đầu bằng bàn phím kẹt, sau đó gõ lại bằng bàn phím tốt. Đếm số từ ở lần đầu có thể đã được gõ đúng, nghĩa là từ ở cùng vị trí trong lần hai gõ bằng bàn phím kẹt có thể hiện ra như vậy.',
     file: 'BAI2',
     format: ['Vào (BAI2.INP): dòng một là văn bản gõ lần đầu, dòng hai là văn bản gõ lần hai.', 'Ra (BAI2.OUT): số từ có thể đã gõ đúng.'],
     io: [
@@ -1203,6 +1228,7 @@ with open("BAI2.OUT", "w") as f:
     ],
   }),
   real('dt-th21-c', 'th_thpt_21_c', 'HSG THPT Thanh Hóa 2021 - Đơn hàng', 5, 'Tham lam ghép món rẻ với món đắt hơn', 'Mỗi món không phải món đắt nhất trong đơn được miễn tiền. Xét món từ đắt tới rẻ, ghép món đang xét vào sau một món đắt hơn nó ít nhất K còn trống nếu có.', {
+    de: 'Cần mua N món quà, món thứ i giá a_i. Được chia các món thành nhiều đơn hàng. Trong một đơn, nếu xếp giá tăng dần thì hai món liền nhau phải chênh nhau ít nhất K; khi đó chỉ phải trả tiền món đắt nhất của đơn. Tìm tổng số tiền ít nhất để mua hết N món.',
     file: 'BAI3',
     format: ['Vào (BAI3.INP): N và K; dòng hai là N giá tiền.', 'Ra (BAI3.OUT): tổng số tiền phải trả ít nhất.'],
     io: [
@@ -1242,6 +1268,7 @@ with open("BAI3.OUT", "w") as f:
     ],
   }),
   real('dt-th21-d', 'th_thpt_21_d', 'HSG THPT Thanh Hóa 2021 - Số đặc biệt', 5, 'Số có số ước là số nguyên tố', 'Số ước của p1^e1 ... pk^ek là (e1 + 1)...(ek + 1). Số này là số nguyên tố chỉ khi n = p^e với e + 1 nguyên tố; bỏ e = 1 vì khi đó n là số nguyên tố.', {
+    de: 'Số nguyên dương n được gọi là số đặc biệt nếu n không phải số nguyên tố, còn số lượng ước dương của n là một số nguyên tố. Ví dụ 16 có 5 ước nên là số đặc biệt. Đếm số đặc biệt trong đoạn từ L tới R.',
     file: 'BAI4',
     format: ['Vào (BAI4.INP): hai số L, R (R ≤ 10^12).', 'Ra (BAI4.OUT): số lượng số đặc biệt trong đoạn [L, R].'],
     io: [
@@ -1289,6 +1316,7 @@ with open("BAI4.OUT", "w") as f:
     ],
   }),
   real('dt-th21-e', 'th_thpt_21_e', 'HSG THPT Thanh Hóa 2021 - Giỏ hàng', 5, 'Quy hoạch động với giỏ 10 món', 'Giỏ 20 món chia đôi thành hai giỏ 10 món không thiệt, nên chỉ cần xét giỏ đúng 10 món hoặc món mua lẻ.', {
+    de: 'Phải mua n món quà theo đúng thứ tự đã cho. Cứ 10 món mua liền nhau thì được gom thành một giỏ và được miễn tiền món rẻ nhất trong giỏ; mỗi món nằm trong nhiều nhất một giỏ. Món không nằm trong giỏ nào thì trả đủ tiền. Tìm số tiền ít nhất phải trả.',
     file: 'BAI5',
     format: ['Vào (BAI5.INP): n; dòng hai là n giá tiền theo thứ tự.', 'Ra (BAI5.OUT): số tiền ít nhất phải trả.'],
     io: [
@@ -1326,6 +1354,7 @@ with open("BAI5.OUT", "w") as f:
 
   // ===== HSG THPT Thanh Hóa 2022 (vào ra bằng tệp) =====
   real('dt-th22-a', 'th_thpt_22_a', 'HSG THPT Thanh Hóa 2022 - Robot', 1, 'Khoảng cách Chebyshev', 'Mỗi bước đi chéo giảm cả hai khoảng cách. Số bước ít nhất là khoảng cách lớn hơn trong hai trục.', {
+    de: 'Robot đứng ở điểm (x1, y1) trên lưới ô vuông. Mỗi bước nó sang một trong tám điểm kề bên theo chiều ngang, dọc hoặc chéo. Tìm số bước ít nhất để tới điểm (x2, y2).',
     file: 'ROBOT',
     format: ['Vào (ROBOT.INP): dòng một là x1, y1; dòng hai là x2, y2.', 'Ra (ROBOT.OUT): số bước ít nhất.'],
     io: [
@@ -1344,6 +1373,7 @@ with open("ROBOT.OUT", "w") as f:
     hints: ['Đi chéo trong khi cả hai tọa độ còn khác, rồi đi thẳng.', 'Đáp án là max(|x1 - x2|, |y1 - y2|).'],
   }),
   real('dt-th22-b', 'th_thpt_22_b', 'HSG THPT Thanh Hóa 2022 - Chia kẹo', 2, 'Lọc danh sách theo điều kiện', 'Chọn các túi có kẹo và chia hết cho 3. Mỗi bạn ăn một chiếc từ mỗi túi, phần còn lại chia đều cho ba bạn.', {
+    de: 'Ba bạn có n túi kẹo. Các bạn chỉ mở những túi có kẹo và chia đều được cho ba người. Ở mỗi túi được mở, mỗi bạn ăn ngay một chiếc trong phần của mình, còn lại mang về. Cho biết mỗi bạn ăn bao nhiêu chiếc và mang về bao nhiêu chiếc.',
     file: 'CANDIES',
     format: ['Vào (CANDIES.INP): n; dòng hai là n số kẹo.', 'Ra (CANDIES.OUT): dòng một là số kẹo mỗi bạn ăn, dòng hai là số kẹo mỗi bạn mang về.'],
     io: [
@@ -1371,6 +1401,7 @@ with open("CANDIES.OUT", "w") as f:
     hints: ['Chỉ chọn túi có x > 0 và x % 3 == 0.', 'Mỗi bạn ăn bằng số túi. Phần còn lại là tổng - 3 x số túi, chia cho 3.'],
   }),
   real('dt-th22-c', 'th_thpt_22_c', 'HSG THPT Thanh Hóa 2022 - Mật mã', 3, 'Dấu hiệu chia hết cho 30', 'Chia hết cho 30 nghĩa là chia hết cho 3 và có chữ số cuối 0. Số lớn nhất là xếp các chữ số giảm dần.', {
+    de: 'Cho số nguyên dương N. Dùng tất cả các chữ số của N, xếp lại theo thứ tự tùy ý để được số lớn nhất chia hết cho 30.',
     file: 'MATMA',
     format: ['Vào (MATMA.INP): số nguyên dương N.', 'Ra (MATMA.OUT): số lớn nhất chia hết cho 30 tạo từ các chữ số của N, không có thì -1.'],
     io: [
@@ -1409,6 +1440,7 @@ with open("MATMA.OUT", "w") as f:
     hints: ['Bội của 30 phải tận cùng bằng 0 và có tổng chữ số chia hết cho 3.', 'Nếu thỏa, xếp các chữ số giảm dần: chữ số 0 tự nằm cuối.'],
   }),
   real('dt-th22-d', 'th_thpt_22_d', 'HSG THPT Thanh Hóa 2022 - Biến đổi dãy', 4, 'Điều kiện cần và đủ', 'Mỗi thao tác tăng tổng thêm k, nên số thao tác là tổng / k; một phần tử tăng nhiều nhất một lần mỗi thao tác.', {
+    de: 'Ban đầu có dãy gồm n số 0. Mỗi thao tác chọn đúng k vị trí khác nhau và tăng số ở mỗi vị trí đó thêm 1. Có thể làm một số thao tác để dãy trở thành dãy b cho trước không?',
     file: 'EQLARRAY',
     format: ['Vào (EQLARRAY.INP): Q; mỗi test gồm dòng n, k và dòng dãy b.', 'Ra (EQLARRAY.OUT): mỗi test một dòng YES hoặc NO.'],
     io: [
@@ -1458,6 +1490,7 @@ with open("EQLARRAY.OUT", "w") as f:
     ],
   }),
   real('dt-th22-e', 'th_thpt_22_e', 'HSG THPT Thanh Hóa 2022 - Mario', 5, 'Hai phía và mảng cộng dồn', 'Đường đi tốt nhất chỉ đổi chiều nhiều nhất một lần. Thử điểm quay đầu tại từng cây nấm, tổng sức mạnh trên đoạn đi qua lấy từ mảng cộng dồn.', {
+    de: 'Trên một đường thẳng có N cây nấm, cây thứ i ở tọa độ X_i cho sức mạnh W_i. Mario đứng ở tọa độ X, đi được cả sang trái và sang phải, tổng quãng đường không quá K. Tới chỗ cây nấm nào thì nhận sức mạnh của cây đó, mỗi cây chỉ nhận một lần. Tìm tổng sức mạnh lớn nhất.',
     file: 'MARIO',
     format: ['Vào (MARIO.INP): dòng một là N, X, K; N dòng sau, mỗi dòng X_i và W_i.', 'Ra (MARIO.OUT): tổng sức mạnh lớn nhất.', 'Dữ liệu PyHero: N ≤ 50000.'],
     io: [
@@ -1511,6 +1544,7 @@ with open("MARIO.OUT", "w") as f:
 
   // ===== HSG THPT Nam Định 2020-2021 (vào ra bằng tệp) =====
   real('dt-nd2021-a', 'nd_thpt_2021_a', 'HSG THPT Nam Định 2020-2021 - Số gần hoàn hảo', 4, 'Tổng các ước qua phân tích thừa số nguyên tố', 'Tổng các ước của p1^e1 ... pk^ek bằng tích (1 + p + ... + p^e) của từng thừa số, nên chỉ cần phân tích ra thừa số nguyên tố.', {
+    de: 'Số nguyên dương a được gọi là số gần hoàn hảo nếu hai lần a không lớn hơn tổng tất cả các ước dương của a (kể cả 1 và a). Tìm các số gần hoàn hảo trong N số đã cho.',
     file: 'GHH',
     format: ['Vào (GHH.INP): N; N dòng sau, mỗi dòng một số (≤ 10^6).', 'Ra (GHH.OUT): số lượng số gần hoàn hảo, rồi các số đó theo thứ tự, mỗi số một dòng.', 'Dữ liệu PyHero: N ≤ 2000.'],
     io: [
@@ -1560,7 +1594,7 @@ with open("GHH.OUT", "w") as f:
       'Tổng ước của p^e là 1 + p + ... + p^e; của cả số là tích các tổng đó.',
     ],
   }),
-  fromBank('dt-nd2021-b', 'nd_thpt_2021_b', 'HSG THPT Nam Định 2020-2021 - Số Đặc Biệt', 'b11-63', 'SDB', `from collections import Counter
+  fromBank('dt-nd2021-b', 'nd_thpt_2021_b', 'HSG THPT Nam Định 2020-2021 - Số Đặc Biệt', 'b11-63', 'SDB', 'Số đặc biệt là số chỉ xuất hiện đúng một lần trong dãy. Đếm và in các số đặc biệt theo thứ tự trong dãy.', `from collections import Counter
 
 with open("SDB.INP") as f:
     data = f.read().split()
@@ -1573,6 +1607,7 @@ with open("SDB.OUT", "w") as f:
     for x in db:
         print(x, file=f)`),
   real('dt-nd2021-c', 'nd_thpt_2021_c', 'HSG THPT Nam Định 2020-2021 - Trò chơi', 3, 'Sắp xếp ổn định theo khóa', 'Hàm sorted của Python giữ nguyên thứ tự các phần tử có khóa bằng nhau, đúng yêu cầu "chọn trước được quà trước".', {
+    de: 'N người chơi lần lượt chọn một mã gồm chữ cái và chữ số. Mã có ít chữ số hơn được nhận quà trước; nếu số chữ số bằng nhau thì ai chọn trước được nhận trước. In các mã theo thứ tự nhận quà.',
     file: 'TROCHOI',
     format: ['Vào (TROCHOI.INP): N; N dòng sau, mỗi dòng một mã.', 'Ra (TROCHOI.OUT): các mã theo thứ tự nhận quà, mỗi mã một dòng.', 'Dữ liệu PyHero: N ≤ 500.'],
     io: [
@@ -1600,6 +1635,7 @@ with open("TROCHOI.OUT", "w") as f:
     hints: ['Khóa sắp xếp là số ký tự chữ số trong mã.', 'list.sort giữ nguyên thứ tự các phần tử có khóa bằng nhau (sắp xếp ổn định).'],
   }),
   real('dt-nd2021-d', 'nd_thpt_2021_d', 'HSG THPT Nam Định 2020-2021 - Work', 4, 'Quy hoạch động một chiều', 'Người thứ i hoặc làm một mình, hoặc làm cùng người i - 1. dp[i] chỉ phụ thuộc dp[i - 1] và dp[i - 2].', {
+    de: 'Có N người đứng thành hàng, ai cũng phải làm một việc, các lượt làm nối tiếp nhau. Người thứ i làm một mình mất t_i phút. Hai người đứng cạnh nhau i và i + 1 có thể làm chung một lượt hết p_i phút. Tìm tổng thời gian ít nhất để mọi người làm xong.',
     file: 'WORK',
     format: ['Vào (WORK.INP): N; dòng hai là N số t_i; dòng ba là N - 1 số p_i.', 'Ra (WORK.OUT): tổng thời gian ít nhất.', 'Dữ liệu PyHero: N ≤ 100000.'],
     io: [
@@ -1635,6 +1671,7 @@ with open("WORK.OUT", "w") as f:
 
   // ===== HSG THPT Nam Định 2021-2022 (vào ra bằng tệp) =====
   real('dt-nd2122-a', 'nd_thpt_2122_a', 'HSG THPT Nam Định 2021-2022 - Tặng quà', 3, 'Số hoàn thiện', 'Số hoàn thiện nhỏ hơn 3 x 10^5 rất ít. Tính trước chúng một lần rồi kiểm tra từng vé bằng tập hợp.', {
+    de: 'Số hoàn thiện là số nguyên dương bằng tổng các ước dương nhỏ hơn chính nó, ví dụ 6 = 1 + 2 + 3. Có N người, mỗi người cầm một vé có ghi số. Người có số vé là số hoàn thiện được nhận quà. Cho biết số người được quà và số vé của họ.',
     file: 'QUA',
     format: ['Vào (QUA.INP): N; dòng hai là N số trên vé.', 'Ra (QUA.OUT): số người được quà; nếu có, dòng hai là các số vé đó theo thứ tự, cách nhau dấu cách.'],
     io: [
@@ -1673,6 +1710,7 @@ with open("QUA.OUT", "w") as f:
     ],
   }),
   real('dt-nd2122-b', 'nd_thpt_2122_b', 'HSG THPT Nam Định 2021-2022 - Chọn bi', 3, 'Tham lam theo số bi mỗi hộp', 'Giá mỗi hộp như nhau nên lấy hộp nhiều bi nhất trước.', {
+    de: 'Có M loại hộp bi. Loại thứ i có a_i hộp, mỗi hộp đựng b_i viên. Được chọn N hộp, và tổng số hộp luôn đủ để chọn. Tìm số bi nhiều nhất có được.',
     file: 'CHONBI',
     format: ['Vào (CHONBI.INP): N và M; M dòng sau, mỗi dòng số hộp a_i và số bi mỗi hộp b_i.', 'Ra (CHONBI.OUT): số bi nhiều nhất trong N hộp.'],
     io: [
@@ -1704,6 +1742,7 @@ with open("CHONBI.OUT", "w") as f:
     hints: ['Sắp xếp các loại theo số bi mỗi hộp giảm dần.', 'Lấy hết hộp của loại nhiều bi nhất, tới khi đủ N hộp.'],
   }),
   real('dt-nd2122-c', 'nd_thpt_2122_c', 'HSG THPT Nam Định 2021-2022 - Dãy đẹp', 3, 'Đếm tần suất bằng từ điển', 'Mỗi giá trị v được xét riêng: xuất hiện ít nhất v lần thì giữ đúng v, ngược lại xóa hết.', {
+    de: 'Dãy đẹp là dãy mà mọi giá trị v có trong dãy đều xuất hiện đúng v lần. Dãy rỗng cũng là dãy đẹp. Cần xóa ít nhất bao nhiêu số để dãy đã cho trở thành dãy đẹp?',
     file: 'DAYDEP',
     format: ['Vào (DAYDEP.INP): N; dòng hai là N số nguyên không âm.', 'Ra (DAYDEP.OUT): số phần tử ít nhất cần xóa.'],
     io: [
@@ -1733,6 +1772,7 @@ with open("DAYDEP.OUT", "w") as f:
     hints: ['Đếm số lần xuất hiện c của mỗi giá trị v.', 'Nếu c ≥ v thì xóa c - v, ngược lại xóa cả c. Giá trị 0 luôn phải xóa hết.'],
   }),
   real('dt-nd2122-d', 'nd_thpt_2122_d', 'HSG THPT Nam Định 2021-2022 - Chọn đội tuyển', 3, 'Tổ hợp theo nhóm chữ cái đầu', 'Chỉ chữ cái đầu quan trọng: đếm số tên theo từng chữ H, S, G, P, T, rồi cộng tích cho mọi bộ ba chữ khác nhau.', {
+    de: 'Cho tên của N học sinh, viết bằng chữ in hoa. Cần chọn 3 học sinh có tên bắt đầu bằng ba chữ cái khác nhau, đều thuộc nhóm chữ H, S, G, P, T. Đếm số cách chọn, không tính thứ tự.',
     file: 'CHONDOI',
     format: ['Vào (CHONDOI.INP): N; N dòng sau, mỗi dòng một tên viết hoa.', 'Ra (CHONDOI.OUT): số cách chọn 3 học sinh thỏa điều kiện.'],
     io: [
@@ -1765,12 +1805,13 @@ with open("CHONDOI.OUT", "w") as f:
   }),
 
   // ===== HSG THPT Nam Định 2022-2023 (vào ra bằng tệp) =====
-  fromBank('dt-nd2223-a', 'nd_thpt_2223_a', 'HSG THPT Nam Định 2022-2023 - Số đẹp', 'b4-61', 'SODEP', `with open("SODEP.INP") as f:
+  fromBank('dt-nd2223-a', 'nd_thpt_2223_a', 'HSG THPT Nam Định 2022-2023 - Số đẹp', 'b4-61', 'SODEP', 'Số tự nhiên N được gọi là số đẹp nếu tổng các chữ số của N có chữ số hàng đơn vị là 9. Cho N, hãy cho biết N có phải số đẹp không.', `with open("SODEP.INP") as f:
     n = f.read().strip()
 t = sum(int(c) for c in n)
 with open("SODEP.OUT", "w") as f:
     print(1 if t % 10 == 9 else 0, file=f)`),
   real('dt-nd2223-b', 'nd_thpt_2223_b', 'HSG THPT Nam Định 2022-2023 - Chuỗi Thu Gọn', 3, 'Nén các đoạn ký tự giống nhau', 'Duyệt xâu theo từng đoạn ký tự giống nhau liên tiếp; itertools.groupby tách sẵn các đoạn đó.', {
+    de: 'Thu gọn một xâu như sau: mỗi đoạn gồm k ký tự giống nhau đứng liền nhau được thay bằng số k rồi tới ký tự đó; ký tự đứng một mình thì giữ nguyên. Ví dụ AAAB thành 3AB. Hãy thu gọn từng xâu trong tệp.',
     file: 'THUGON',
     format: ['Vào (THUGON.INP): nhiều dòng, mỗi dòng một xâu chữ in hoa.', 'Ra (THUGON.OUT): mỗi dòng là xâu thu gọn tương ứng.'],
     io: [
@@ -1805,6 +1846,7 @@ with open("THUGON.OUT", "w") as f:
     hints: ['Đọc từng dòng tới hết tệp, bỏ dòng trống.', 'Với mỗi đoạn k ký tự c liên tiếp: ghi c nếu k = 1, ngược lại ghi str(k) + c.'],
   }),
   real('dt-nd2223-c', 'nd_thpt_2223_c', 'HSG THPT Nam Định 2022-2023 - Biểu diễn áo dài', 3, 'Tham lam xếp nhóm vào lượt 4 người', 'Nhóm 4 đi riêng, nhóm 3 đi kèm một nhóm 1, hai nhóm 2 đi chung, các nhóm 1 còn lại lấp chỗ trống.', {
+    de: 'Có N nhóm biểu diễn áo dài, nhóm thứ i có S_i người, từ 1 tới 4 người. Mỗi lượt, sân khấu chứa nhiều nhất 4 người, và một nhóm phải lên cùng một lượt chứ không tách ra. Tìm số lượt ít nhất để mọi nhóm đều được biểu diễn.',
     file: 'AODAI',
     format: ['Vào (AODAI.INP): N; dòng hai là N số S_i từ 1 tới 4.', 'Ra (AODAI.OUT): số lượt trình diễn ít nhất.'],
     io: [
@@ -1843,6 +1885,7 @@ with open("AODAI.OUT", "w") as f:
     hints: ['Đếm số nhóm 1, 2, 3, 4 người.', 'Nhóm 4: một lượt. Nhóm 3: một lượt, kèm được một nhóm 1. Hai nhóm 2 chung một lượt; nhóm 2 lẻ kèm tối đa hai nhóm 1. Nhóm 1 còn lại đi bốn nhóm một lượt.'],
   }),
   real('dt-nd2223-d', 'nd_thpt_2223_d', 'HSG THPT Nam Định 2022-2023 - Số đặc biệt', 4, 'Số có đúng 3 ước là bình phương số nguyên tố', 'Số có đúng 3 ước là p² với p nguyên tố. Cần số nguyên tố nhỏ nhất p có p² ≥ a, tìm bằng sàng và tìm kiếm nhị phân.', {
+    de: 'Số đặc biệt là số nguyên dương có đúng 3 ước dương. Với mỗi số a_i trong dãy, tìm số đặc biệt b_i nhỏ nhất mà không nhỏ hơn a_i.',
     file: 'SDB',
     format: ['Vào (SDB.INP): N; dòng hai là N số a_i (≤ 10^9).', 'Ra (SDB.OUT): N số b_i trên một dòng, cách nhau dấu cách.', 'Dữ liệu PyHero: N ≤ 500.'],
     io: [
@@ -1883,7 +1926,7 @@ with open("SDB.OUT", "w") as f:
       'Sàng số nguyên tố tới khoảng 31700 (vì 31627² > 10^9). Với mỗi a, tìm số nguyên tố nhỏ nhất p có p² ≥ a bằng bisect.',
     ],
   }),
-  fromBank('dt-nd2223-e', 'nd_thpt_2223_e', 'HSG THPT Nam Định 2022-2023 - Cặp số bằng nhau', 'b11-62', 'CSBN', `from collections import Counter
+  fromBank('dt-nd2223-e', 'nd_thpt_2223_e', 'HSG THPT Nam Định 2022-2023 - Cặp số bằng nhau', 'b11-62', 'CSBN', 'Cho dãy N số nguyên dương. Đếm số cặp vị trí i < j mà hai số ở đó bằng nhau.', `from collections import Counter
 
 with open("CSBN.INP") as f:
     data = f.read().split()

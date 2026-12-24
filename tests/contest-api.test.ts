@@ -71,7 +71,7 @@ describe('Đội tuyển: đề giáo viên ghép và đề giao cho lớp', () 
       durationMin: 120,
       scoring: 'oi',
       problems: [
-        { itemId: 'dt-tl01-a', points: 30 },
+        { itemId: 'dt-tl01-a', points: 4.5 },
         { itemId: 'dt-hp23-b', points: 70 },
         { itemId: 'b7-61', points: 100 },
       ],
@@ -79,6 +79,7 @@ describe('Đội tuyển: đề giáo viên ghép và đề giao cho lớp', () 
     expect(ok.status).toBe(201);
     const id = ok.data.set.id as string;
     expect(id).toMatch(/^ct_[a-f0-9]{16}$/);
+    expect(ok.data.set.problems.map((p: Data) => p.points)).toEqual([4.5, 70, 100]);
     expect((await contest('GET', '/api/teacher/contests', a.token)).data.sets).toHaveLength(1);
     expect((await contest('GET', '/api/teacher/contests', b.token)).data.sets).toHaveLength(0);
     expect((await contest('PUT', `/api/teacher/contests/${id}`, b.token, { title: 'Đề lạ', durationMin: 60, problems: [{ itemId: 'dt-tl01-a' }] })).status).toBe(404);

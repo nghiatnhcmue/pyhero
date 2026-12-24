@@ -8,7 +8,7 @@
 - **Sổ tay kiến thức nhanh**: 143 thẻ kiến thức trực quan có nút **Chạy thử ví dụ** ngay tại chỗ.
 - **6 cơ chế bài tập tương tác**: Điền vào chỗ trống (`[1–4]` phím tắt), Dự đoán Output, Sắp xếp & Thụt lề code (`Parsons Problem`), Bắt lỗi Python kèm dịch Traceback tiếng Việt, Ghép câu lệnh và **Ải Boss viết & chấm code Python thật**.
 - **Kho bài tập**: 1.380 bài có sẵn (60 bài mỗi Unit, 5 mức độ), cộng thêm bài giáo viên soạn được Admin duyệt.
-- **Đội tuyển**: phòng thi tính giờ kiểu OI/ICPC với bộ đề PyHero soạn và danh mục đề thật kèm link gốc. Hết giờ thì code chưa nộp được chấm tự động. Giáo viên ghép đề, giao đề theo khung giờ cho lớp và xem bảng điểm.
+- **Đội tuyển**: phòng thi tính giờ kiểu OI/ICPC với bộ đề PyHero soạn và danh mục đề thi thật. Đề thật chấm được dùng đề viết lại và bộ test của PyHero. Hết giờ thì code chưa nộp được chấm tự động. Giáo viên ghép đề, giao đề theo khung giờ cho lớp và xem bảng điểm.
 - **Sân chơi (Mini-IDE)**: nhiều tệp, nhập `input()`, bộ test riêng, chạy từng bước xem biến, đo tốc độ, chia sẻ code bằng link.
 - **Vòng lặp giữ chân & Ôn tập**: Đáp án được trộn lại ở mỗi lượt học, trả lời sai đưa về cuối bài để làm lại, Kho lỗi sai ôn cách quãng (đúng 2 lần ở 2 ngày khác nhau mới tính là đã khắc phục), Phòng luyện Hồi tim ❤️, Streak 🔥, Nhiệm vụ hằng ngày, Âm thanh Web Audio synth, Sáng/Tối.
 - **Chế độ Lớp học**:
@@ -65,6 +65,20 @@ Bài viết code khai báo bằng `prog()`, đề Đội tuyển tự soạn th�
 - Đề cấm dùng hàm nào hay chia điểm ra sao thì máy chấm làm đúng như vậy.
 
 Giới hạn không thể đạt tới, điều kiện không bao giờ đổi, hoặc câu mà script hiểu sai, thì ghi vào `scripts/test_quality/notes.py` kèm lý do. Bài mức 4, 5 trong Kho và mọi bài Đội tuyển, VNOI còn được so với lời giải thứ hai viết theo cách khác trong `scripts/cross_check/`.
+
+### Thêm đề thi vào mục Đội tuyển
+
+Mỗi đề thi là một tệp trong `scripts/contest/sets/`, tên tệp là mã bộ đề. Trong tệp, mỗi bài gọi `bai()` với đề viết lại bằng lời của PyHero, lời giải mẫu, gợi ý, ví dụ, hàm sinh dữ liệu và lời giải thứ hai. Đề thi chưa có trong danh mục thì khai báo thêm tên kỳ thi, thời gian và danh sách bài bằng `bo_de()`.
+
+```bash
+# Chạy thử một bài, không ghi gì
+python scripts/contest/build.py --thu hn2526-a
+
+# Tạo test, ghi vào src/data/contest/items/ và cập nhật danh mục bộ đề
+python scripts/contest/build.py hn2526
+```
+
+Test lớn được lưu bằng công thức dựng dữ liệu để tệp tải về nhỏ. Công thức có ở `scripts/contest/recipe.py` và `src/data/contest/recipe.ts`, sửa một bên thì phải sửa bên kia. `npm test` so dữ liệu hai bên dựng ra.
 
 ## Tài khoản mẫu để chạy thử
 

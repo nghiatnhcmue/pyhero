@@ -1,6 +1,6 @@
 """Đối chiếu lời giải mẫu với lời giải thứ hai: bài mức 4, 5 trong Kho, mọi bài Đội tuyển và bài VNOI.
 
-Mỗi tệp uNN.py khai báo lời giải thứ hai bằng @check(mã bài, hàm sinh dữ liệu).
+Mỗi tệp uNN.py khai báo lời giải thứ hai bằng @check(mã bài, hàm sinh dữ liệu). Đề thi thật khai báo trong scripts/contest/sets.
 Bài viết hàm: hàm sinh trả về bộ tham số. Bài đọc input(): hàm sinh trả về nội dung nhập.
 Nhận danh sách bài qua stdin, in ra danh sách điểm sai khác dạng JSON.
 """
@@ -20,10 +20,14 @@ ROUNDS = 150
 sys.path.insert(0, str(Path(__file__).parent))
 sys.setrecursionlimit(5000)
 
+sys.path.insert(1, str(Path(__file__).parents[1] / "contest"))
+
+import kit  # noqa: E402
 from registry import CHECKS  # noqa: E402
 
 for file in sorted(Path(__file__).parent.glob("u[0-9]*.py")):
     importlib.import_module(file.stem)
+kit.load()
 
 
 def lines(text):

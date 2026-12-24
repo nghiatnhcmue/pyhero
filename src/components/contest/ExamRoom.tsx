@@ -45,6 +45,7 @@ import {
   buildProblemViews,
   exampleTests,
   formatDateTime,
+  formatPoints,
   ProblemStatement,
   problemTitle,
   VerdictChip,
@@ -437,7 +438,10 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
               mỗi tệp tự vào đúng bài theo tên, không phân biệt chữ hoa, chữ thường. Gõ code ngay trên trang cũng được.
             </p>
             {set.scoring === 'oi' ? (
-              <p>Mỗi test có số điểm bằng nhau. Điểm của bài tính theo lần nộp cuối cùng, như khi chấm bài thi.</p>
+              <p>
+                Đúng test nào được điểm test đó. Các test của một bài bằng điểm nhau, trừ khi đề ghi cách chia điểm khác. Điểm của bài tính theo lần nộp cuối cùng,
+                như khi chấm bài thi.
+              </p>
             ) : (
               <p>
                 Chỉ bài đúng mọi test mới được tính. Hòa số bài thì xét tổng thời gian: phút nộp đúng, cộng {ICPC_WRONG_PENALTY_MIN} phút cho mỗi lần nộp sai trước đó.
@@ -465,9 +469,9 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
                     <td className="py-1.5 pr-3 font-bold">{problemTitle(v.ref)}</td>
                     <td className="py-1.5 pr-3 font-mono text-xs">{v.item ? v.fileName : '—'}</td>
                     <td className="py-1.5 pr-3 font-mono text-xs">
-                      {v.item ? (v.ioFile ? `${v.ioFile}.INP → ${v.ioFile}.OUT` : 'bàn phím → màn hình') : 'Nộp trên VNOI'}
+                      {v.item ? (v.ioFile ? `${v.ioFile}.INP → ${v.ioFile}.OUT` : 'bàn phím → màn hình') : 'chưa có test'}
                     </td>
-                    <td className="py-1.5 font-bold">{v.item ? v.ref.points : '—'}</td>
+                    <td className="py-1.5 font-bold">{v.item ? formatPoints(v.ref.points) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -522,7 +526,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
             </DuoButton>
           </div>
           {gradedViews.length === 0 && (
-            <p className="text-sm font-bold text-slate-500">Bộ đề này chưa có bài nào chấm được trong PyHero, bạn luyện từng bài trên VNOI.</p>
+            <p className="text-sm font-bold text-slate-500">Bộ đề này chưa có bài nào chấm được trong PyHero.</p>
           )}
           {notOpen && <p className="text-sm font-bold text-slate-500">Đề chưa đến giờ mở.</p>}
           {closed && !resumeElsewhere && <p className="text-sm font-bold text-slate-500">Đề đã đóng.</p>}
@@ -542,7 +546,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
   const lowTime = remainingMs < 10 * 60_000;
 
   const statusOf = (v: ProblemView): { text: string; tone: string } => {
-    if (!v.item) return { text: 'VNOI', tone: 'text-slate-400' };
+    if (!v.item) return { text: 'chưa có test', tone: 'text-slate-400' };
     if (grading?.index === v.index) return { text: `chấm ${grading.done}/${grading.total}`, tone: 'text-sky-600' };
     if (queued.includes(v.index)) return { text: 'chờ chấm', tone: 'text-sky-600' };
     const subs = problemState(v.index)?.submissions ?? [];
@@ -551,7 +555,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
     const st = standings[v.index];
     if (set.scoring === 'oi') {
       const sc = problemOiScore(st);
-      return { text: `${sc}/${v.ref.points}`, tone: sc >= v.ref.points ? 'text-emerald-600' : sc > 0 ? 'text-amber-600' : 'text-rose-600' };
+      return { text: `${formatPoints(sc)}/${formatPoints(v.ref.points)}`, tone: sc >= v.ref.points ? 'text-emerald-600' : sc > 0 ? 'text-amber-600' : 'text-rose-600' };
     }
     const r = icpcProblemResult(st);
     return r.solved
@@ -616,7 +620,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
             <div className="rounded-2xl bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-sm font-black tabular-nums" title="Điểm hiện tại">
               {showResults
                 ? set.scoring === 'oi'
-                  ? `${totals.score}/${totals.maxScore} điểm`
+                  ? `${formatPoints(totals.score)}/${formatPoints(totals.maxScore)} điểm`
                   : `${totals.solvedCount}/${totals.gradedCount} bài • ${totals.penaltyMin} phút`
                 : 'Kết quả ẩn'}
             </div>
@@ -736,7 +740,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
           {uploadReport.matched.map((m) => (
             <div key={m.fileName} className="font-mono text-xs">
               {m.fileName} → {problemTitle(views[m.problemIndex].ref)}
-              {!views[m.problemIndex].item && ' (chỉ nạp vào trình soạn, bài này chấm trên VNOI)'}
+              {!views[m.problemIndex].item && ' (chỉ nạp vào trình soạn, bài này chưa có test để chấm)'}
             </div>
           ))}
           {uploadReport.replaced.length > 0 && (
@@ -776,7 +780,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
                 >
                   <div className="font-black text-sm truncate max-w-[11rem] lg:max-w-none">{problemTitle(v.ref)}</div>
                   <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                    <span className="font-mono text-slate-500 truncate">{v.item ? v.fileName : 'chưa có test'}</span>
+                    <span className="font-mono text-slate-500 truncate">{v.item ? v.fileName : ''}</span>
                     <span className={`${st.tone} tabular-nums whitespace-nowrap`}>{st.text}</span>
                   </div>
                 </button>
@@ -879,7 +883,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
                     {cur.auto && ' • tự nộp khi kết thúc'}
                     {showResults &&
                       (set.scoring === 'oi'
-                        ? ` • ${cur.passed}/${cur.total} test • ${problemOiScore(standings[current])} điểm`
+                        ? ` • ${cur.passed}/${cur.total} test • ${formatPoints(problemOiScore(standings[current]))} điểm`
                         : ` • ${cur.passed === cur.total ? 'Đạt' : 'Chưa đạt'} (${cur.passed}/${cur.total} test)`)}
                   </div>
                   {showResults ? (

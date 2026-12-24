@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import {
   findBankProblems,
@@ -9,6 +12,7 @@ import {
 } from '../scripts/curriculumChecks.ts';
 import { findTestGaps, loadCodeItems, loadLinkedItems } from '../scripts/testCoverage.ts';
 import { SYSTEM_BANK_BY_UNIT } from '../src/data/bank/index.ts';
+import { ITEM_FILES } from '../src/data/contest/items/index.ts';
 import { CONCEPT_LABELS } from '../src/data/curriculum/conceptLabels.ts';
 import { CURRICULUM_UNITS, getExerciseById } from '../src/data/curriculum/index.ts';
 import { BOSS_NODE_IDS, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
@@ -56,7 +60,7 @@ describe.skipIf(!hasPython())('Học liệu chạy bằng Python thật', () => 
     await yieldLoop();
   });
 
-  it('bài Đội tuyển và bài VNOI: lời giải mẫu đạt mọi test', { timeout: 120_000 }, async () => {
+  it('bài Đội tuyển và bài VNOI: lời giải mẫu đạt mọi test', { timeout: 240_000 }, async () => {
     expect(findPythonProblems([], await loadLinkedItems()).problems).toEqual([]);
     await yieldLoop();
   });
@@ -72,12 +76,28 @@ describe.skipIf(!hasPython())('Học liệu chạy bằng Python thật', () => 
   });
 
   it('bài Đội tuyển và bài VNOI ở mọi mức khớp lời giải độc lập trên dữ liệu ngẫu nhiên', { timeout: 120_000 }, async () => {
-    expect(findCrossCheckProblems(await loadLinkedItems(), 1)).toEqual({ problems: [], checked: 140 });
+    const linked = await loadLinkedItems();
+    expect(findCrossCheckProblems(linked, 1)).toEqual({ problems: [], checked: linked.length });
     await yieldLoop();
   });
 
-  it('bộ test của mọi bài viết code đã bao hết điều kiện của đề', { timeout: 240_000 }, async () => {
-    expect(await findTestGaps(await loadCodeItems())).toEqual([]);
+  it('test lớn của các bộ đề: trình duyệt dựng ra đúng dữ liệu lúc soạn đề', { timeout: 60_000 }, async () => {
+    const authored = promisify(execFile)('python', ['tests/contest_inputs.py'], { maxBuffer: 1e8 });
+    const digest = (text = '') => createHash('sha256').update(text).digest('hex');
+    const items = new Map((await loadLinkedItems()).map((item) => [item.id, item]));
+    const ids = Object.entries(ITEM_FILES).flatMap(([set, [letters]]) => [...letters].map((letter) => `dt-${set}-${letter}`));
+    const built = ids.map((id) => [id, items.get(id)!.testCases.filter((t) => t.isLarge).map((t) => digest(t.stdin))]);
+    expect(Object.fromEntries(built)).toEqual(JSON.parse((await authored).stdout));
+  });
+
+  it.each([
+    ['Lộ trình và Kho bài', /^(?!dt-)/],
+    ['đề ICPC', /^dt-icpc/],
+    ['các đề Đội tuyển khác', /^dt-(?!icpc)/],
+  ])('bộ test của mọi bài viết code đã bao hết điều kiện của đề: %s', { timeout: 240_000 }, async (_, group) => {
+    const items = (await loadCodeItems()).filter((item) => group.test(item.id));
+    expect(items.length).toBeGreaterThan(0);
+    expect(await findTestGaps(items)).toEqual([]);
   });
 
   it('bước dò test báo đúng chỗ khi bài bị bớt test hoặc đề không khớp với test', { timeout: 60_000 }, async () => {

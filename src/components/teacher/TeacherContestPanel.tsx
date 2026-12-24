@@ -16,7 +16,7 @@ import {
 import { contestApi, teacherClasses } from '../../lib/contest/contestApi.ts';
 import { oiScore } from '../../lib/contest/scoring.ts';
 import { csvText, downloadCsv } from '../../lib/csv.ts';
-import { formatDateTime } from '../contest/contestUi.tsx';
+import { formatDateTime, formatPoints } from '../contest/contestUi.tsx';
 import { DuoButton } from '../ui/DuoButton.tsx';
 
 type Section = 'assign' | 'list' | 'compose';
@@ -83,10 +83,11 @@ const Scoreboard: React.FC<{ token: string; assignment: ContestAssignmentInfo }>
   }, [token, assignment.id, reload]);
 
   const set = assignment.set;
-  const cell = (r: ScoreboardRow, i: number): string => {
+  /** Trên trang điểm lẻ viết 4,5. Tệp CSV giữ dạng 4.5 cho phần mềm bảng tính. */
+  const cell = (r: ScoreboardRow, i: number, show = formatPoints): string => {
     const p = r.result?.problems[i];
     if (!p || !set.problems[i].itemId) return '';
-    if (set.scoring === 'oi') return p.attempts ? String(oiScore(set.problems[i].points, p)) : '';
+    if (set.scoring === 'oi') return p.attempts ? show(oiScore(set.problems[i].points, p)) : '';
     if (p.solvedAtMin !== null) return `+${p.wrongBefore || ''} (${p.solvedAtMin}')`;
     return p.wrongBefore ? `-${p.wrongBefore}` : '';
   };
@@ -99,7 +100,7 @@ const Scoreboard: React.FC<{ token: string; assignment: ContestAssignmentInfo }>
       r.rank ?? '',
       csvText(r.displayName),
       statusOf(r),
-      ...set.problems.map((_, i) => cell(r, i)),
+      ...set.problems.map((_, i) => cell(r, i, String)),
       r.result ? (set.scoring === 'oi' ? r.result.score : r.result.solved) : '',
       ...(set.scoring === 'icpc' ? [r.result?.penaltyMin ?? ''] : []),
     ]);
@@ -146,7 +147,7 @@ const Scoreboard: React.FC<{ token: string; assignment: ContestAssignmentInfo }>
                   </td>
                 ))}
                 <td className="py-1.5 pr-2 font-black tabular-nums">
-                  {r.result ? (set.scoring === 'oi' ? `${r.result.score}/${r.result.maxScore}` : r.result.solved) : ''}
+                  {r.result ? (set.scoring === 'oi' ? `${formatPoints(r.result.score)}/${formatPoints(r.result.maxScore)}` : r.result.solved) : ''}
                 </td>
                 {set.scoring === 'icpc' && <td className="py-1.5 pr-2 tabular-nums">{r.result?.penaltyMin ?? ''}</td>}
                 <td className="py-1.5 text-xs font-bold text-slate-500 whitespace-nowrap">{statusOf(r)}</td>
@@ -532,8 +533,9 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
                     {cScoring === 'oi' && (
                       <input
                         type="number"
-                        min={1}
+                        min={0.25}
                         max={1000}
+                        step={0.25}
                         value={p.points}
                         aria-label="Điểm"
                         onChange={(e) => setCProblems((ps) => ps.map((x, k) => (k === i ? { ...x, points: Number(e.target.value) } : x)))}

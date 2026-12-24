@@ -5,10 +5,11 @@ import { useSearchParams } from 'react-router-dom';
 import { Clock, History, Play, Search } from 'lucide-react';
 import { ExamReview } from '../components/contest/ExamReview.tsx';
 import { ExamRoom, type ExamAssignmentBinding } from '../components/contest/ExamRoom.tsx';
-import { formatDateTime, problemTitle, VnoiLink } from '../components/contest/contestUi.tsx';
+import { formatDateTime, formatPoints, problemTitle } from '../components/contest/contestUi.tsx';
 import { TrophyPodium3DIcon } from '../components/icons/PyHeroIcons.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
 import {
+  CITY_PRACTICE_SETS,
   CONTEST_KIND_LABEL,
   findContestSet,
   gradedCount,
@@ -16,6 +17,7 @@ import {
   ORIGINAL_CONTEST_SETS,
   REAL_CONTEST_SETS,
   REAL_SETS_COLLECTED_AT,
+  SELF_PRACTICE_SETS,
   type ContestKind,
   type ContestSet,
 } from '../data/contest/index.ts';
@@ -31,6 +33,20 @@ import type { CodeBossExercise } from '../types/curriculum.ts';
 type Tab = 'assigned' | 'pyhero' | 'real' | 'history';
 const PAGE_SIZE = 24;
 
+const PYHERO_GROUPS = [
+  {
+    title: 'Ôn thi cấp Thành phố năm 2026-2027',
+    about:
+      'Mỗi đề có 5 bài trong 120 phút, thang điểm 20, theo cấu trúc đề thi năm nay. Đề số lẻ đọc bàn phím và in ra màn hình, đề số chẵn đọc và ghi tệp. Cách làm đơn giản vẫn được một phần điểm, mức điểm ghi ở cuối mỗi bài.',
+    sets: CITY_PRACTICE_SETS,
+  },
+  {
+    title: 'Đề tự luyện',
+    about: 'Mỗi đề lấy một vài bộ đề thật làm khuôn: số bài, thời gian, mảng kiến thức và độ khó tăng dần. Bài nào cũng có đề đầy đủ và bộ test để chấm.',
+    sets: SELF_PRACTICE_SETS,
+  },
+];
+
 const PANEL = 'rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]';
 
 const fold = (s: string) =>
@@ -42,7 +58,7 @@ const fold = (s: string) =>
 
 function scoreText(set: ContestSet, a: ExamAttempt): string {
   const t = examTotals(set.scoring, standingsOf(set, a));
-  return set.scoring === 'oi' ? `${t.score}/${t.maxScore} điểm` : `${t.solvedCount}/${t.gradedCount} bài, ${t.penaltyMin} phút`;
+  return set.scoring === 'oi' ? `${formatPoints(t.score)}/${formatPoints(t.maxScore)} điểm` : `${t.solvedCount}/${t.gradedCount} bài, ${t.penaltyMin} phút`;
 }
 
 /** Lượt tốt nhất của một bộ đề: OI so điểm, ICPC so số bài rồi thời gian phạt */
@@ -104,23 +120,16 @@ const SetCard: React.FC<{ set: ContestSet; history: ExamAttempt[]; onOpen: () =>
 
       <ul className="text-xs font-semibold space-y-1">
         {set.problems.map((p) => (
-          <li key={p.label} className="flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate">
-              <span className={`inline-block h-2 w-2 rounded-full mr-1.5 align-middle ${p.itemId ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
-              {problemTitle(p)}
-            </span>
-            {p.vnoiCode && (
-              <VnoiLink code={p.vnoiCode} className="shrink-0 text-[11px]">
-                VNOI
-              </VnoiLink>
-            )}
+          <li key={p.label} className="truncate">
+            <span className={`inline-block h-2 w-2 rounded-full mr-1.5 align-middle ${p.itemId ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
+            {problemTitle(p)}
           </li>
         ))}
       </ul>
 
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-bold text-slate-500">
-          {best ? `Tốt nhất: ${scoreText(set, best)} • ${tries} lượt` : graded > 0 ? 'Chưa thi' : 'Luyện từng bài trên VNOI'}
+          {best ? `Tốt nhất: ${scoreText(set, best)} • ${tries} lượt` : graded > 0 ? 'Chưa thi' : 'Chưa có bài chấm được'}
         </span>
         {graded > 0 && (
           <DuoButton variant="purple" size="sm" onClick={onOpen}>
@@ -210,25 +219,38 @@ export const TeamPage: React.FC = () => {
     return () => window.removeEventListener('online', resend);
   }, [finalSync]);
 
-  const [items, setItems] = useState<Map<string, CodeBossExercise> | null>(null);
+  // Đọc lại mỗi lần quay về danh sách, vì phòng thi vừa ghi vào đó
+  const store = useMemo(() => loadContestStore(owner), [owner, setId, reviewId, asgId, finalSync?.status]);
+  const needItems = Boolean(setId || reviewId || asgId);
+  const openedSet = (): ContestSet | undefined => {
+    if (reviewId) {
+      const attempt = store.history.find((h) => h.id === reviewId);
+      return attempt && setForAttempt(attempt);
+    }
+    if (!asgId) return setId ? findContestSet(setId) : undefined;
+    const asg = findAssignment(asgId);
+    if (asg) return assignmentSet(asg);
+    return store.active?.setId === asgId ? store.active.set : undefined;
+  };
+  // Mở bộ đề nào thì chỉ tải bài của bộ đề đó
+  const wanted = needItems ? (openedSet()?.problems.flatMap((p) => p.itemId ?? []).join(' ') ?? '') : '';
+  const [loaded, setLoaded] = useState<{ wanted: string; items: Map<string, CodeBossExercise> } | null>(null);
+  const items = loaded?.wanted === wanted ? loaded.items : null;
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const needItems = Boolean(setId || reviewId || asgId);
 
   useEffect(() => {
     if (!needItems || items) return;
     let cancelled = false;
     setLoadError(false);
-    loadContestItems()
-      .then((m) => !cancelled && setItems(m))
+    loadContestItems(wanted ? wanted.split(' ') : [])
+      .then((found) => !cancelled && setLoaded({ wanted, items: found }))
       .catch(() => !cancelled && setLoadError(true));
     return () => {
       cancelled = true;
     };
-  }, [needItems, items, retry]);
+  }, [needItems, wanted, items, retry]);
 
-  // Đọc lại mỗi lần quay về danh sách, vì phòng thi vừa ghi vào đó
-  const store = useMemo(() => loadContestStore(owner), [owner, setId, reviewId, asgId, finalSync?.status]);
   const [now, setNow] = useState(() => Date.now());
   const serverNow = now + clockSkewMs;
   const openAsg = findAssignment(asgId);
@@ -413,7 +435,7 @@ export const TeamPage: React.FC = () => {
             <p className="font-bold">
               {mine?.endedAt
                 ? `Bạn đã nộp bài lúc ${formatDateTime(mine.endedAt)}: ${
-                    aset.scoring === 'oi' ? `${mine.score}/${mine.maxScore} điểm` : `${mine.solved} bài, ${mine.penaltyMin} phút`
+                    aset.scoring === 'oi' ? `${formatPoints(mine.score)}/${formatPoints(mine.maxScore)} điểm` : `${mine.solved} bài, ${mine.penaltyMin} phút`
                   }.`
                 : 'Bạn đã kết thúc bài thi này trên máy này.'}
             </p>
@@ -574,7 +596,7 @@ export const TeamPage: React.FC = () => {
               const started = Boolean(r) || store.active?.setId === a.id;
               const status = r?.endedAt
                 ? a.set.scoring === 'oi'
-                  ? `Đã nộp: ${r.score}/${r.maxScore} điểm`
+                  ? `Đã nộp: ${formatPoints(r.score)}/${formatPoints(r.maxScore)} điểm`
                   : `Đã nộp: ${r.solved} bài, ${r.penaltyMin} phút`
                 : local
                   ? 'Đã kết thúc trên máy này'
@@ -620,22 +642,27 @@ export const TeamPage: React.FC = () => {
       )}
 
       {tab === 'pyhero' && (
-        <div className="space-y-3">
-          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-            Mỗi đề lấy một vài bộ đề thật làm khuôn: số bài, thời gian, mảng kiến thức và độ khó tăng dần. Bài nào cũng có đề đầy đủ và bộ test để chấm.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {ORIGINAL_CONTEST_SETS.map((s) => (
-              <SetCard key={s.id} set={s} history={store.history} onOpen={() => go({ set: s.id })} />
-            ))}
-          </div>
+        <div className="space-y-6">
+          {PYHERO_GROUPS.map(({ title, about, sets }) => (
+            <section key={title} className="space-y-3">
+              <div>
+                <h2 className="text-lg font-black">{title}</h2>
+                <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{about}</p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {sets.map((s) => (
+                  <SetCard key={s.id} set={s} history={store.history} onOpen={() => go({ set: s.id })} />
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
       )}
 
       {tab === 'real' && (
         <div className="space-y-4">
           <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-            Tên kỳ thi và tên bài lấy theo VNOI; đề bài đọc trên VNOI. Bài có chấm trong PyHero dùng bộ test riêng, dữ liệu nhỏ hơn đề gốc. Danh mục cập nhật ngày{' '}
+            Tên kỳ thi và tên bài lấy theo VNOI và các đề thi đã công bố. Bài chấm được có đề viết lại ngắn gọn và bộ test của PyHero, dữ liệu có thể nhỏ hơn đề gốc. Danh mục cập nhật ngày{' '}
             {REAL_SETS_COLLECTED_AT.split('-').reverse().join('/')}.
           </p>
           <div className={`${PANEL} p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end`}>

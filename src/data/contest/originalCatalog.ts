@@ -1,7 +1,65 @@
-// Danh sách đề tự luyện của mục Đội tuyển. Bài của từng đề nằm ở originalSets.ts, originalSets2.ts, originalSets3.ts.
-// Mỗi đề lấy một hoặc vài bộ đề thật (basedOn) làm khuôn: số bài, thời gian, các mảng kiến thức và độ khó tăng dần.
+// Danh sách đề PyHero soạn của mục Đội tuyển.
 import type { ContestSet } from './types.ts';
 
+/** Điểm từng bài theo cấu trúc đề thi cấp Thành phố, cộng lại là 20 */
+const CITY_POINTS = [4.5, 4.5, 4, 4, 3];
+
+/**
+ * Đề ôn thi cấp Thành phố, soạn trong scripts/contest/sets/tp*.py. Đề nào cũng theo thứ tự: số học và xử lý chuỗi,
+ * thuật toán cơ bản, quy hoạch động, đồ thị và hình học, cấu trúc dữ liệu nâng cao.
+ */
+function deThanhPho(n: number, topics: string, names: string[]): ContestSet {
+  const id = `tp${String(n).padStart(2, '0')}`;
+  const io = n % 2 ? 'Đọc dữ liệu từ bàn phím, in kết quả ra màn hình.' : 'Đọc tệp BAI1.INP, ghi tệp BAI1.OUT, các bài sau tương tự.';
+  return {
+    id,
+    title: `Đề ôn thi cấp Thành phố số ${n}`,
+    kind: 'tu-luyen',
+    origin: 'original',
+    durationMin: 120,
+    scoring: 'oi',
+    note: `${topics} ${io}`,
+    problems: names.map((name, i) => ({ label: `Bài ${i + 1}`, name, itemId: `dt-${id}-${'abcde'[i]}`, points: CITY_POINTS[i] })),
+  };
+}
+
+export const CITY_PRACTICE_SETS: ContestSet[] = [
+  deThanhPho(1, 'Sàng nguyên tố, cửa sổ trượt, đường đi trên bảng, thành phần liên thông, cây Fenwick.', [
+    'Số nguyên tố may mắn', 'Đọc sách', 'Robot thu hoạch', 'Khu dân cư', 'Cảnh báo chi tiêu',
+  ]),
+  deThanhPho(2, 'Bội chung nhỏ nhất, tìm kiếm nhị phân, đếm cách lát, diện tích đa giác, dãy con tăng.', [
+    'Đèn nhấp nháy', 'Cưa gỗ', 'Lát lối đi', 'Đo đất', 'Xếp hộp',
+  ]),
+  deThanhPho(3, 'Xử lý chuỗi, tham lam, quy hoạch động trên hai chuỗi, loang trên lưới, bảng thưa.', [
+    'Số ẩn trong tin nhắn', 'Qua sông', 'Hai mật mã', 'Trạm cứu hỏa', 'Mực nước sông',
+  ]),
+  deThanhPho(4, 'Đếm ước, hai con trỏ, quy hoạch động tối ưu, đường đi ngắn nhất, ngăn xếp đơn điệu.', [
+    'Số có nhiều ước nhất', 'Hái trái cây', 'Cắt thanh nhôm', 'Đón bạn', 'Bảng quảng cáo',
+  ]),
+  deThanhPho(5, 'Phân số, tìm kiếm nhị phân, đếm cách trả tiền, điểm thẳng hàng, hợp nhất tập hợp.', [
+    'Cộng phân số', 'Xếp sách vào thùng', 'Trả tiền', 'Ba điểm thẳng hàng', 'Cầu hỏng',
+  ]),
+  deThanhPho(6, 'Xử lý họ tên, tham lam, quy hoạch động trên dãy, đồ thị hai phía, hai hàng đợi ưu tiên.', [
+    'Tên đăng nhập', 'Đổ xăng', 'Vượt suối', 'Chia hai đội', 'Điểm trung vị',
+  ]),
+  deThanhPho(7, 'Phân tích thừa số, hai con trỏ, đếm cách sơn, đường đi rẻ nhất, đếm nghịch thế.', [
+    'Chữ số 0 tận cùng', 'Ba món quà', 'Sơn hàng rào', 'Phiếu đi xe miễn phí', 'Xếp lại hàng',
+  ]),
+  deThanhPho(8, 'Ước chung lớn nhất, tham lam, hình vuông lớn nhất, cây khung nhỏ nhất, so khớp chuỗi.', [
+    'Nguyên tố cùng nhau', 'Phòng khám', 'Nhà kính', 'Đưa điện về làng', 'Đoạn gen mẫu',
+  ]),
+  deThanhPho(9, 'Sàng nguyên tố, tìm kiếm nhị phân, chuỗi đối xứng, bao lồi, cây phân đoạn.', [
+    'Tổng hai số nguyên tố', 'Gắn loa', 'Chuỗi đối xứng', 'Rào vườn', 'Kệ hàng',
+  ]),
+  deThanhPho(10, 'Số nhiều chữ số, tham lam trên đoạn, đếm mã số, sắp xếp tô pô, quy hoạch động trên tập hợp.', [
+    'Số khổng lồ', 'Ảnh kỷ niệm', 'Mã khóa', 'Dự án', 'Người giao hàng',
+  ]),
+];
+
+/**
+ * Đề tự luyện: bài nằm ở originalSets.ts, originalSets2.ts, originalSets3.ts.
+ * Mỗi đề lấy một hoặc vài bộ đề thật (basedOn) làm khuôn: số bài, thời gian, các mảng kiến thức và độ khó tăng dần.
+ */
 function de(
   n: number,
   durationMin: number,
@@ -23,7 +81,7 @@ function de(
   };
 }
 
-export const ORIGINAL_CONTEST_SETS: ContestSet[] = [
+export const SELF_PRACTICE_SETS: ContestSet[] = [
   de(1, 150, ['hp23', 'nd2223'], 'Tham lam, đếm theo số dư, hai con trỏ, BFS trên lưới.', [
     ['a', 'Rút tiền'], ['b', 'Cặp đôi'], ['c', 'Đoạn dài nhất'], ['d', 'Mê cung'],
   ]),
@@ -55,3 +113,5 @@ export const ORIGINAL_CONTEST_SETS: ContestSet[] = [
     ['a', 'Số Fibonacci'], ['b', 'Hoán vị kế tiếp'], ['c', 'Đường kính cây'], ['d', 'Chia nhóm kéo co'], ['e', 'Lịch làm việc'],
   ]),
 ];
+
+export const ORIGINAL_CONTEST_SETS: ContestSet[] = [...CITY_PRACTICE_SETS, ...SELF_PRACTICE_SETS];

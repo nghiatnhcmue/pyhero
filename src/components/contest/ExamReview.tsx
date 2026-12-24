@@ -8,7 +8,7 @@ import type { CodeBossExercise } from '../../types/curriculum.ts';
 import { DuoButton } from '../ui/DuoButton.tsx';
 import { FoldedList } from '../ui/FoldedList.tsx';
 import { MacCodeWindow } from '../ui/MacCodeWindow.tsx';
-import { buildProblemViews, IoBlock, problemTitle, VERDICT_LABEL, VerdictChip, VerdictLegend, VnoiLink } from './contestUi.tsx';
+import { buildProblemViews, formatPoints, IoBlock, problemTitle, VERDICT_LABEL, VerdictChip, VerdictLegend } from './contestUi.tsx';
 
 export interface ExamReviewProps {
   set: ContestSet;
@@ -55,7 +55,7 @@ export const ExamReview: React.FC<ExamReviewProps> = ({ set, items, attempt, onR
           <div className="rounded-2xl bg-white/15 px-4 py-2">
             <div className="text-[11px] font-black uppercase opacity-90">{set.scoring === 'oi' ? 'Tổng điểm' : 'Số bài đạt'}</div>
             <div className="text-2xl font-black tabular-nums">
-              {set.scoring === 'oi' ? `${totals.score}/${totals.maxScore}` : `${totals.solvedCount}/${totals.gradedCount}`}
+              {set.scoring === 'oi' ? `${formatPoints(totals.score)}/${formatPoints(totals.maxScore)}` : `${totals.solvedCount}/${totals.gradedCount}`}
             </div>
           </div>
           {set.scoring === 'icpc' && (
@@ -109,12 +109,12 @@ export const ExamReview: React.FC<ExamReviewProps> = ({ set, items, attempt, onR
                 >
                   <td className="py-2 pr-3 font-bold">{problemTitle(v.ref)}</td>
                   <td className="py-2 pr-3 tabular-nums">{v.item ? s.submissions.length : '—'}</td>
-                  <td className="py-2 pr-3 tabular-nums">{l ? `phút ${l.atMin}, ${l.passed}/${l.total} test` : v.item ? 'chưa nộp' : 'chấm trên VNOI'}</td>
+                  <td className="py-2 pr-3 tabular-nums">{l ? `phút ${l.atMin}, ${l.passed}/${l.total} test` : v.item ? 'chưa nộp' : 'chưa có test'}</td>
                   <td className="py-2 font-black tabular-nums">
                     {!v.item
                       ? '—'
                       : set.scoring === 'oi'
-                        ? `${problemOiScore(s)}/${v.ref.points}`
+                        ? `${formatPoints(problemOiScore(s))}/${formatPoints(v.ref.points)}`
                         : r.solved
                           ? `Đạt phút ${r.solvedAtMin}${r.wrong ? `, ${r.wrong} lần sai` : ''}`
                           : 'Chưa đạt'}
@@ -128,12 +128,9 @@ export const ExamReview: React.FC<ExamReviewProps> = ({ set, items, attempt, onR
 
       {view && (
         <div className={`${PANEL} p-4 sm:p-5 space-y-4`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-black">{problemTitle(view.ref)}</h2>
-            {view.ref.vnoiCode && <VnoiLink code={view.ref.vnoiCode} />}
-          </div>
+          <h2 className="text-lg font-black">{problemTitle(view.ref)}</h2>
 
-          {!view.item && <p className="text-sm font-bold text-slate-500">Bài này chưa có test trong PyHero, bạn nộp trên VNOI để biết kết quả.</p>}
+          {!view.item && <p className="text-sm font-bold text-slate-500">PyHero chưa có bộ test cho bài này nên bài không được chấm.</p>}
 
           {view.item && last?.results && (
             <div className="space-y-2">

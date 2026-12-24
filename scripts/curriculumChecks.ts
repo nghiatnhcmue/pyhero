@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
+  BossTestCase,
   CodeBossExercise,
   CurriculumUnit,
   Exercise,
@@ -50,8 +51,29 @@ export function hasPython(): boolean {
   return spawnSync('python', ['--version']).status === 0;
 }
 
+/** Gửi dữ liệu cho Python thành nhiều đợt, vì dữ liệu của mọi đề thi cộng lại không vừa một chuỗi JavaScript (khoảng 500 triệu ký tự) */
+const MAX_BATCH_CHARS = 100_000_000;
+
+function inBatches(tasks: PythonTask[]): PythonTask[][] {
+  const batches: PythonTask[][] = [];
+  let size = Infinity;
+  for (const task of tasks) {
+    const chars = task.code.length + (task.stdin?.length ?? 0);
+    if (size + chars > MAX_BATCH_CHARS) {
+      batches.push([]);
+      size = 0;
+    }
+    batches.at(-1)!.push(task);
+    size += chars;
+  }
+  return batches;
+}
+
 export function runPythonBatch(tasks: PythonTask[]): PythonTaskResult[] {
-  if (tasks.length === 0) return [];
+  return inBatches(tasks).flatMap(runOneBatch);
+}
+
+function runOneBatch(tasks: PythonTask[]): PythonTaskResult[] {
   const res = spawnSync('python', [path.join(ROOT, 'scripts', 'curriculum_runner.py')], {
     input: JSON.stringify({ runtime: path.join(ROOT, 'public', 'pyhero-runtime.py'), tasks }),
     encoding: 'utf-8',
@@ -232,13 +254,16 @@ function checkTokens(ex: TokenBuildExercise): Check {
 
 function checkBoss(ex: CodeBossExercise): Check {
   const codeRules = ex.codeRules?.map((r) => r.check);
-  const tasksFor = (code: string, trusted = false) =>
-    ex.testCases.map((tc) => ({ ...runOptionsFor(tc), code, mustUse: ex.mustUse, codeRules, ioFile: ex.ioFile, trusted }));
+  // Code khởi đầu có khi là bài làm đúng nhưng chậm nên phải thử cả dữ liệu lớn, trừ khi nó chỉ có chú thích
+  const starterHasCode = /^\s*[^\s#]/m.test(ex.starterCode);
+  const starterTests = ex.testCases.filter((tc) => starterHasCode || !tc.isLarge);
+  const tasksFor = (tests: BossTestCase[], code: string, trusted = false) =>
+    tests.map((tc) => ({ ...runOptionsFor(tc), code, mustUse: ex.mustUse, codeRules, ioFile: ex.ioFile, trusted }));
   const passes = (r: PythonTaskResult, i: number) => isTestCasePassed(ex.testCases[i], r);
   const n = ex.testCases.length;
   return {
     id: ex.id,
-    tasks: [...tasksFor(ex.solutionCode, true), ...tasksFor(ex.starterCode)],
+    tasks: [...tasksFor(ex.testCases, ex.solutionCode, true), ...tasksFor(starterTests, ex.starterCode)],
     evaluate: (results) => {
       const solution = results.slice(0, n);
       const starter = results.slice(n);
@@ -255,7 +280,7 @@ function checkBoss(ex: CodeBossExercise): Check {
           ? [`lời giải mẫu thiếu cấu trúc bắt buộc: ${solution[0].missingConstructs.join(', ')}`]
           : []),
         ...solution[0].brokenRules.map((i) => `lời giải mẫu không đạt điều kiện "${ex.codeRules![i].message}"`),
-        ...(starter.every(passes) && starter[0].missingConstructs.length === 0 && starter[0].brokenRules.length === 0
+        ...(starter.every((r, i) => isTestCasePassed(starterTests[i], r)) && starter[0].missingConstructs.length === 0 && starter[0].brokenRules.length === 0
           ? ['code khởi đầu đã đạt mọi test, học sinh không cần làm gì']
           : []),
       ];

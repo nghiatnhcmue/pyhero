@@ -126,6 +126,8 @@ export default defineConfig(({ mode }) => {
             if (/[/\\]src[/\\]data[/\\](?:contest[/\\](?:realGraded|originalSets\d*|originalBuild)|vnoi[/\\]graded)\.ts$/.test(id)) {
               return 'contest-items';
             }
+            const examMatch = id.match(/[/\\]src[/\\]data[/\\]contest[/\\]items[/\\](\w+)\.json$/);
+            if (examMatch) return `contest-${examMatch[1]}`;
             return undefined;
           },
         },
@@ -160,7 +162,7 @@ export default defineConfig(({ mode }) => {
         navigateFallback: null,
         importScripts: ['/sw-guard.js'],
         globPatterns: ['**/*.{js,css,svg,woff2,png,py}'],
-        globIgnores: ['**/bank-u*.js', '**/contest-items-*.js'],
+        globIgnores: ['**/bank-u*.js', '**/contest-*.js'],
         runtimeCaching: [
           {
             urlPattern: ({ request }) => request.mode === 'navigate',
@@ -177,12 +179,12 @@ export default defineConfig(({ mode }) => {
             },
           },
           {
-            urlPattern: ({ url }) => /\/assets\/contest-items-.*\.js$/.test(url.pathname),
+            urlPattern: ({ url }) => /\/assets\/contest-.*\.js$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'pyhero-contest-chunks-v1',
               cacheableResponse: { statuses: [0, 200] },
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 60 },
+              expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 60 },
             },
           },
           {

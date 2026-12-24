@@ -3,7 +3,7 @@ import { text } from 'node:stream/consumers';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_SYSTEM_BANK_ITEMS } from '../src/data/bank/index.ts';
-import { loadContestItems } from '../src/data/contest/index.ts';
+import { loadAllContestItems } from '../src/data/contest/index.ts';
 import { CURRICULUM_UNITS } from '../src/data/curriculum/index.ts';
 import type { CodeBossExercise, Exercise } from '../src/types/curriculum.ts';
 
@@ -13,7 +13,7 @@ const isCode = (ex: Exercise): ex is CodeBossExercise => ex.type === 'code_boss'
 
 /** Bài của mục Đội tuyển và bài liên kết VNOI */
 export async function loadLinkedItems(): Promise<CodeBossExercise[]> {
-  return [...(await loadContestItems()).values()];
+  return [...(await loadAllContestItems()).values()];
 }
 
 /** Mọi bài viết code có trong ứng dụng */
