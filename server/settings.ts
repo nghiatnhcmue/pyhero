@@ -15,6 +15,7 @@ export interface RuntimeSettings {
   firebaseAuthDomain: string;
   adminEmails: string;
   teacherInviteCode: string;
+  /** Chỉ đọc: theo biến môi trường DEMO_ACCOUNTS, trang Admin không bật được */
   demoAccountsEnabled: boolean;
 }
 
@@ -25,7 +26,6 @@ const SETTING_KEYS = {
   firebaseAuthDomain: 'firebase_auth_domain',
   adminEmails: 'admin_emails',
   teacherInviteCode: 'teacher_invite_code',
-  demoAccountsEnabled: 'demo_accounts_enabled',
 } as const;
 
 /**
@@ -51,10 +51,6 @@ export async function getRuntimeSettings(db: D1DatabaseLike, env: Env): Promise<
     return fallback;
   };
 
-  // DISABLE_DEMO_ACCOUNTS=1 là công tắc tắt hẳn: trang Admin gửi cả biểu mẫu mỗi lần lưu, nên nếu giá trị đã lưu
-  // được ưu tiên hơn thì chỉ cần từng bấm Lưu một lần là biến này mất tác dụng
-  const demoAccountsEnabled = env.DISABLE_DEMO_ACCOUNTS !== '1' && map.get(SETTING_KEYS.demoAccountsEnabled) !== '0';
-
   const firebaseProjectId = pick(
     SETTING_KEYS.firebaseProjectId,
     env.FIREBASE_PROJECT_ID,
@@ -70,13 +66,13 @@ export async function getRuntimeSettings(db: D1DatabaseLike, env: Env): Promise<
     firebaseAuthDomain: pick(SETTING_KEYS.firebaseAuthDomain, env.FIREBASE_AUTH_DOMAIN, defaultDomain, 160),
     adminEmails: pick(SETTING_KEYS.adminEmails, env.ADMIN_EMAILS, DEFAULT_ADMIN_EMAILS, 500),
     teacherInviteCode: pick(SETTING_KEYS.teacherInviteCode, env.TEACHER_INVITE_CODE, '', 100),
-    demoAccountsEnabled,
+    demoAccountsEnabled: env.DEMO_ACCOUNTS === '1',
   };
 }
 
 export async function updateRuntimeSettings(
   db: D1DatabaseLike,
-  patch: Partial<RuntimeSettings>,
+  patch: Partial<Omit<RuntimeSettings, 'demoAccountsEnabled'>>,
 ): Promise<void> {
   const now = new Date().toISOString();
   const entries: Array<[string, string]> = [];
@@ -98,9 +94,6 @@ export async function updateRuntimeSettings(
   }
   if (patch.teacherInviteCode !== undefined) {
     entries.push([SETTING_KEYS.teacherInviteCode, str(patch.teacherInviteCode, 100)]);
-  }
-  if (patch.demoAccountsEnabled !== undefined) {
-    entries.push([SETTING_KEYS.demoAccountsEnabled, patch.demoAccountsEnabled ? '1' : '0']);
   }
 
   if (entries.length === 0) return;

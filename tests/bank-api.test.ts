@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { handleApi } from '../server/api.ts';
 import type { D1DatabaseLike } from '../server/d1Types.ts';
 import { createSqliteD1 } from '../server/sqliteAdapter.ts';
+import { TEST_ENV } from './support.ts';
 
 type Data = Record<string, any>;
 
@@ -17,7 +18,7 @@ async function call(method: string, url: string, token?: string, body?: unknown)
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const res = await handleApi(
     new Request(`http://localhost${url}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }),
-    { DB: db },
+    { DB: db, ...TEST_ENV },
   );
   return { status: res.status, data: (await res.json()) as Data };
 }

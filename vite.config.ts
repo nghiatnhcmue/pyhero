@@ -88,7 +88,10 @@ function pyheroLocalApiPlugin(envOverrides: Omit<Env, 'DB' | 'ASSETS'>): Plugin 
 
   return {
     name: 'pyhero-local-api',
-    configureServer: (server) => attachApi(server.middlewares),
+    configureServer: (server) => {
+      // Vitest cũng dựng máy chủ Vite nhưng test tự tạo cơ sở dữ liệu riêng, không được mở dữ liệu trên máy
+      if (!process.env.VITEST) attachApi(server.middlewares);
+    },
     // `npm run preview` cũng cần API, vì ứng dụng bắt đăng nhập
     configurePreviewServer: (server) => attachApi(server.middlewares),
   };
@@ -105,7 +108,8 @@ export default defineConfig(({ mode }) => {
       fileEnv.FIREBASE_AUTH_DOMAIN || process.env.FIREBASE_AUTH_DOMAIN || fileEnv.VITE_FIREBASE_AUTH_DOMAIN,
     ADMIN_EMAILS: fileEnv.ADMIN_EMAILS || process.env.ADMIN_EMAILS,
     TEACHER_INVITE_CODE: fileEnv.TEACHER_INVITE_CODE || process.env.TEACHER_INVITE_CODE,
-    DISABLE_DEMO_ACCOUNTS: fileEnv.DISABLE_DEMO_ACCOUNTS || process.env.DISABLE_DEMO_ACCOUNTS,
+    // Tài khoản mẫu chỉ có khi chạy thử trên máy. Đặt DEMO_ACCOUNTS=0 để thử đúng như trang thật.
+    DEMO_ACCOUNTS: fileEnv.DEMO_ACCOUNTS || process.env.DEMO_ACCOUNTS || '1',
   };
   return {
     build: {

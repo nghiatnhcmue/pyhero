@@ -3,6 +3,7 @@ import { handleApi } from '../server/api.ts';
 import { setRealCatalogForTests } from '../server/contestRoutes.ts';
 import type { D1DatabaseLike } from '../server/d1Types.ts';
 import { createSqliteD1 } from '../server/sqliteAdapter.ts';
+import { TEST_ENV } from './support.ts';
 import { findContestSet, REAL_CONTEST_SETS } from '../src/data/contest/index.ts';
 import type { ResultProblem } from '../src/lib/contest/assignment.ts';
 
@@ -17,7 +18,7 @@ function req(method: string, url: string, token?: string, body?: unknown): Reque
 }
 
 async function call(method: string, url: string, token?: string, body?: unknown) {
-  const res = await handleApi(req(method, url, token, body), { DB: db });
+  const res = await handleApi(req(method, url, token, body), { DB: db, ...TEST_ENV });
   return { status: res.status, data: (await res.json()) as Data };
 }
 

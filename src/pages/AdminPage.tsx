@@ -69,7 +69,7 @@ export const AdminPage: React.FC = () => {
     firebaseAuthDomain: '',
     adminEmails: '',
     teacherInviteCode: '',
-    demoAccountsEnabled: true,
+    demoAccountsEnabled: false,
   });
   const [firebasePaste, setFirebasePaste] = useState('');
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -299,9 +299,11 @@ export const AdminPage: React.FC = () => {
           <DuoButton variant="green" size="sm" onClick={() => setShowCreate(true)}>
             <Plus className="h-4 w-4" /> Tạo GV / Admin
           </DuoButton>
-          <DuoButton variant="blue" size="sm" onClick={() => setShowResetDemo(true)} disabled={busy}>
-            <RotateCcw className="h-4 w-4" /> Reset Dữ liệu Mẫu
-          </DuoButton>
+          {import.meta.env.DEV && settingsForm.demoAccountsEnabled && (
+            <DuoButton variant="blue" size="sm" onClick={() => setShowResetDemo(true)} disabled={busy}>
+              <RotateCcw className="h-4 w-4" /> Reset Dữ liệu Mẫu
+            </DuoButton>
+          )}
           <DuoButton variant="outline" size="sm" onClick={() => navigate('/teacher')}>
             <NavTeacher3DIcon size={16} /> Cổng GV
           </DuoButton>
@@ -751,23 +753,6 @@ export const AdminPage: React.FC = () => {
                   </div>
                 )}
 
-                <label className="flex items-center gap-3 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0E1726] px-4 py-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settingsForm.demoAccountsEnabled}
-                    onChange={(e) => editSettings({ demoAccountsEnabled: e.target.checked })}
-                    className="h-4 w-4 accent-emerald-500"
-                  />
-                  <div>
-                    <div className="text-xs font-black text-slate-900 dark:text-white">
-                      Bật các Tài khoản Mẫu 1 chạm (admin, gv, hs, DEMO10)
-                    </div>
-                    <div className="text-[11px] font-semibold text-slate-500">
-                      Tắt khi dạy học chính thức để ẩn nút đăng nhập nhanh, khóa đăng nhập bằng mật khẩu mẫu và thu hồi phiên mẫu đang mở (nên đăng nhập bằng Google Admin trước khi tắt).
-                    </div>
-                  </div>
-                </label>
-
                 <DuoButton type="submit" variant="green" size="md" disabled={busy}>
                   <Save className="h-4 w-4" /> {busy ? 'Đang lưu...' : 'Lưu cấu hình lên Hệ thống'}
                 </DuoButton>
@@ -819,7 +804,7 @@ export const AdminPage: React.FC = () => {
         </ConfirmDialog>
       )}
 
-      {showResetDemo && (
+      {import.meta.env.DEV && showResetDemo && (
         <ConfirmDialog
           title="Khôi phục dữ liệu mẫu?"
           confirmLabel="Khôi phục"

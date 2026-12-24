@@ -66,17 +66,11 @@ Bài viết code khai báo bằng `prog()`, đề Đội tuyển tự soạn th�
 
 Giới hạn không thể đạt tới, điều kiện không bao giờ đổi, hoặc câu mà script hiểu sai, thì ghi vào `scripts/test_quality/notes.py` kèm lý do. Bài mức 4, 5 trong Kho và mọi bài Đội tuyển, VNOI còn được so với lời giải thứ hai viết theo cách khác trong `scripts/cross_check/`.
 
-## Tài khoản Test Mẫu (Tự động khởi tạo)
+## Tài khoản mẫu để chạy thử
 
-Khi khởi động ứng dụng, hệ thống tự động tạo sẵn bộ tài khoản mẫu cho cả 3 vai trò (có nút đăng nhập **1 chạm** ở màn hình đăng nhập):
+Chạy `npm run dev` thì máy tự tạo tài khoản mẫu cho cả 3 vai trò (Admin, Giáo viên, Học sinh lớp `DEMO10`), màn hình đăng nhập có nút vào nhanh cho từng vai trò. Dữ liệu mẫu nằm trong `server/seed.ts`.
 
-| Vai trò | Đường dẫn | Mã lớp | Tên đăng nhập | Mật khẩu / PIN |
-| :--- | :--- | :--- | :--- | :--- |
-| **Admin** | `/admin` | — | `admin` | `admin12345` |
-| **Giáo viên (`GV`)** | `/teacher` | `DEMO10` *(chủ lớp)* | `gv` | `gv123456` |
-| **Học sinh (`HS`)** | `/classroom` | `DEMO10` | `hs` *(hoặc `hs2`, `hs3`)* | `1234` |
-
-> **Trước khi cho người thật dùng, hãy tắt tài khoản mẫu**: mật khẩu ở bảng trên là công khai và tài khoản `admin` có toàn quyền. Đăng nhập bằng Admin thật rồi tắt ở `/admin` → **Cấu hình Google & Hệ thống**, hoặc đặt biến môi trường `DISABLE_DEMO_ACCOUNTS=1`. Đã đặt biến này thì trang Admin không bật lại được.
+Bản đưa lên web không có tài khoản mẫu: máy chủ chỉ tạo và cho đăng nhập khi có biến môi trường `DEMO_ACCOUNTS=1`, biến này do `vite.config.ts` đặt lúc chạy trên máy. **Đừng đặt biến này trên Cloudflare**, vì mật khẩu mẫu là công khai. Muốn thử trên máy đúng như trang thật thì đặt `DEMO_ACCOUNTS=0` trong `.dev.vars`.
 
 ## Đăng nhập bằng Google
 

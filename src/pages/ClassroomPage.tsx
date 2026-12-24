@@ -141,7 +141,7 @@ export const ClassroomPage: React.FC = () => {
               aria-label="Mã lớp muốn vào"
               value={switchCode}
               onChange={(e) => setSwitchCode(e.target.value.toUpperCase())}
-              placeholder="VD: DEMO10"
+              placeholder="VD: TIN10A"
               className="w-36 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 font-mono text-xs font-black uppercase focus:outline-none focus:border-sky-500"
             />
             <DuoButton type="submit" variant="blue" size="sm" disabled={busy || !switchCode.trim()}>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Cloud, ShieldCheck, Sparkles, UserPlus, Users } from 'lucide-react';
 import { ApiHttpError, apiClient, isPendingApprovalMessage } from '../lib/apiClient.ts';
@@ -19,6 +19,9 @@ import { BibiMascot } from '../components/ui/BibiMascot.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
 
 type GateRole = 'student' | 'teacher' | 'admin';
+
+/** Bản đưa lên web bỏ hẳn phần này, xem DemoLogin.tsx */
+const DemoLogin = import.meta.env.DEV ? lazy(() => import('../components/auth/DemoLogin.tsx')) : null;
 
 export const AuthGatePage: React.FC = () => {
   const location = useLocation();
@@ -112,19 +115,6 @@ export const AuthGatePage: React.FC = () => {
     }
   };
 
-  const handleDemoStudent = async (demoUser: 'hs' | 'hs2' | 'hs3') => {
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await apiClient.studentLogin({ classCode: 'DEMO10', username: demoUser, pin: '1234' });
-      applyStudentAuth(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không đăng nhập được tài khoản mẫu.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleGoogleStudent = async (credential: string) => {
     if (!effectiveClassCode) {
       setError(MISSING_CLASS_CODE);
@@ -208,25 +198,32 @@ export const AuthGatePage: React.FC = () => {
     }
   };
 
-  const handleDemoStaff = async (target: 'gv' | 'admin') => {
+  const runDemoLogin = async (login: () => Promise<void>) => {
     setError(null);
     setBusy(true);
     try {
-      if (target === 'admin') {
-        const res = await apiClient.adminLogin({ username: 'admin', password: 'admin12345' });
-        setTeacherSession({ token: res.token, teacher: res.teacher });
-        navigate('/admin', { replace: true });
-      } else {
-        const res = await apiClient.teacherLogin({ username: 'gv', password: 'gv123456' });
-        setTeacherSession({ token: res.token, teacher: res.teacher });
-        navigate('/teacher', { replace: true });
-      }
+      await login();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không đăng nhập được tài khoản mẫu.');
     } finally {
       setBusy(false);
     }
   };
+
+  const demoLogin = DemoLogin && authConfig.demoAccountsEnabled && (
+    <Suspense fallback={null}>
+      <DemoLogin
+        role={role}
+        busy={busy}
+        run={(login) => void runDemoLogin(login)}
+        onStudent={applyStudentAuth}
+        onStaff={(res, to) => {
+          setTeacherSession({ token: res.token, teacher: res.teacher });
+          navigate(to, { replace: true });
+        }}
+      />
+    </Suspense>
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F9FC] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100">
@@ -379,18 +376,9 @@ export const AuthGatePage: React.FC = () => {
                         autoCapitalize="characters"
                         value={classCode}
                         onChange={(e) => setClassCode(e.target.value.toUpperCase())}
-                        placeholder="Nhập mã lớp (VD: DEMO10)"
+                        placeholder="Nhập mã lớp (VD: TIN10A)"
                         className="flex-1 rounded-xl border-2 border-sky-300 dark:border-sky-700 bg-white dark:bg-[#0B1220] px-3 py-2 font-mono text-sm font-black uppercase focus:outline-none focus:border-sky-500"
                       />
-                      {authConfig.demoAccountsEnabled && (
-                        <button
-                          type="button"
-                          onClick={() => setClassCode('DEMO10')}
-                          className="rounded-xl bg-sky-600 text-white px-3 py-2 text-xs font-black hover:bg-sky-700 cursor-pointer"
-                        >
-                          DEMO10
-                        </button>
-                      )}
                     </div>
                   )}
                 </div>
@@ -491,36 +479,7 @@ export const AuthGatePage: React.FC = () => {
                   </p>
                 </form>
 
-                {authConfig.demoAccountsEnabled && (
-                  <div className="rounded-2xl border-2 border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <div className="font-bold text-slate-600 dark:text-slate-300">
-                      <span className="font-black text-emerald-700 dark:text-emerald-300">Test nhanh:</span>{' '}
-                      <code className="font-mono font-black">DEMO10</code> / <code className="font-mono font-black">hs</code> /{' '}
-                      <code className="font-mono font-black">1234</code>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <DuoButton type="button" size="sm" variant="green" disabled={busy} onClick={() => handleDemoStudent('hs')}>
-                        Vào HS mẫu
-                      </DuoButton>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleDemoStudent('hs2')}
-                        className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300 cursor-pointer"
-                      >
-                        hs2
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleDemoStudent('hs3')}
-                        className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300 cursor-pointer"
-                      >
-                        hs3
-                      </button>
-                    </div>
-                  </div>
-                )}
+                {demoLogin}
               </div>
             )}
 
@@ -625,17 +584,7 @@ export const AuthGatePage: React.FC = () => {
                   </p>
                 </form>
 
-                {authConfig.demoAccountsEnabled && (
-                  <div className="rounded-2xl border-2 border-purple-200 dark:border-purple-800 bg-purple-50/70 dark:bg-purple-950/30 p-3 flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-slate-600 dark:text-slate-300">
-                      GV mẫu: <code className="font-mono font-black text-purple-700 dark:text-purple-300">gv</code> /{' '}
-                      <code className="font-mono font-black text-purple-700 dark:text-purple-300">gv123456</code>
-                    </span>
-                    <DuoButton type="button" size="sm" variant="blue" disabled={busy} onClick={() => handleDemoStaff('gv')}>
-                      Vào GV mẫu
-                    </DuoButton>
-                  </div>
-                )}
+                {demoLogin}
               </div>
             )}
 
@@ -682,17 +631,7 @@ export const AuthGatePage: React.FC = () => {
                   </DuoButton>
                 </form>
 
-                {authConfig.demoAccountsEnabled && (
-                  <div className="rounded-2xl border-2 border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-3 flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-slate-600 dark:text-slate-300">
-                      Admin mẫu: <code className="font-mono font-black text-amber-800 dark:text-amber-300">admin</code> /{' '}
-                      <code className="font-mono font-black text-amber-800 dark:text-amber-300">admin12345</code>
-                    </span>
-                    <DuoButton type="button" size="sm" variant="amber" disabled={busy} onClick={() => handleDemoStaff('admin')}>
-                      Vào Admin mẫu
-                    </DuoButton>
-                  </div>
-                )}
+                {demoLogin}
               </div>
             )}
           </div>

@@ -52,7 +52,6 @@ declare global {
 /** Cấu hình đăng nhập kèm trạng thái đã hỏi được máy chủ hay chưa */
 export type AuthConfigState = AuthConfigData & { status: 'loading' | 'ready' | 'error' };
 
-/** Chưa biết máy chủ có mở tài khoản mẫu không thì chưa mời dùng */
 const EMPTY_AUTH_CONFIG: AuthConfigState = {
   googleClientId: null,
   firebaseApiKey: null,
@@ -81,7 +80,7 @@ function fetchAuthConfig(): Promise<AuthConfigState> {
         firebaseApiKey: res.firebaseApiKey || null,
         firebaseProjectId: res.firebaseProjectId || null,
         firebaseAuthDomain: res.firebaseAuthDomain || null,
-        demoAccountsEnabled: res.demoAccountsEnabled !== false,
+        demoAccountsEnabled: res.demoAccountsEnabled === true,
         requireTeacherInvite: Boolean(res.requireTeacherInvite),
         status: 'ready' as const,
       }))
