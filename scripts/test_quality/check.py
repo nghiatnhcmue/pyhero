@@ -29,7 +29,7 @@ analyse.POOL_TICKS = 3_000_000
 analyse.SEARCH_TICKS = 12_000_000
 GENERATORS = {}
 FORBIDS = re.compile(r'không (?:được )?(?:dùng|sử dụng|gọi)([^.;\n]*)', re.IGNORECASE)
-PROMISE = re.compile(r'(\d+)% số điểm dành cho các test có ([^\n]+?)\.(?:\n|$)')
+PROMISE = re.compile(r'(\d+)% số điểm dành cho các test có ([^\n]+?)\.(?:\s|$)')
 
 
 def start_worker():

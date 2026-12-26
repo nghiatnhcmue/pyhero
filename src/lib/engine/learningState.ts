@@ -1,4 +1,15 @@
+import { itemPlace } from '../../data/curriculum/unitIds.ts';
+import type { Exercise } from '../../types/curriculum.ts';
+import {
+  addToDay,
+  emptyActivity,
+  mergeActivity,
+  noteSkills,
+  sanitizeActivity,
+  type ActivityState,
+} from './activity.ts';
 import { applyPassiveHeartRegen, MAX_HEARTS } from './grader.ts';
+import { addMistake, mergeMistakes, type MistakeRecord } from './mistakes.ts';
 import {
   applyActivity,
   applyCorrectReview,
@@ -18,16 +29,7 @@ export interface CompletedNodeRecord {
   attempts: number;
 }
 
-export interface MistakeRecord {
-  exerciseId: string;
-  unitId: string;
-  nodeId: string;
-  conceptTag: string;
-  wrongCount: number;
-  consecutiveCorrect: number;
-  lastWrongAt: string;
-  lastCorrectDate?: string | null;
-}
+export type { MistakeRecord } from './mistakes.ts';
 
 /** Kết quả của một bài trong Kho hoặc một câu trong chặng học */
 export interface ItemResultRecord {
@@ -37,7 +39,7 @@ export interface ItemResultRecord {
   attempts: number;
   passedTests: number;
   totalTests: number;
-  /** Code của lần nộp gần nhất, chỉ có ở bài viết code */
+  /** Code của lần nộp gần nhất, chỉ có ở bài viết code. Đã đạt rồi thì chỉ bản đạt khác mới thay được. */
   code?: string;
   updatedAt: string;
   /** Đã gửi lên lớp học */
@@ -62,6 +64,8 @@ export interface LearningProgress {
   unlockedUnitJumpIds: string[];
   mistakes: Record<string, MistakeRecord>;
   itemResults: Record<string, ItemResultRecord>;
+  /** Trò chơi, thẻ ghi nhớ, thử thách mỗi ngày, video, lịch học */
+  activity: ActivityState;
 }
 
 export interface CloudClientState {
@@ -73,6 +77,7 @@ export interface CloudClientState {
   nextHeartAt?: number | null;
   unlockedUnitJumpIds?: string[];
   mistakes?: Record<string, MistakeRecord>;
+  activity?: ActivityState;
   theme?: 'light' | 'dark';
   soundEnabled?: boolean;
 }
@@ -87,7 +92,7 @@ export interface ServerProgress {
   clientState?: CloudClientState;
 }
 
-const MAX_SAVED_CODE = 8000;
+export const MAX_SAVED_CODE = 8000;
 /** Giới hạn của một lần đồng bộ: số kết quả, và tổng độ dài code đi kèm */
 const ITEM_SYNC_BATCH = 100;
 const ITEM_SYNC_CODE_CHARS = 200_000;
@@ -107,6 +112,7 @@ export function clearLearningProgress(): LearningProgress {
     unlockedUnitJumpIds: [],
     mistakes: {},
     itemResults: {},
+    activity: emptyActivity(),
   };
 }
 
@@ -114,8 +120,10 @@ export function currentStreak(state: LearningProgress, today: string): number {
   return effectiveStreak(state.streak, state.lastActiveDate, today);
 }
 
+/** Cộng XP, nối chuỗi ngày học và ghi vào lịch học */
 export function applyXpAward<T extends LearningProgress>(state: T, amount: number, now: Date): T {
-  return applyActivity(state, amount, toDateStr(now));
+  const today = toDateStr(now);
+  return applyActivity({ ...state, activity: addToDay(state.activity, today, { xp: amount }) }, amount, today);
 }
 
 /** XP thực nhận của một lượt học chặng, dùng chung cho màn kết quả và kho lưu */
@@ -129,7 +137,7 @@ export function applyNodeCompletion<T extends LearningProgress>(
   now: Date,
 ): T {
   const existing = state.completedNodes[info.nodeId];
-  const next = applyActivity(state, previewNodeXp(state, info.nodeId, info.runXp), toDateStr(now));
+  const next = applyXpAward(state, previewNodeXp(state, info.nodeId, info.runXp), now);
   return {
     ...next,
     todayNodesDone: next.todayNodesDone + 1,
@@ -155,6 +163,35 @@ export function creditCorrectReview<T extends LearningProgress>(state: T, exerci
   return { ...state, mistakes: { ...state.mistakes, [exerciseId]: updated } };
 }
 
+/** Một câu hỏi nhanh vừa trả lời ở bất kì đâu: bài học, Kho bài, trò chơi, thi thử */
+export interface AnswerRecord {
+  exercise: Pick<Exercise, 'id' | 'type' | 'conceptTag'>;
+  right: boolean;
+}
+
+const skillKeys = (itemId: string, kind: string): string[] => {
+  const place = itemPlace(itemId);
+  return [...(place ? [place.unitId] : []), `kind:${kind}`];
+};
+
+/** Câu sai vào sổ lỗi sai, câu đúng tính là một lần ôn; cả hai vào lịch học và mức làm đúng */
+export function applyAnswers<T extends LearningProgress>(state: T, answers: readonly AnswerRecord[], now: Date): T {
+  const today = toDateStr(now);
+  const missed = new Set<string>();
+  let next = state;
+  for (const { exercise, right } of answers) {
+    // Vừa sai, xem đáp án rồi gặp lại ngay trong ván thì chưa chứng tỏ đã nhớ
+    if (right && !missed.has(exercise.id)) next = creditCorrectReview(next, exercise.id, today);
+    if (!right) {
+      missed.add(exercise.id);
+      next = { ...next, mistakes: addMistake(next.mistakes, exercise, now.toISOString()) };
+    }
+    const counted = addToDay(next.activity, today, right ? { right: 1 } : { wrong: 1 });
+    next = { ...next, activity: noteSkills(counted, skillKeys(exercise.id, exercise.type), right, today) };
+  }
+  return next;
+}
+
 /** Tách phần tiến độ học ra khỏi một trạng thái lớn hơn (bỏ cài đặt giao diện, phiên đăng nhập...) */
 export function pickLearningProgress(state: LearningProgress): LearningProgress {
   return {
@@ -171,6 +208,7 @@ export function pickLearningProgress(state: LearningProgress): LearningProgress 
     unlockedUnitJumpIds: state.unlockedUnitJumpIds,
     mistakes: state.mistakes,
     itemResults: state.itemResults,
+    activity: state.activity,
   };
 }
 
@@ -182,6 +220,11 @@ export interface ItemAttempt {
   code?: string;
   /** XP nhận nếu đây là lần đầu làm đạt */
   xp: number;
+  /** Lượt thi gồm nhiều lần nộp: số lần nộp, và lần nộp đầu tiên có đạt không */
+  tries?: number;
+  firstTry?: boolean;
+  /** Ngày làm, nếu bài làm từ hôm trước mà giờ mới tính vào tiến độ */
+  day?: string;
 }
 
 /** XP của lần làm này: bài đã đạt trước đó thì không cộng thêm */
@@ -192,8 +235,21 @@ export function previewItemXp(state: LearningProgress, attempt: Pick<ItemAttempt
 export function applyItemAttempt<T extends LearningProgress>(state: T, attempt: ItemAttempt, now: Date): T {
   const existing = state.itemResults[attempt.itemId];
   const xpGain = previewItemXp(state, attempt);
-  const next = xpGain > 0 ? applyActivity(state, xpGain, toDateStr(now)) : state;
-  const code = attempt.code?.slice(0, MAX_SAVED_CODE) ?? existing?.code;
+  const today = toDateStr(now);
+  const day = attempt.day ?? today;
+  let next = state;
+  if (xpGain > 0) {
+    // Bài làm từ hôm trước vào đúng ngày đó trong lịch học, không tính là hôm nay có học
+    next = day === today ? applyXpAward(state, xpGain, now) : { ...state, xp: state.xp + xpGain, activity: addToDay(state.activity, day, { xp: xpGain }) };
+  }
+  const newlyPassed = attempt.passed && !existing?.passed;
+  // Bài viết code: chỉ lần nộp đầu tiên và lần đầu làm đạt nói lên mức nắm bài
+  if (attempt.code !== undefined && (newlyPassed || !existing)) {
+    const counted = newlyPassed ? addToDay(next.activity, day, { code: 1 }) : next.activity;
+    next = { ...next, activity: noteSkills(counted, skillKeys(attempt.itemId, 'code_boss'), newlyPassed, today) };
+  }
+  const worse = Boolean(existing?.passed) && !attempt.passed;
+  const code = (worse ? undefined : attempt.code?.slice(0, MAX_SAVED_CODE)) ?? existing?.code;
   // Bài được sửa bộ test thì số đạt cũ có thể vượt quá tổng số test mới
   const passedTests = Math.min(attempt.totalTests, Math.max(attempt.passedTests, existing?.passedTests ?? 0));
   return {
@@ -202,8 +258,8 @@ export function applyItemAttempt<T extends LearningProgress>(state: T, attempt: 
       ...state.itemResults,
       [attempt.itemId]: {
         passed: attempt.passed || Boolean(existing?.passed),
-        firstTry: existing ? existing.firstTry : attempt.passed,
-        attempts: (existing?.attempts ?? 0) + 1,
+        firstTry: existing ? existing.firstTry : (attempt.firstTry ?? attempt.passed),
+        attempts: (existing?.attempts ?? 0) + (attempt.tries ?? 1),
         passedTests,
         totalTests: attempt.totalTests,
         ...(code === undefined ? {} : { code }),
@@ -287,6 +343,7 @@ export function buildCloudClientState(
     nextHeartAt: state.nextHeartAt,
     unlockedUnitJumpIds: state.unlockedUnitJumpIds,
     mistakes: state.mistakes,
+    activity: state.activity,
     theme: state.theme,
     soundEnabled: state.soundEnabled,
   };
@@ -307,9 +364,11 @@ export function hydrateCloudProgress(
   const sameDay = lastActiveDate === today;
 
   const mistakes: Record<string, MistakeRecord> = { ...(cs?.mistakes ?? {}) };
-  for (const [exerciseId, cnt] of Object.entries(server.mistakeStats ?? {})) {
+  // Chỉ dựng lại từ số liệu đếm khi chưa từng lưu sổ: câu không có trong sổ là câu đã nhớ và được dọn đi
+  const stats = Object.keys(mistakes).length === 0 ? Object.entries(server.mistakeStats ?? {}) : [];
+  for (const [exerciseId, cnt] of stats) {
     const wrongCount = Number(cnt || 0);
-    if (wrongCount <= 0 || mistakes[exerciseId]) continue;
+    if (wrongCount <= 0) continue;
     const meta = resolveExercise?.(exerciseId);
     mistakes[exerciseId] = {
       exerciseId,
@@ -342,6 +401,7 @@ export function hydrateCloudProgress(
     unlockedUnitJumpIds: [...new Set(cs?.unlockedUnitJumpIds ?? [])],
     mistakes,
     itemResults: fromServerItems(server.itemResults),
+    activity: sanitizeActivity(cs?.activity),
   };
 }
 
@@ -362,8 +422,9 @@ export function progressAfterSignIn(
       xp: Math.max(local.xp, archived.xp),
       completedNodes: { ...archived.completedNodes, ...local.completedNodes },
       unlockedUnitJumpIds: [...new Set([...archived.unlockedUnitJumpIds, ...local.unlockedUnitJumpIds])],
-      mistakes: { ...archived.mistakes, ...local.mistakes },
+      mistakes: mergeMistakes(archived.mistakes, local.mistakes),
       itemResults: mergeItemResults(local.itemResults, archived.itemResults),
+      activity: mergeActivity(archived.activity, local.activity),
     };
   }
 
@@ -378,7 +439,8 @@ export function progressAfterSignIn(
     lastActiveDate: serverIsNewer ? serverLastActive : base.lastActiveDate,
     completedNodes: { ...cloud.completedNodes, ...base.completedNodes },
     unlockedUnitJumpIds: [...new Set([...cloud.unlockedUnitJumpIds, ...base.unlockedUnitJumpIds])],
-    mistakes: { ...cloud.mistakes, ...base.mistakes },
+    mistakes: mergeMistakes(cloud.mistakes, base.mistakes),
     itemResults: mergeItemResults(base.itemResults, cloud.itemResults),
+    activity: mergeActivity(cloud.activity, base.activity),
   };
 }

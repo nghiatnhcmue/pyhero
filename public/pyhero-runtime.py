@@ -6,24 +6,28 @@
 import ast
 import builtins
 import codecs
+import collections
 import contextlib
 import importlib
 import io
-import itertools
 import math
 import os
+import re
 import stat
 import sys
 import time
 import traceback
+import types
 
 USER_FILE = 'main.py'
 MAX_OUTPUT_CHARS = 20_000
 MAX_OUTPUT_FILES = 8
 MAX_TRACE_FRAMES = 6
-MAX_TRACE_VARS = 20
 MAX_TRACE_REPR = 120
 MAX_VIRTUAL_FILES = 8
+MAX_STEPS = 400
+# Số phần tử được vẽ của một biến; bảng lớn hơn thì phần còn lại ghi dấu …
+MAX_DRAWN_ITEMS = 200
 
 # Không tạo __pycache__: sửa một tab .py rồi chạy lại trong cùng một giây sẽ bị dùng nhầm bản cũ
 sys.dont_write_bytecode = True
@@ -85,6 +89,31 @@ class LimitedOutput(io.StringIO):
             return len(text)
         self._room -= len(text)
         return super().write(text)
+
+    def show_typed(self, text):
+        """Hiện lại những gì người dùng gõ vào bàn phím."""
+        self.write(text)
+
+
+class MeasuredOutput(LimitedOutput):
+    """Màn hình nhớ độ dài và những đoạn do người dùng gõ vào. Đếm như JavaScript, nơi mỗi emoji dài 2."""
+
+    def __init__(self):
+        super().__init__()
+        self.length = 0
+        self.typed = []
+
+    def write(self, text):
+        kept = text[:self._room] if isinstance(text, str) else ''
+        try:
+            return super().write(text)
+        finally:
+            self.length += len(kept) + sum(ch > '\uffff' for ch in kept)
+
+    def show_typed(self, text):
+        start = self.length
+        self.write(text)
+        self.typed.append([start, self.length - start])
 
 
 def _keyboard(text):
@@ -451,14 +480,17 @@ def _student_environment(stdin_text, out_buf, echo_prompt, tabs):
         if not line:
             raise EOFError('EOF when reading a line')
         value = line.rstrip('\n')
-        if echo_prompt:
-            out_buf.write(value + '\n')
+        # Đọc từ tệp thì không có ai gõ gì, màn hình không hiện
+        if echo_prompt and sys.stdin is keyboard:
+            out_buf.show_typed(value + '\n')
         return value
 
+    # Thông báo lỗi phải nhắc đúng tên học sinh đã viết
+    fake_input.__name__ = fake_input.__qualname__ = 'input'
     old_input, old_stdin, old_limit = builtins.input, sys.stdin, sys.getrecursionlimit()
     old_path, old_dir = sys.path[:], os.getcwd()
     builtins.input = fake_input
-    sys.stdin = _keyboard(stdin_text)
+    keyboard = sys.stdin = _keyboard(stdin_text)
     try:
         with _tab_modules(tabs), contextlib.redirect_stdout(out_buf), \
                 contextlib.redirect_stderr(LimitedOutput(strict=False)) as err_buf:
@@ -504,61 +536,6 @@ def _short_repr(val, room=MAX_TRACE_REPR):
     if kind.__module__ in ('collections', 'array') and len(val) > MAX_TRACE_REPR:
         return f'{kind.__name__} gồm {len(val)} phần tử'
     return repr(val)
-
-
-def _serialize_val(val):
-    tname = type(val).__name__
-    kind = 'scalar'
-    items = None
-    try:
-        rep = _short_repr(val)
-        if isinstance(val, (list, tuple)):
-            kind = 'seq'
-            items = [_short_repr(x, 40)[:40] for x in val[:16]]
-        elif isinstance(val, (set, frozenset)):
-            kind = 'set'
-            items = [_short_repr(x, 40)[:40] for x in itertools.islice(val, 16)]
-        elif isinstance(val, dict):
-            kind = 'dict'
-            items = [[_short_repr(k, 30)[:30], _short_repr(v, 40)[:40]] for k, v in itertools.islice(val.items(), 14)]
-    except Exception:
-        rep = f'<{tname}>'
-        kind = 'scalar'
-    if len(rep) > MAX_TRACE_REPR:
-        rep = rep[:MAX_TRACE_REPR - 3] + '...'
-    out = {'repr': rep, 'type': tname}
-    if kind != 'scalar':
-        out['kind'] = kind
-        out['items'] = items
-        out['size'] = len(val)
-    return out
-
-
-def _snapshot_frames(frame):
-    frames = []
-    cur = frame
-    while cur is not None and len(frames) < 8:
-        if cur.f_code.co_filename == USER_FILE:
-            fn_name = cur.f_code.co_name
-            if fn_name == '<module>':
-                fn_name = '<main>'
-            local_map = {}
-            for k, v in cur.f_locals.items():
-                if k.startswith('__') and k.endswith('__'):
-                    continue
-                if callable(v) or isinstance(v, type(sys)):
-                    continue
-                if len(local_map) >= MAX_TRACE_VARS:
-                    break
-                local_map[k] = _serialize_val(v)
-            frames.append({
-                'name': fn_name,
-                'line': cur.f_lineno,
-                'locals': local_map,
-            })
-        cur = cur.f_back
-    frames.reverse()
-    return frames
 
 
 def pyhero_exec(user_code, stdin_text='', call_expr=None, echo_prompt=False, must_use=None, io_file=None,
@@ -638,47 +615,188 @@ def pyhero_exec(user_code, stdin_text='', call_expr=None, echo_prompt=False, mus
     }
 
 
-def pyhero_trace(user_code, stdin_text='', max_steps=400, io_file=None, virtual_files=None, keep_files=False):
-    """Ghi vết chạy từng bước (line, call, return, exception) cho Visual Debugger."""
-    out_buf = LimitedOutput()
+# ---- Xem lại từng bước: trạng thái SAU mỗi dòng, định dạng ở src/lib/trace.ts ----
+
+CO_OPTIMIZED = 1
+NOT_DRAWN = (types.FunctionType, types.BuiltinFunctionType, types.ModuleType, type)
+COMPREHENSION = re.compile(r'[\[({].* for .* in ')
+
+
+def _text_of(value):
+    try:
+        text = _short_repr(value)
+    except Exception:
+        # __repr__ do học sinh tự viết cũng có thể bị lỗi
+        return f'<{type(value).__name__}>'
+    if isinstance(value, str) and len(value) > MAX_TRACE_REPR:
+        return text + '…'
+    return text if len(text) <= 2 * MAX_TRACE_REPR else text[:2 * MAX_TRACE_REPR] + '…'
+
+
+def _drawn(value, room, depth=0):
+    """Giá trị để vẽ ra màn hình: chuỗi repr, hoặc {kiểu: các phần tử} với dữ liệu nhiều phần tử.
+
+    room là danh sách một số: số phần tử còn được vẽ, dùng chung cho cả bảng nhiều hàng.
+    """
+    if depth > 3:
+        return _text_of(value)
+
+    def items(source, draw):
+        out = []
+        for item in source:
+            if room[0] <= 0:
+                out.append(None)
+                break
+            room[0] -= 1
+            out.append(draw(item))
+        return out
+
+    def cell(item):
+        return _drawn(item, room, depth + 1)
+
+    if isinstance(value, dict):
+        pairs = items(value.items(), lambda pair: [cell(pair[0]), cell(pair[1])])
+        return {'dict': [['…', '…'] if pair is None else pair for pair in pairs]}
+    if isinstance(value, (set, frozenset)):
+        if len(value) <= MAX_DRAWN_ITEMS:
+            try:
+                value = sorted(value)
+            except TypeError:
+                value = sorted(value, key=repr)
+        return {'set': ['…' if v is None else v for v in items(value, cell)]}
+    for kind in (list, tuple, collections.deque):
+        if isinstance(value, kind):
+            return {kind.__name__: ['…' if v is None else v for v in items(value, cell)]}
+    if isinstance(value, io.IOBase):
+        return f'tệp {os.path.basename(str(getattr(value, "name", "")))}'
+    if getattr(type(value), '__module__', '') == '__main__' and hasattr(value, '__dict__'):
+        return {'object': [[k, cell(v)] for k, v in vars(value).items()], 'name': type(value).__name__}
+    return _text_of(value)
+
+
+def _is_own_function(frame):
+    """Bỏ qua thư viện, thân class, biểu thức sinh và lambda: người học không coi đó là một lần gọi hàm."""
+    code = frame.f_code
+    if code.co_filename != USER_FILE:
+        return False
+    if code.co_name == '<module>':
+        return True
+    return not code.co_name.startswith('<') and bool(code.co_flags & CO_OPTIMIZED)
+
+
+def _drawn_frames(frame):
+    frames = []
+    while frame is not None:
+        if _is_own_function(frame):
+            frames.append({
+                'name': '' if frame.f_code.co_name == '<module>' else frame.f_code.co_name,
+                'line': frame.f_lineno,
+                'vars': {
+                    name: _drawn(value, [MAX_DRAWN_ITEMS])
+                    for name, value in list(frame.f_locals.items())
+                    if not name.startswith('__') and not isinstance(value, NOT_DRAWN)
+                },
+            })
+        frame = frame.f_back
+    return frames[::-1]
+
+
+def _finished_lines(events, source):
+    """Ghép mỗi dòng với trạng thái ngay sau khi dòng đó chạy xong."""
+    for i, event in enumerate(events):
+        after = events[i + 1] if i + 1 < len(events) else event
+        depth = len(event['frames'])
+        if event['kind'] == 'line':
+            line = event['line']
+        elif event['kind'] == 'return' and depth > 1:
+            # Hàm chạy xong, dòng gọi hàm nhận kết quả rồi làm nốt phần còn lại
+            depth -= 1
+            line = event['frames'][-2]['line']
+            if after['kind'] == 'call':
+                yield {'l': line}, event['frames'][:-1], event['out']
+        else:
+            continue
+        step = {'l': line}
+        if after['kind'] == 'return' and len(after['frames']) == depth:
+            text = source[line - 1].strip()
+            # return trong khối with hay finally: máy còn làm nốt khối đó rồi mới rời khỏi hàm
+            if text.startswith('return') or (after['arg'] != 'None' and 'yield' not in text):
+                step['r'] = after['arg']
+        if after['kind'] == 'exception' and after['arg'] != 'StopIteration':
+            step['e'] = after['arg']
+        yield step, after['frames'], after['out']
+
+
+def _changes_only(events, source):
+    """Mỗi bước chỉ ghi phần thay đổi so với bước trước."""
     steps = []
+    before = [{'name': '', 'vars': {}}]
+    printed = 0
+    for step, frames, out in _finished_lines(events, source):
+        if len(frames) != len(before):
+            step['d'] = len(frames)
+        if len(frames) > len(before):
+            step['n'] = frames[-1]['name']
+        changes, removed = [], []
+        for depth, frame in enumerate(frames):
+            old = before[depth]['vars'] if depth < len(before) else {}
+            changes += [[depth, name, value] for name, value in frame['vars'].items() if old.get(name) != value]
+            removed += [[depth, name] for name in old if name not in frame['vars']]
+        if changes:
+            step['s'] = changes
+        if removed:
+            step['x'] = removed
+        if out != printed:
+            step['o'] = out
+            printed = out
+        steps.append(step)
+        before = frames
+    return steps
+
+
+def pyhero_steps(user_code, stdin_text='', max_steps=MAX_STEPS, io_file=None, given=None, virtual_files=None,
+                 keep_files=False):
+    """Chạy code và ghi lại biến, màn hình sau mỗi dòng. Quá max_steps dòng thì dừng và báo truncated.
+
+    Chỉ đi từng bước trong user_code; hàm nằm ở các tab khác (virtual_files) thì chạy một mạch như thư viện.
+    """
+    out_buf = MeasuredOutput()
+    source = user_code.split('\n')
+    events = []
+    lines_run = 0
+    error = None
     truncated = False
-    error_text = ''
-    error_line = None
-    duration_ms = 0
-    limit = max(20, min(600, int(max_steps or 400)))
     stdin_text = stdin_text or ''
     tabs = _prepare_workdir(io_file, stdin_text, virtual_files, keep_files)
     before = _dir_state()
 
     def tracer(frame, event, arg):
-        nonlocal truncated
+        nonlocal lines_run
         if frame.f_code.co_filename != USER_FILE:
             return None
-        if event not in ('line', 'call', 'return', 'exception'):
+        if not _is_own_function(frame):
             return tracer
-        if len(steps) >= limit:
-            truncated = True
-            raise TraceLimitReached()
-        entry = {
+        # [x * 2 for x in a] báo lại cùng một dòng ở mỗi phần tử, nhưng người học chỉ thấy một bước
+        if (event == 'line' and events and events[-1]['kind'] == 'line' and events[-1]['line'] == frame.f_lineno
+                and COMPREHENSION.search(source[frame.f_lineno - 1])):
+            return tracer
+        if event == 'line':
+            lines_run += 1
+            if lines_run > max_steps:
+                raise TraceLimitReached()
+        events.append({
+            'kind': event,
             'line': frame.f_lineno,
-            'event': event,
-            'func': '<main>' if frame.f_code.co_name == '<module>' else frame.f_code.co_name,
-            'stdout': out_buf.getvalue(),
-            'frames': _snapshot_frames(frame),
-        }
-        if event == 'return':
-            entry['returnRepr'] = _serialize_val(arg)['repr']
-        elif event == 'exception' and arg and arg[1] is not None:
-            entry['exc'] = f'{type(arg[1]).__name__}: {arg[1]}'[:180]
-        steps.append(entry)
+            'frames': _drawn_frames(frame),
+            'out': out_buf.length,
+            'arg': _drawn(arg, [MAX_DRAWN_ITEMS]) if event == 'return' else arg[0].__name__ if event == 'exception' else None,
+        })
         return tracer
 
     namespace = {'__name__': '__main__'}
     try:
         with _student_environment('' if io_file else stdin_text, out_buf, True, tabs):
-            compiled = compile(user_code, USER_FILE, 'exec')
-            t0 = time.perf_counter()
+            compiled = compile(replace_given_values(user_code, given) if given else user_code, USER_FILE, 'exec')
             sys.settrace(tracer)
             try:
                 exec(compiled, namespace)
@@ -686,24 +804,26 @@ def pyhero_trace(user_code, stdin_text='', max_steps=400, io_file=None, virtual_
                 pass
             finally:
                 sys.settrace(None)
-                duration_ms = round((time.perf_counter() - t0) * 1000, 3)
     except TraceLimitReached:
-        pass
+        truncated = True
     except BaseException as exc:
         if _stops_runtime(exc):
             raise
-        error_text, error_line = describe_error(exc, user_code, tabs)
+        text, line = describe_error(exc, user_code, tabs)
+        error = {'line': line, 'text': text.strip().split('\n')[-1]}
 
     namespace.clear()
-    _collect_outputs(before)
+    files = _collect_outputs(before)
     _remove_files(tabs)
-
-    return {
-        'ok': not error_text,
-        'steps': steps,
-        'truncated': truncated,
-        'stdout': out_buf.getvalue(),
-        'errorRaw': error_text,
-        'errorLine': error_line,
-        'durationMs': duration_ms,
-    }
+    result = {'steps': _changes_only(events, source), 'out': out_buf.getvalue()}
+    if out_buf.typed:
+        result['typed'] = out_buf.typed
+    if truncated:
+        result['truncated'] = True
+    if error:
+        result['error'] = error
+    if io_file:
+        names = [n for n in _output_file_names(io_file) if n in files]
+        if names:
+            result['file'] = files[names[0]]
+    return result

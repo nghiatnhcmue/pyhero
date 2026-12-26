@@ -10,6 +10,7 @@
     "test": "vitest run",
     "validate-data": "tsx scripts/validate-curriculum.ts",
     "check-tests": "tsx scripts/check-tests.ts",
+    "build-traces": "tsx scripts/build-traces.ts",
     "cf:dry-run": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
     "cf:deploy": "node scripts/deploy-cloudflare.mjs"
   },

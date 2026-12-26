@@ -1,4 +1,5 @@
 import { CURRICULUM_UNITS, getExerciseById } from '../../data/curriculum/index.ts';
+import { itemPlace } from '../../data/curriculum/unitIds.ts';
 import type { Exercise } from '../../types/curriculum.ts';
 import { isMastered, isReviewDue, type ReviewState } from './progress.ts';
 import { shuffled, type Rng } from './shuffle.ts';
@@ -65,9 +66,17 @@ export function pickHeartPractice(
   return picked;
 }
 
-export function pickMistakeDrill(mistakes: Record<string, PracticeMistake>, today: string): Exercise[] {
+/** Mã các câu cho một lượt ôn lỗi sai: câu đến hạn trước, chưa có câu nào đến hạn thì ôn sớm */
+export function pickMistakeDrill(
+  mistakes: Record<string, PracticeMistake>,
+  today: string,
+  { unitId, only }: { unitId?: string | null; only?: string | null } = {},
+): string[] {
+  if (only) return mistakes[only] ? [only] : [];
   const { due, notDue } = orderUnresolvedMistakes(mistakes, today);
-  return resolveMistakes(due.length > 0 ? due : notDue).slice(0, MISTAKE_DRILL_SIZE);
+  const inUnit = (m: PracticeMistake) => !unitId || itemPlace(m.exerciseId)?.unitId === unitId;
+  const picked = due.some(inUnit) ? due : notDue;
+  return picked.filter(inUnit).slice(0, MISTAKE_DRILL_SIZE).map((m) => m.exerciseId);
 }
 
 /**

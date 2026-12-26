@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import confetti from 'canvas-confetti';
-import { X } from 'lucide-react';
-import { getExerciseById, getNodeById } from '../data/curriculum/index.ts';
+import { BookOpen, ListOrdered, X } from 'lucide-react';
+import { getNodeById, getUnitById } from '../data/curriculum/index.ts';
+import { itemPlace } from '../data/curriculum/unitIds.ts';
 import { apiClient } from '../lib/apiClient.ts';
 import {
   calculateLessonXp,
@@ -12,7 +13,8 @@ import {
   type QueuedLessonItem,
 } from '../lib/engine/grader.ts';
 import { previewItemXp, previewNodeXp } from '../lib/engine/learningState.ts';
-import { pickHeartPractice, pickJumpQuiz, pickMistakeDrill } from '../lib/engine/practice.ts';
+import { pickHeartPractice, pickJumpQuiz } from '../lib/engine/practice.ts';
+import { programsToWatch, type LabeledProgram } from '../lib/engine/programs.ts';
 import {
   HEART_PRACTICE_XP,
   JUMP_PASS_PCT,
@@ -26,12 +28,16 @@ import {
   toDateStr,
 } from '../lib/engine/progress.ts';
 import { shuffleExercise } from '../lib/engine/shuffle.ts';
+import { nextNode } from '../lib/engine/today.ts';
+import { KIND_LABEL } from '../lib/kindLabels.ts';
+import { closestCardIds } from '../lib/practice/similar.ts';
 import {
   playComboSound,
   playCorrectSound,
   playVictorySound,
   playWrongSound,
 } from '../lib/sound.ts';
+import { usePageTitle } from '../lib/usePageTitle.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import type { Exercise, ExerciseLevel, ParsonsSolutionLine } from '../types/curriculum.ts';
 import {
@@ -39,10 +45,8 @@ import {
   Cross3DIcon,
   Flame3DIcon,
   Heart3DIcon,
-  Moon3DIcon,
   NavPractice3DIcon,
   Sound3DIcon,
-  Sun3DIcon,
 } from '../components/icons/PyHeroIcons.tsx';
 import {
   ChoiceView,
@@ -51,12 +55,20 @@ import {
   ParsonsView,
   TokenBuildView,
 } from '../components/lesson/ExerciseViews.tsx';
-import { CodeBossView, type CodeSubmission } from '../components/lesson/CodeBossView.tsx';
+import { FocusChip } from '../components/focus/FocusChip.tsx';
+import type { CodeSubmission } from '../components/lesson/CodeBossView.tsx';
+import { LookButton } from '../components/layout/LookButton.tsx';
+import { CodeExercise } from '../components/lesson/CodeExercise.tsx';
 import { LessonSummary, type LessonSummaryData } from '../components/lesson/LessonSummary.tsx';
 import { TheoryIntro } from '../components/lesson/TheoryIntro.tsx';
+import { HandbookModal } from '../components/handbook/HandbookModal.tsx';
+import { STEP_LINK } from '../components/trace/StepButton.tsx';
+import { StepDialog } from '../components/trace/StepDialog.tsx';
+import { AskTeacherButton } from '../components/questions/AskTeacher.tsx';
 import { BibiMascot } from '../components/ui/BibiMascot.tsx';
 import { Dialog } from '../components/ui/Dialog.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
+import { FullScreenNotice } from '../components/ui/FullScreenNotice.tsx';
 import { MacCodeWindow } from '../components/ui/MacCodeWindow.tsx';
 
 export type LessonMode = 'node' | 'heart_practice' | 'mistake_drill' | 'jump_quiz' | 'set';
@@ -69,11 +81,22 @@ export interface LessonSet {
   backTo: string;
   /** Bài thầy cô giao thì không cho xem lời giải khi chưa làm được */
   isAssignment: boolean;
+  /** Thử thách mỗi ngày: phải làm hết, xong thì nhận số câu đúng ngay lần đầu và trả về XP thưởng thêm */
+  onFinishAll?: (firstTry: number) => number;
 }
 
 function toQueue(exercises: Exercise[]): QueuedLessonItem[] {
   return exercises.map((exercise) => ({ exercise: shuffleExercise(exercise), isRetry: false }));
 }
+
+/** Tên trang và tên phiếu kết quả khi bài không có tên riêng */
+const MODE_TITLE: Record<LessonMode, string> = {
+  node: 'Bài học',
+  heart_practice: 'Phòng luyện Hồi tim',
+  mistake_drill: 'Ôn câu từng làm sai',
+  jump_quiz: 'Thi vượt cấp',
+  set: 'Bài luyện',
+};
 
 const FINISH_LABEL: Record<LessonMode, string> = {
   node: 'HOÀN THÀNH CHẶNG HỌC!',
@@ -83,32 +106,28 @@ const FINISH_LABEL: Record<LessonMode, string> = {
   set: 'ĐÃ LÀM XONG LƯỢT NÀY!',
 };
 
-const TYPE_LABEL: Record<Exercise['type'], string> = {
-  fill_blank_choice: 'Điền vào chỗ trống',
-  predict_output: 'Dự đoán kết quả',
-  multiple_choice: 'Trắc nghiệm',
-  parsons_order: 'Sắp xếp & Thụt lề code',
-  fix_bug: 'Bắt lỗi Python',
-  token_build: 'Ghép câu lệnh',
-  code_boss: 'Viết code',
-};
+interface LessonPageProps {
+  mode?: LessonMode;
+  set?: LessonSet;
+  /** Các câu sai cần ôn, chỉ dùng với mode mistake_drill */
+  drill?: Exercise[];
+}
 
-export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ mode = 'node', set }) => {
+export const LessonPage: React.FC<LessonPageProps> = ({ mode = 'node', set, drill }) => {
   const { nodeId, unitId } = useParams();
   const navigate = useNavigate();
   const {
     state,
+    allUnlockedUnitIds,
     streakToday,
-    toggleTheme,
     toggleSound,
     loseHeart,
     gainHeart,
-    recordMistake,
-    markMistakePracticedCorrect,
+    recordAnswers,
     completeLessonNode,
     recordItemAttempt,
     awardXp,
-    unlockUnitJump,
+    unlockUnits,
   } = useAppStore();
 
   const nodeCtx = useMemo(() => (nodeId ? getNodeById(nodeId) : undefined), [nodeId]);
@@ -116,7 +135,9 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
     const ids = mode === 'node' ? (nodeCtx?.node.introCardIds ?? []) : [];
     return (nodeCtx?.unit.handbook ?? []).filter((card) => ids.includes(card.id));
   }, [mode, nodeCtx]);
-  const backTo = set?.backTo ?? '/';
+  const backTo = set?.backTo ?? (mode === 'mistake_drill' ? '/practice/mistakes' : '/');
+  const title = nodeCtx?.node.title ?? set?.title ?? MODE_TITLE[mode];
+  usePageTitle(title);
 
   const initialQueue = useMemo<QueuedLessonItem[]>(() => {
     const today = toDateStr(new Date());
@@ -128,13 +149,13 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
       case 'heart_practice':
         return toQueue(pickHeartPractice(state.mistakes, state.completedNodes, today));
       case 'mistake_drill':
-        return toQueue(pickMistakeDrill(state.mistakes, today));
+        return toQueue(drill ?? []);
       case 'set':
         return toQueue(set?.items.map((item) => item.exercise) ?? []);
     }
     // Danh sách câu được chốt khi vào bài; tiến độ đổi giữa chừng không được làm bài học khởi động lại
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, nodeId, unitId, set]);
+  }, [mode, nodeId, unitId, set, drill]);
 
   /** Chốt lúc vào bài: ôn trước hạn vẫn được, nhưng không nhận đủ XP */
   const hadDueReviews = useMemo(
@@ -149,6 +170,8 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
   /** Điểm từng câu: câu nhanh 0 hoặc 100 theo lần trả lời đầu, bài code 60–100 theo số lần nộp */
   const [scores, setScores] = useState<Record<string, number>>({});
   const [passedIds, setPassedIds] = useState<string[]>([]);
+  /** Câu hỏi nhanh đã trả lời sai, để xem lại ở cuối bài */
+  const [wrongIds, setWrongIds] = useState<string[]>([]);
   const [setXp, setSetXp] = useState(0);
   const [failedSubmissions, setFailedSubmissions] = useState(0);
   const [summary, setSummary] = useState<LessonSummaryData | null>(null);
@@ -167,7 +190,11 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
     correct: boolean;
     correctDisplay: string;
     explanationVi: string;
+    /** Các đoạn code có thể xem chạy từng dòng */
+    programs?: LabeledProgram[];
   } | null>(null);
+  const [watching, setWatching] = useState(false);
+  const [readingTheory, setReadingTheory] = useState(false);
   const [shakeTrigger, setShakeTrigger] = useState(false);
 
   useEffect(() => {
@@ -177,6 +204,7 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
     setMaxCombo(0);
     setScores({});
     setPassedIds([]);
+    setWrongIds([]);
     setSetXp(0);
     setSummary(null);
     setIntroDone(false);
@@ -186,6 +214,9 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
 
   const currentItem = queue[cursor];
   const currentExercise = currentItem?.exercise;
+  /** Nơi có lý thuyết của câu này. Bài thầy cô tự soạn không gắn với Unit nào. */
+  const place = currentExercise ? itemPlace(currentExercise.id) : null;
+  const theoryUnit = place && mode !== 'jump_quiz' ? getUnitById(place.unitId) : undefined;
 
   const resetInputs = useCallback(() => {
     setBlankSelected([]);
@@ -196,6 +227,7 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
     setFixIndex(null);
     setTokenIndices([]);
     setFeedback(null);
+    setWatching(false);
   }, []);
 
   useEffect(() => {
@@ -242,6 +274,7 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
   const finishSession = useCallback(
     (finalScores: Record<string, number>, bossSolution: LessonSummaryData['solution'] = null) => {
       const accuracyPct = averageScorePct(initialQueue.map((item) => finalScores[item.exercise.id] ?? 0));
+      const firstTry = initialQueue.filter((item) => finalScores[item.exercise.id] === 100).length;
       let earnedXp = 0;
       let failed = false;
       if (mode === 'node' && nodeCtx) {
@@ -264,18 +297,17 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
         failed = accuracyPct < JUMP_PASS_PCT;
         if (!failed) {
           earnedXp = JUMP_PASS_XP;
-          unlockUnitJump(unitId);
+          unlockUnits([unitId]);
           awardXp(earnedXp);
         }
       } else if (mode === 'set') {
         // XP của Kho đã cộng ngay khi làm đạt từng bài
-        earnedXp = setXp;
+        earnedXp = setXp + (set?.onFinishAll?.(firstTry) ?? 0);
         failed = passedIds.length === 0;
       }
 
       setSummary({
-        title:
-          nodeCtx?.node.title ?? set?.title ?? (mode === 'heart_practice' ? 'Phòng luyện Hồi tim' : 'Kết quả bài học'),
+        title,
         badge:
           mode === 'jump_quiz' && failed
             ? `CHƯA ĐỦ ${JUMP_PASS_PCT}% ĐỂ VƯỢT CẤP`
@@ -284,9 +316,11 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
               : FINISH_LABEL[mode],
         failed,
         earnedXp,
-        scoreLabel: mode === 'set' ? 'BÀI ĐẠT' : 'CHÍNH XÁC',
-        score: mode === 'set' ? `${passedIds.length}/${initialQueue.length}` : `${accuracyPct}%`,
+        scoreLabel: set?.onFinishAll ? 'ĐÚNG NGAY' : mode === 'set' ? 'BÀI ĐẠT' : 'CHÍNH XÁC',
+        score:
+          mode === 'set' ? `${set?.onFinishAll ? firstTry : passedIds.length}/${initialQueue.length}` : `${accuracyPct}%`,
         solution: bossSolution,
+        wrong: initialQueue.map((item) => item.exercise).filter((exercise) => wrongIds.includes(exercise.id)),
       });
       if (failed) return;
       playVictorySound(state.soundEnabled);
@@ -305,12 +339,13 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
       maxCombo,
       setXp,
       passedIds.length,
+      wrongIds,
       completeLessonNode,
       gainHeart,
       awardXp,
       hadDueReviews,
       unitId,
-      unlockUnitJump,
+      unlockUnits,
     ],
   );
 
@@ -354,7 +389,10 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
     }
 
     const res = gradeExercise(currentExercise, answer);
+    const programs = programsToWatch(currentExercise, answer, res.correct);
     recordAttempt(currentExercise, res.correct);
+    // Làm lại ngay sau khi vừa xem đáp án chưa chứng tỏ đã nhớ, nên không tính là một lần ôn đúng
+    if (!res.correct || !currentItem.isRetry) recordAnswers([{ exercise: currentExercise, right: res.correct }]);
 
     if (res.correct) {
       const nextCombo = combo + 1;
@@ -363,8 +401,6 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
       if (!currentItem.isRetry) {
         setScores((prev) => ({ ...prev, [currentExercise.id]: 100 }));
       }
-      // Làm lại ngay sau khi vừa xem đáp án chưa chứng tỏ đã nhớ, nên không tính là một lần ôn đúng
-      if (!currentItem.isRetry) markMistakePracticedCorrect(currentExercise.id);
       if (nextCombo >= 3) {
         playComboSound(state.soundEnabled);
       } else {
@@ -375,22 +411,14 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
         correct: true,
         correctDisplay: res.correctDisplay,
         explanationVi: currentExercise.explanationVi,
+        programs,
       });
     } else {
       setCombo(0);
+      setWrongIds((ids) => [...ids, currentExercise.id]);
       setShakeTrigger(true);
       window.setTimeout(() => setShakeTrigger(false), 380);
       playWrongSound(state.soundEnabled);
-
-      const exLoc = getExerciseById(currentExercise.id);
-      if (exLoc) {
-        recordMistake({
-          exerciseId: currentExercise.id,
-          unitId: exLoc.unit.id,
-          nodeId: exLoc.node.id,
-          conceptTag: currentExercise.conceptTag,
-        });
-      }
 
       // Bài kiểm tra vượt cấp chỉ làm một lượt; các chế độ khác phải làm lại đến khi đúng
       if (mode !== 'jump_quiz') {
@@ -403,6 +431,7 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
         correct: false,
         correctDisplay: res.correctDisplay,
         explanationVi: currentExercise.explanationVi,
+        programs,
       });
     }
   }, [
@@ -420,8 +449,7 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
     mode,
     cursor,
     state.soundEnabled,
-    markMistakePracticedCorrect,
-    recordMistake,
+    recordAnswers,
     loseHeart,
   ]);
 
@@ -495,7 +523,9 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (summary || outOfHearts || showIntro || !currentExercise || currentExercise.type === 'code_boss') return;
+      // Đang mở hộp thoại nào thì phím bấm là của hộp thoại đó
+      if (summary || showIntro || document.querySelector('[role="dialog"]')) return;
+      if (!currentExercise || currentExercise.type === 'code_boss') return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'TEXTAREA' || tag === 'INPUT') return;
 
@@ -527,7 +557,6 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     summary,
-    outOfHearts,
     showIntro,
     currentExercise,
     feedback,
@@ -539,25 +568,27 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
 
   if (queue.length === 0) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F9FC] dark:bg-[#0B1220]">
-        <div className="max-w-md w-full rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-7 text-center space-y-4">
-          <BibiMascot mood="happy" size={110} className="justify-center" />
-          <h1 className="text-xl font-black">Không tìm thấy bài học</h1>
-          <DuoButton variant="green" onClick={() => navigate(backTo)}>
-            Quay lại
-          </DuoButton>
-        </div>
-      </div>
+      <FullScreenNotice
+        mood="happy"
+        title={mode === 'mistake_drill' ? 'Không còn câu nào cần ôn' : 'Không tìm thấy bài học'}
+      >
+        <DuoButton variant="green" onClick={() => navigate(backTo)}>
+          Quay lại
+        </DuoButton>
+      </FullScreenNotice>
     );
   }
 
   if (summary) {
+    const next = mode === 'node' ? nextNode(state, allUnlockedUnitIds) : null;
     return (
       <LessonSummary
         {...summary}
         streak={streakToday}
-        continueLabel={mode === 'set' ? 'TIẾP TỤC' : 'TIẾP TỤC HÀNH TRÌNH'}
-        onContinue={() => navigate(backTo)}
+        next={next && { title: next.node.title, onOpen: () => navigate(`/lesson/${next.node.id}`) }}
+        backTo={backTo}
+        backLabel={next ? 'Về bản đồ' : mode === 'set' ? 'TIẾP TỤC' : 'TIẾP TỤC HÀNH TRÌNH'}
+        onBack={() => navigate(backTo)}
       />
     );
   }
@@ -574,7 +605,7 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
             type="button"
             onClick={() => navigate(backTo)}
             aria-label="Thoát bài học"
-            className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
           >
             <X className="h-6 w-6" />
           </button>
@@ -596,25 +627,21 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
             </span>
           )}
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Đổi sáng/tối"
-            className="p-2 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] shadow-[0_2px_0_#CBD5E1] dark:shadow-[0_2px_0_#090F1A] cursor-pointer"
-          >
-            {state.theme === 'dark' ? <Sun3DIcon size={18} /> : <Moon3DIcon size={18} />}
-          </button>
+          <FocusChip />
+
+          <LookButton />
 
           <button
             type="button"
             onClick={toggleSound}
-            aria-label="Bật tắt âm thanh"
-            className="p-2 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] shadow-[0_2px_0_#CBD5E1] dark:shadow-[0_2px_0_#090F1A] cursor-pointer"
+            aria-label={state.soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
+            // Trên điện thoại, bật tắt âm thanh ở trong nút Aa để thanh tiến độ còn chỗ
+            className="hidden sm:block p-2 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] shadow-[0_2px_0_#CBD5E1] dark:shadow-[0_2px_0_#090F1A] cursor-pointer"
           >
             <Sound3DIcon size={18} muted={!state.soundEnabled} />
           </button>
 
-          <div className="flex items-center gap-1.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border-2 border-rose-200 dark:border-rose-800 shadow-[0_2px_0_#FECDD3] dark:shadow-[0_2px_0_#881337] px-3 py-1 text-xs font-black text-rose-600 dark:text-rose-300">
+          <div className="flex items-center gap-1.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border-2 border-rose-200 dark:border-rose-800 shadow-[0_2px_0_#FECDD3] dark:shadow-[0_2px_0_#881337] px-3 py-1 text-xs font-black text-rose-700 dark:text-rose-300">
             <Heart3DIcon size={18} filled={state.hearts > 0} />
             <span>{state.hearts}</span>
           </div>
@@ -632,16 +659,25 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
             {currentExercise && (
               <div className="space-y-5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="rounded-xl bg-sky-100 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-sky-700 dark:text-sky-300">
-                    {TYPE_LABEL[currentExercise.type]}
+                  <span className="rounded-xl bg-sky-100 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-3 py-1 text-2xs font-black uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                    {KIND_LABEL[currentExercise.type]}
                   </span>
                   <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
                     {cursor + 1}/{queue.length}
                   </span>
                   {currentItem.isRetry && (
-                    <span className="rounded-xl bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 px-3 py-1 text-[11px] font-black text-amber-800 dark:text-amber-300">
+                    <span className="rounded-xl bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 px-3 py-1 text-2xs font-black text-amber-800 dark:text-amber-300">
                       Ôn lại câu vừa sai
                     </span>
+                  )}
+                  {theoryUnit && (
+                    <button
+                      type="button"
+                      onClick={() => setReadingTheory(true)}
+                      className="ml-auto inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] px-3 py-1 text-xs font-black text-slate-600 dark:text-slate-300 cursor-pointer"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" /> Lý thuyết
+                    </button>
                   )}
                 </div>
 
@@ -701,14 +737,14 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
                 )}
 
                 {currentExercise.type === 'code_boss' && (
-                  <CodeBossView
+                  <CodeExercise
                     key={`${cursor}-${currentExercise.id}`}
                     exercise={currentExercise}
                     variant={nodeCtx?.node.kind === 'boss' ? 'boss' : 'task'}
-                    filename={`${currentExercise.ioFile ?? 'bai_lam'}.py`}
                     initialCode={savedCode}
                     solved={Boolean(feedback?.correct)}
                     allowSolution={nodeCtx?.node.kind !== 'boss' && !set?.isAssignment}
+                    allowPuzzle={!set?.isAssignment}
                     onPassed={handleCodePassed}
                     onFailed={handleCodeFailed}
                   />
@@ -723,7 +759,7 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
                   </details>
                 )}
 
-                {mode === 'set' && !feedback?.checked && (
+                {mode === 'set' && !set?.onFinishAll && !feedback?.checked && (
                   <button
                     type="button"
                     onClick={handleNext}
@@ -775,6 +811,27 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
                         <p className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200">
                           {feedback.explanationVi}
                         </p>
+                        <div className="flex flex-wrap gap-x-5 gap-y-1.5 pt-1 empty:hidden">
+                          {Boolean(feedback.programs?.length) && (
+                            <button type="button" onClick={() => setWatching(true)} className={STEP_LINK}>
+                              <ListOrdered className="h-4 w-4" /> Xem code chạy từng dòng
+                            </button>
+                          )}
+                          {!feedback.correct && theoryUnit && (
+                            <button type="button" onClick={() => setReadingTheory(true)} className={STEP_LINK}>
+                              <BookOpen className="h-4 w-4" /> Xem lại lý thuyết
+                            </button>
+                          )}
+                          {!feedback.correct && currentExercise && (
+                            <AskTeacherButton
+                              item={{
+                                id: currentExercise.id,
+                                // Nhiều câu cùng hỏi "Chương trình in ra gì?", có số Unit mới phân biệt được
+                                title: `${theoryUnit ? `Unit ${theoryUnit.number}: ` : ''}${currentExercise.prompt}`,
+                              }}
+                            />
+                          )}
+                        </div>
                       </div>
                     </div>
                     <DuoButton
@@ -802,6 +859,16 @@ export const LessonPage: React.FC<{ mode?: LessonMode; set?: LessonSet }> = ({ m
           )}
 
         </>
+      )}
+
+      {watching && feedback?.programs && <StepDialog programs={feedback.programs} onClose={() => setWatching(false)} />}
+      {readingTheory && theoryUnit && currentExercise && (
+        <HandbookModal
+          unit={theoryUnit}
+          firstCardIds={closestCardIds(currentExercise, theoryUnit)}
+          closeLabel="ĐÃ HIỂU, LÀM TIẾP"
+          onClose={() => setReadingTheory(false)}
+        />
       )}
 
       {/* Modal Hết Tim */}

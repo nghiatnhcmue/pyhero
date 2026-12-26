@@ -239,7 +239,7 @@ export const AssignTab: React.FC<AssignTabProps> = ({
                 }
                 className={`rounded-xl px-3 py-1.5 text-xs font-black border-2 transition cursor-pointer ${
                   picked
-                    ? 'bg-sky-500 border-sky-600 text-white shadow-[0_2px_0_#0369A1]'
+                    ? 'bg-sky-700 border-sky-800 text-white shadow-[0_2px_0_#075985]'
                     : 'bg-white border-slate-200 text-slate-600 dark:bg-[#131F2E] dark:border-slate-700 dark:text-slate-300'
                 }`}
               >
@@ -252,10 +252,10 @@ export const AssignTab: React.FC<AssignTabProps> = ({
         <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-xs font-black uppercase text-slate-500">
+              <div className="text-xs font-black uppercase text-slate-500 dark:text-slate-400">
                 Bài cụ thể trong Kho bài tập (hệ thống & bài GV soạn)
               </div>
-              <div className="text-[11px] font-semibold text-slate-400">
+              <div className="text-2xs font-semibold text-slate-500 dark:text-slate-400">
                 Đã chọn {assignItemIds.length} bài.
               </div>
             </div>
@@ -313,7 +313,7 @@ export const AssignTab: React.FC<AssignTabProps> = ({
             </div>
           )}
           {assignBankStatus !== 'error' && assignBankCandidates.length === 0 && (
-            <div className="text-xs font-bold text-slate-500">
+            <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
               {assignBankStatus === 'loading' ? 'Đang tải danh sách bài…' : 'Không có bài nào ở mức độ này.'}
             </div>
           )}
@@ -337,10 +337,10 @@ export const AssignTab: React.FC<AssignTabProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 mb-0.5">
-                    <span className="font-black text-[10px] uppercase text-indigo-600 dark:text-indigo-400">
+                    <span className="font-black text-2xs uppercase text-indigo-600 dark:text-indigo-400">
                       Mức {it.level} • {it.exercise.type === 'code_boss' ? 'Code' : 'Trắc nghiệm'}
                     </span>
-                    <span className="text-[10px] font-bold text-slate-400">{it.source}</span>
+                    <span className="text-2xs font-bold text-slate-500 dark:text-slate-400">{it.source}</span>
                   </div>
                   <div className="font-extrabold line-clamp-1">{itemTitle(it.exercise)}</div>
                 </button>
@@ -410,7 +410,7 @@ export const AssignTab: React.FC<AssignTabProps> = ({
                 className={`rounded-2xl border-2 p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
                   open
                     ? 'bg-emerald-50 border-[#58CC02] text-emerald-900 shadow-[0_4px_0_#46A302] dark:bg-emerald-950/50 dark:border-emerald-500 dark:text-emerald-100 dark:shadow-[0_4px_0_#064E3B]'
-                    : 'bg-slate-50 border-slate-200 text-slate-600 shadow-[0_3px_0_#E2E8F0] hover:bg-slate-100 dark:bg-[#0B1220] dark:border-slate-700 dark:text-slate-300 dark:shadow-[0_3px_0_#090F1A]'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 shadow-[0_3px_0_#E2E8F0] hover:bg-slate-100 dark:hover:bg-slate-800 dark:bg-[#0B1220] dark:border-slate-700 dark:text-slate-300 dark:shadow-[0_3px_0_#090F1A]'
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -419,9 +419,9 @@ export const AssignTab: React.FC<AssignTabProps> = ({
                     <span>UNIT {u.number}</span>
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                    className={`rounded-full px-2 py-0.5 text-2xs font-black ${
                       open
-                        ? 'bg-[#58CC02] text-white'
+                        ? 'bg-lime-700 text-white'
                         : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
                     }`}
                   >

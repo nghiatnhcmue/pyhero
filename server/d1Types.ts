@@ -31,7 +31,8 @@ export interface Env {
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_AUTH_DOMAIN?: string;
   ADMIN_EMAILS?: string;
-  DISABLE_DEMO_ACCOUNTS?: string;
+  /** '1': có tài khoản mẫu với mật khẩu công khai. Chỉ máy chủ chạy thử (vite.config.ts) đặt, không đặt trên Cloudflare. */
+  DEMO_ACCOUNTS?: string;
   ASSETS?: {
     fetch(request: Request): Promise<Response>;
   };

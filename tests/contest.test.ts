@@ -1,6 +1,15 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { findContestSet, loadContestItems, ORIGINAL_CONTEST_SETS, REAL_CONTEST_SETS } from '../src/data/contest/index.ts';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  CITY_PRACTICE_SETS,
+  findContestSet,
+  gradedCount,
+  isRealExamProblem,
+  loadAllContestItems,
+  loadContestItems,
+  ORIGINAL_CONTEST_SETS,
+  REAL_CONTEST_SETS,
+} from '../src/data/contest/index.ts';
 import { CONTEST_ITEM_ID } from '../src/data/contest/types.ts';
 import { mergeResultProblems, type ResultProblem } from '../src/lib/contest/assignment.ts';
 import { gradeExamSubmission, MAX_TIMEOUTS } from '../src/lib/contest/examGrader.ts';
@@ -29,6 +38,9 @@ import {
 import type { PythonExecResult } from '../src/lib/pyodide/pythonRunner.ts';
 
 const sub = (atMin: number, passed: number, total: number, share?: number) => ({ atMin, passed, total, share, verdicts: [] });
+
+// Đọc toàn bộ đề mất vài giây, máy đang bận thì lâu hơn
+vi.setConfig({ testTimeout: 60_000 });
 
 describe('điểm OI và ICPC', () => {
   it('OI chia đều theo test khi các test bằng điểm nhau, làm tròn 2 chữ số', () => {
@@ -102,7 +114,7 @@ describe('nộp tệp như Themis', () => {
   });
 
   it('trong mỗi bộ đề, không tên tệp nào trỏ vào hai bài', async () => {
-    const items = await loadContestItems();
+    const items = await loadAllContestItems();
     for (const set of [...ORIGINAL_CONTEST_SETS, ...REAL_CONTEST_SETS]) {
       const owner = new Map<string, number>();
       const all = acceptedFileKeysForSet(set.problems, set.problems.map((p) => (p.itemId ? items.get(p.itemId)?.ioFile : undefined)));
@@ -119,7 +131,7 @@ describe('nộp tệp như Themis', () => {
 
 describe('dữ liệu Đội tuyển', () => {
   it('mọi bài có itemId đều có test để chấm, mã đúng dạng dt-…', async () => {
-    const items = await loadContestItems();
+    const items = await loadAllContestItems();
     const used = new Set<string>();
     for (const set of [...ORIGINAL_CONTEST_SETS, ...REAL_CONTEST_SETS]) {
       expect(findContestSet(set.id)).toBe(set);
@@ -134,16 +146,52 @@ describe('dữ liệu Đội tuyển', () => {
       }
     }
     // Mọi bài tự soạn đều nằm trong một bộ đề
-    for (const id of items.keys()) if (id.startsWith('dt-tl')) expect(used.has(id), id).toBe(true);
+    for (const id of items.keys()) if (/^dt-t[lp]\d/.test(id)) expect(used.has(id), id).toBe(true);
   });
 
   it('dữ liệu lớn chỉ được tạo lúc chấm, nên mở danh mục đề không phải chờ', async () => {
-    const large = [...(await loadContestItems()).values()].flatMap((item) => item.testCases.filter((t) => t.isLarge));
+    const large = [...(await loadAllContestItems()).values()].flatMap((item) => item.testCases.filter((t) => t.isLarge));
     expect(large.length).toBeGreaterThan(100);
     for (const test of large) {
       const readyMade = Object.entries(Object.getOwnPropertyDescriptors(test)).filter(([, d]) => String(d.value).length > 1000);
       expect(readyMade.map(([field]) => field), test.id).toEqual([]);
     }
+  });
+
+  it('mở một bộ đề thì chỉ tải bài của bộ đề đó', async () => {
+    const set = findContestSet('voi05')!;
+    const items = await loadContestItems(set.problems.flatMap((p) => p.itemId ?? []));
+    expect([...items.keys()].every((id) => id.startsWith('dt-voi05-'))).toBe(true);
+    for (const p of set.problems) if (p.itemId) expect(items.get(p.itemId)?.title).toBe(`${set.title} - ${p.name}`);
+    expect(items.size).toBeGreaterThan(0);
+  });
+
+  it('đề ôn thi cấp Thành phố đúng cấu trúc: 5 bài, 120 phút, 20 điểm, tệp vào ra tên BAI1 đến BAI5, đề nào cũng ghi mức điểm', async () => {
+    expect(CITY_PRACTICE_SETS).toHaveLength(10);
+    for (const [k, set] of CITY_PRACTICE_SETS.entries()) {
+      expect(set.durationMin).toBe(120);
+      expect(set.problems.map((p) => p.points)).toEqual([4.5, 4.5, 4, 4, 3]);
+      const items = await loadContestItems(set.problems.map((p) => p.itemId!));
+      for (const [i, p] of set.problems.entries()) {
+        const item = items.get(p.itemId!)!;
+        expect(item.ioFile, p.itemId).toBe(k % 2 ? `BAI${i + 1}` : undefined);
+        const total = item.testCases.reduce((sum, t) => sum + (t.points ?? 0), 0);
+        if (item.requirements.some((r) => r.startsWith('Chấm điểm:'))) expect(total, p.itemId).toBeCloseTo(100);
+        else expect(total, p.itemId).toBe(0);
+      }
+    }
+  });
+
+  it('đề thi không có trên VNOI: bài nào cũng chấm được và được nhận ra là bài của đề thi thật', () => {
+    const others = REAL_CONTEST_SETS.filter((s) => s.problems.every((p) => !p.vnoiCode));
+    expect(others.length).toBeGreaterThanOrEqual(30);
+    for (const set of others) {
+      expect(gradedCount(set), set.id).toBe(set.problems.length);
+      expect(set.problems.every(isRealExamProblem), set.id).toBe(true);
+    }
+    expect(isRealExamProblem(findContestSet('voi05')!.problems[0])).toBe(true);
+    expect(isRealExamProblem(findContestSet('tl01')!.problems[0])).toBe(false);
+    expect(isRealExamProblem(findContestSet('tp01')!.problems[0])).toBe(false);
   });
 
   it('mã bộ đề không trùng', () => {

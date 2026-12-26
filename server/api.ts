@@ -1,6 +1,8 @@
 import { BOSS_NODE_IDS, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
+import { emptyActivity, mergeActivity, sanitizeActivity, type ActivityState } from '../src/lib/engine/activity.ts';
 import { assignmentProgress } from '../src/lib/engine/assignments.ts';
-import { PIN_FORMAT, STUDENT_USERNAME_FORMAT } from '../src/lib/roster.ts';
+import { mergeMistakes, sanitizeMistakes, sanitizeMistakeStats, type Mistakes } from '../src/lib/engine/mistakes.ts';
+import { PIN_FORMAT, SELF_STUDY_CODE, STUDENT_USERNAME_FORMAT } from '../src/lib/roster.ts';
 import {
   deleteAuthorStatements,
   deleteClassroomStatements,
@@ -37,16 +39,18 @@ import {
   requireAdmin,
   requireDb,
   requireRole,
+  requireTeacherClassroom,
   safeEqual,
   str,
   verifySecret,
+  type ClassroomRow,
 } from './lib.ts';
+import { countNewAnswers, handleQuestionApi, WAITING_QUESTIONS_SQL } from './questionRoutes.ts';
 import {
   DEMO_ACCOUNT_IDS,
   DEMO_ADMIN_ID,
   DEMO_CLASS_ID,
   ensureDemoAccounts,
-  revokeDemoSessionStatements,
   revokeDemoSessionsOnce,
 } from './seed.ts';
 import { getRuntimeSettings, updateRuntimeSettings } from './settings.ts';
@@ -56,8 +60,6 @@ const VALID_UNIT_IDS: ReadonlySet<string> = new Set(UNIT_IDS);
 const SYNC_BODY_LIMIT = 512 * 1024;
 const SAFE_AVATARS = new Set(['bibi']);
 const DEMO_ACCOUNT_SET = new Set(DEMO_ACCOUNT_IDS);
-/** Lớp tự học dùng chung cho mọi người chưa vào lớp thầy cô: không thuộc riêng giáo viên nào */
-const SELF_STUDY_CODE = 'TUHOC';
 
 interface TeacherRow {
   id: string;
@@ -69,16 +71,6 @@ interface TeacherRow {
   status?: string | null;
   pass_hash: string;
   salt: string;
-  created_at: string;
-}
-
-interface ClassroomRow {
-  id: string;
-  code: string;
-  name: string;
-  teacher_id: string;
-  allow_self_join: number;
-  unlocked_units_json: string;
   created_at: string;
 }
 
@@ -117,17 +109,6 @@ interface SavedNode {
   attempts?: number;
 }
 
-interface CloudMistakeRecord {
-  exerciseId: string;
-  unitId: string;
-  nodeId: string;
-  conceptTag: string;
-  wrongCount: number;
-  consecutiveCorrect: number;
-  lastWrongAt: string;
-  lastCorrectDate?: string | null;
-}
-
 interface CloudClientState {
   lastActiveDate?: string | null;
   todayXp?: number;
@@ -136,7 +117,9 @@ interface CloudClientState {
   todayBossPassed?: number;
   nextHeartAt?: number | null;
   unlockedUnitJumpIds?: string[];
-  mistakes?: Record<string, CloudMistakeRecord>;
+  mistakes?: Mistakes;
+  /** Trò chơi, thẻ ghi nhớ, thử thách mỗi ngày, video, lịch học */
+  activity?: ActivityState;
   theme?: 'light' | 'dark';
   soundEnabled?: boolean;
 }
@@ -355,20 +338,6 @@ async function removeClassroom(db: D1DatabaseLike, cls: { id: string; code: stri
   await db.batch([...deleteClassroomStatements(db, cls.id), ...contestCleanupStatements(db, { classroomId: cls.id })]);
 }
 
-async function requireTeacherClassroom(db: D1DatabaseLike, teacherId: string, classroomId: string): Promise<ClassroomRow> {
-  const cls = await db.prepare('SELECT * FROM classrooms WHERE id = ?').bind(classroomId).first<ClassroomRow>();
-  if (!cls) {
-    throw new HttpError(404, 'Không tìm thấy lớp học.');
-  }
-  if (cls.teacher_id !== teacherId) {
-    const t = await db.prepare('SELECT is_admin FROM teachers WHERE id = ?').bind(teacherId).first<{ is_admin?: number }>();
-    if (!t || Number(t.is_admin) !== 1) {
-      throw new HttpError(404, 'Không tìm thấy lớp học hoặc bạn không có quyền quản lý lớp này.');
-    }
-  }
-  return cls;
-}
-
 async function allocateUniqueClassCode(db: D1DatabaseLike, preferred?: string): Promise<string> {
   if (preferred) {
     const code = preferred.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -404,26 +373,8 @@ function sanitizeClientState(raw: unknown): CloudClientState {
   if (Array.isArray(obj.unlockedUnitJumpIds)) out.unlockedUnitJumpIds = sanitizeUnitIds(obj.unlockedUnitJumpIds);
   if (obj.theme === 'light' || obj.theme === 'dark') out.theme = obj.theme;
   if (typeof obj.soundEnabled === 'boolean') out.soundEnabled = obj.soundEnabled;
-  if (obj.mistakes && typeof obj.mistakes === 'object' && !Array.isArray(obj.mistakes)) {
-    const mistakes: Record<string, CloudMistakeRecord> = {};
-    for (const [k, v] of Object.entries(obj.mistakes as Record<string, unknown>).slice(0, 500)) {
-      if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
-      const rec = v as Record<string, unknown>;
-      const exId = str(rec.exerciseId || k, 50);
-      if (!exId) continue;
-      mistakes[exId] = {
-        exerciseId: exId,
-        unitId: str(rec.unitId, 30),
-        nodeId: str(rec.nodeId, 40),
-        conceptTag: str(rec.conceptTag, 80),
-        wrongCount: Math.max(1, Math.min(10_000, Math.floor(Number(rec.wrongCount) || 1))),
-        consecutiveCorrect: Math.max(0, Math.min(100, Math.floor(Number(rec.consecutiveCorrect) || 0))),
-        lastWrongAt: str(rec.lastWrongAt, 40) || new Date().toISOString(),
-        lastCorrectDate: typeof rec.lastCorrectDate === 'string' ? str(rec.lastCorrectDate, 20) : null,
-      };
-    }
-    out.mistakes = mistakes;
-  }
+  if (obj.mistakes !== undefined) out.mistakes = sanitizeMistakes(obj.mistakes);
+  if (obj.activity !== undefined) out.activity = sanitizeActivity(obj.activity);
   return out;
 }
 
@@ -453,20 +404,6 @@ function mergeClientState(prevRaw: CloudClientState, incomingRaw: unknown): Clou
     todayBossPassed = Math.max(todayBossPassed, inc.todayBossPassed ?? 0);
   }
 
-  const mistakes: Record<string, CloudMistakeRecord> = { ...(prev.mistakes || {}) };
-  for (const [id, m] of Object.entries(inc.mistakes || {})) {
-    const old = mistakes[id];
-    if (!old || m.wrongCount > old.wrongCount) {
-      mistakes[id] = m;
-    } else if (m.wrongCount === old.wrongCount) {
-      const mDate = m.lastCorrectDate || '';
-      const oDate = old.lastCorrectDate || '';
-      if (m.consecutiveCorrect > old.consecutiveCorrect || mDate > oDate) {
-        mistakes[id] = m;
-      }
-    }
-  }
-
   return {
     lastActiveDate,
     todayXp,
@@ -475,7 +412,8 @@ function mergeClientState(prevRaw: CloudClientState, incomingRaw: unknown): Clou
     todayBossPassed,
     nextHeartAt: inc.nextHeartAt !== undefined ? inc.nextHeartAt : (prev.nextHeartAt ?? null),
     unlockedUnitJumpIds: [...new Set([...(prev.unlockedUnitJumpIds || []), ...(inc.unlockedUnitJumpIds || [])])],
-    mistakes,
+    mistakes: mergeMistakes(prev.mistakes ?? {}, inc.mistakes ?? {}),
+    activity: mergeActivity(prev.activity ?? emptyActivity(), inc.activity ?? emptyActivity()),
     theme: inc.theme ?? prev.theme,
     soundEnabled: inc.soundEnabled !== undefined ? inc.soundEnabled : prev.soundEnabled,
   };
@@ -513,10 +451,11 @@ async function ensureSelfStudyClassroom(db: D1DatabaseLike): Promise<ClassroomRo
   return (await db.prepare('SELECT * FROM classrooms WHERE code = ?').bind(SELF_STUDY_CODE).first<ClassroomRow>())!;
 }
 
-async function findClassroomByCode(db: D1DatabaseLike, code: string): Promise<ClassroomRow | null> {
+async function findClassroomByCode(db: D1DatabaseLike, code: string, demoAllowed: boolean): Promise<ClassroomRow | null> {
   if (!code) return null;
   if (code === SELF_STUDY_CODE) return ensureSelfStudyClassroom(db);
-  return db.prepare('SELECT * FROM classrooms WHERE code = ?').bind(code).first<ClassroomRow>();
+  const cls = await db.prepare('SELECT * FROM classrooms WHERE code = ?').bind(code).first<ClassroomRow>();
+  return cls?.id === DEMO_CLASS_ID && !demoAllowed ? null : cls;
 }
 
 /** Tiến độ đã lưu của học sinh, gửi về máy ngay sau khi đăng nhập */
@@ -535,7 +474,8 @@ async function loadSavedProgress(db: D1DatabaseLike, studentId: string) {
 }
 
 async function buildStudentClassroomPayload(db: D1DatabaseLike, student: StudentRow, classroom: ClassroomRow) {
-  const [assignmentsRes, rosterRes] = await Promise.all([
+  const [newAnswers, assignmentsRes, rosterRes] = await Promise.all([
+    countNewAnswers(db, student.id),
     db.prepare('SELECT * FROM assignments WHERE classroom_id = ? ORDER BY created_at DESC').bind(classroom.id).all<AssignmentRow>(),
     db
       .prepare(
@@ -574,6 +514,7 @@ async function buildStudentClassroomPayload(db: D1DatabaseLike, student: Student
     classroom: serializeClassroom(classroom),
     assignments: assignmentsRes.results.map(serializeAssignment),
     leaderboard,
+    newAnswers,
   };
 }
 
@@ -591,11 +532,17 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     const db = requireDb(env);
     await ensureSchema(db);
     const settings = await getRuntimeSettings(db, env);
-    if (settings.demoAccountsEnabled) {
+    const demoAllowed = settings.demoAccountsEnabled;
+    if (demoAllowed) {
       await ensureDemoAccounts(db);
     } else {
       await revokeDemoSessionsOnce(db);
     }
+    /** Mọi cách đăng nhập đều mở phiên ở đây, nên tài khoản mẫu còn sót trong cơ sở dữ liệu không vào được bằng cách nào */
+    const openSession = (role: 'teacher' | 'student', id: string) => {
+      if (!demoAllowed && DEMO_ACCOUNT_SET.has(id)) throw new HttpError(403, 'Đây là tài khoản mẫu, không dùng được trên trang này.');
+      return createSession(db, role, id);
+    };
 
     // ---------------- AUTH CHUNG ----------------
     if (path === '/api/auth/config' && method === 'GET') {
@@ -605,7 +552,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         firebaseApiKey: settings.firebaseApiKey || null,
         firebaseProjectId: settings.firebaseProjectId || null,
         firebaseAuthDomain: settings.firebaseAuthDomain || null,
-        demoAccountsEnabled: settings.demoAccountsEnabled,
+        demoAccountsEnabled: demoAllowed,
         requireTeacherInvite: Boolean(settings.teacherInviteCode),
       });
     }
@@ -795,7 +742,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           throw new HttpError(403, `Tài khoản Google (${profile.email}) không có quyền Admin.`);
         }
 
-        const token = await createSession(db, 'teacher', teacher.id);
+        const token = await openSession('teacher', teacher.id);
         const serialized = serializeTeacherPublic(teacher);
         return json({
           success: true,
@@ -808,7 +755,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       // Google Student Flow
       const classCode = str(body.classCode, 12).toUpperCase();
       if (classCode) {
-        let cls = await findClassroomByCode(db, classCode);
+        let cls = await findClassroomByCode(db, classCode, demoAllowed);
         if (!cls) throw new HttpError(404, 'Không tìm thấy lớp học với mã này. Hãy hỏi lại thầy/cô nhé.');
         let student = await findGoogleStudent(db, profile, cls.id);
 
@@ -840,7 +787,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           const initStreak = Math.max(0, Math.min(3650, Number(body.initialProgress?.streak || 0) || 0));
           const initHearts = boundedNumber(body.initialProgress?.hearts, 0, 5, 5);
           const initNodes = JSON.stringify(body.initialProgress?.completedNodes || {});
-          const initMistakes = JSON.stringify(body.initialProgress?.mistakeStats || {});
+          const initMistakes = JSON.stringify(sanitizeMistakeStats(body.initialProgress?.mistakeStats));
           const initClientState = JSON.stringify(sanitizeClientState(body.initialProgress?.clientState));
           await db.batch([
             db
@@ -865,7 +812,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           student.email = profile.email;
         }
 
-        const token = await createSession(db, 'student', student.id);
+        const token = await openSession('student', student.id);
         const payload = await buildStudentClassroomPayload(db, student, cls);
         return json({
           success: true,
@@ -879,7 +826,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
       const existingStudent = await findGoogleStudent(db, profile);
       if (!existingStudent) {
-        return fail(428, 'Hãy nhập Mã lớp (6 ký tự, VD: DEMO10) rồi bấm Vào lớp bằng Google lần đầu.', {
+        return fail(428, 'Hãy nhập Mã lớp (6 ký tự, VD: TIN10A) rồi bấm Vào lớp bằng Google lần đầu.', {
           needsClassCode: true,
         });
       }
@@ -895,7 +842,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       if (!cls) {
         throw new HttpError(404, 'Lớp học liên kết với tài khoản Google này không còn tồn tại.');
       }
-      const token = await createSession(db, 'student', existingStudent.id);
+      const token = await openSession('student', existingStudent.id);
       const payload = await buildStudentClassroomPayload(db, existingStudent, cls);
       return json({
         success: true,
@@ -923,12 +870,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       if (Number(row.is_admin) !== 1) {
         throw new HttpError(403, 'Tài khoản này không có quyền Quản trị viên (Admin).');
       }
-      if (!settings.demoAccountsEnabled && DEMO_ACCOUNT_SET.has(row.id)) {
-        throw new HttpError(403, 'Tài khoản mẫu đang bị tắt trong Cấu hình hệ thống.');
-      }
       assertTeacherActive(row.status);
       await clearFailures(db, rateKey);
-      const token = await createSession(db, 'teacher', row.id);
+      const token = await openSession('teacher', row.id);
       return json({
         success: true,
         token,
@@ -1145,11 +1089,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       if (targetId === admin.id) {
         throw new HttpError(400, 'Không thể tự xóa tài khoản Admin đang đăng nhập.');
       }
-      if (targetId === DEMO_ADMIN_ID && settings.demoAccountsEnabled) {
-        throw new HttpError(
-          400,
-          'Khi còn bật Tài khoản Mẫu, tài khoản này sẽ tự được tạo lại. Hãy tắt “Tài khoản Mẫu 1 chạm” trong Cấu hình hệ thống trước.',
-        );
+      if (targetId === DEMO_ADMIN_ID && demoAllowed) {
+        throw new HttpError(400, 'Đây là tài khoản mẫu để chạy thử, xóa thì lần chạy sau lại được tạo mới.');
       }
       const target = await db.prepare('SELECT * FROM teachers WHERE id = ?').bind(targetId).first<TeacherRow>();
       if (!target) throw new HttpError(404, 'Không tìm thấy tài khoản giáo viên.');
@@ -1183,6 +1124,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
     if (path === '/api/admin/reset-demo' && method === 'POST') {
       await requireAdmin(db, request);
+      if (!demoAllowed) throw new HttpError(404, 'Trang này không có dữ liệu mẫu.');
       await ensureContestSchema(db);
       await db.batch(contestCleanupStatements(db, { classroomId: DEMO_CLASS_ID }));
       await ensureDemoAccounts(db, true);
@@ -1195,7 +1137,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     }
 
     if (path === '/api/admin/settings' && method === 'PUT') {
-      const { admin } = await requireAdmin(db, request);
+      await requireAdmin(db, request);
       const body = await readJson<{
         googleClientId?: string;
         firebaseApiKey?: string;
@@ -1203,15 +1145,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         firebaseAuthDomain?: string;
         adminEmails?: string;
         teacherInviteCode?: string;
-        demoAccountsEnabled?: boolean;
       }>(request);
-
-      if (body.demoAccountsEnabled === false && DEMO_ACCOUNT_SET.has(admin.id)) {
-        throw new HttpError(
-          400,
-          'Không thể tắt tài khoản mẫu khi đang đăng nhập bằng tài khoản admin mẫu. Hãy đăng nhập bằng Google Admin trước.',
-        );
-      }
 
       await updateRuntimeSettings(db, {
         ...(body.googleClientId !== undefined ? { googleClientId: body.googleClientId } : {}),
@@ -1220,16 +1154,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         ...(body.firebaseAuthDomain !== undefined ? { firebaseAuthDomain: body.firebaseAuthDomain } : {}),
         ...(body.adminEmails !== undefined ? { adminEmails: body.adminEmails } : {}),
         ...(body.teacherInviteCode !== undefined ? { teacherInviteCode: body.teacherInviteCode } : {}),
-        ...(body.demoAccountsEnabled !== undefined ? { demoAccountsEnabled: Boolean(body.demoAccountsEnabled) } : {}),
       });
-      const updated = await getRuntimeSettings(db, env);
-      if (updated.demoAccountsEnabled) {
-        await ensureDemoAccounts(db);
-      } else {
-        // Thu hồi ngay các phiên đăng nhập của tài khoản mẫu để mật khẩu công khai không còn dùng được
-        await db.batch(revokeDemoSessionStatements(db));
-      }
-      return json({ success: true, settings: updated });
+      return json({ success: true, settings: await getRuntimeSettings(db, env) });
     }
 
     // ---------------- TEACHER AUTH ----------------
@@ -1293,11 +1219,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         throw new HttpError(401, 'Tên đăng nhập hoặc mật khẩu giáo viên chưa đúng.');
       }
       await clearFailures(db, rateKey);
-      if (!settings.demoAccountsEnabled && DEMO_ACCOUNT_SET.has(row.id)) {
-        throw new HttpError(403, 'Tài khoản mẫu đang bị tắt trong Cấu hình hệ thống.');
-      }
       assertTeacherActive(row.status);
-      const token = await createSession(db, 'teacher', row.id);
+      const token = await openSession('teacher', row.id);
       return json({
         success: true,
         token,
@@ -1313,33 +1236,25 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         .bind(s.subjectId)
         .first<{ is_admin?: number }>();
       const isAdmin = Boolean(actor && Number(actor.is_admin) === 1);
-      const rows = isAdmin
-        ? await db
-            .prepare(
-              `SELECT c.*,
-                 (SELECT COUNT(*) FROM students st WHERE st.classroom_id = c.id) AS student_count,
-                 (SELECT COUNT(*) FROM assignments a WHERE a.classroom_id = c.id) AS assignment_count
-               FROM classrooms c
-               ORDER BY c.created_at DESC`,
-            )
-            .all<ClassroomRow & { student_count: number; assignment_count: number }>()
-        : await db
-            .prepare(
-              `SELECT c.*,
-                 (SELECT COUNT(*) FROM students st WHERE st.classroom_id = c.id) AS student_count,
-                 (SELECT COUNT(*) FROM assignments a WHERE a.classroom_id = c.id) AS assignment_count
-               FROM classrooms c
-               WHERE c.teacher_id = ?
-               ORDER BY c.created_at DESC`,
-            )
-            .bind(s.subjectId)
-            .all<ClassroomRow & { student_count: number; assignment_count: number }>();
+      const query = db.prepare(
+        `SELECT c.*,
+           (SELECT COUNT(*) FROM students st WHERE st.classroom_id = c.id) AS student_count,
+           (SELECT COUNT(*) FROM assignments a WHERE a.classroom_id = c.id) AS assignment_count,
+           ${WAITING_QUESTIONS_SQL} AS waiting_questions
+         FROM classrooms c
+         ${isAdmin ? '' : 'WHERE c.teacher_id = ?'}
+         ORDER BY c.created_at DESC`,
+      );
+      const rows = await (isAdmin ? query : query.bind(s.subjectId)).all<
+        ClassroomRow & { student_count: number; assignment_count: number; waiting_questions: number }
+      >();
       return json({
         success: true,
         classes: rows.results.map((c) => ({
           ...serializeClassroom(c),
           studentCount: Number(c.student_count || 0),
           assignmentCount: Number(c.assignment_count || 0),
+          waitingQuestions: Number(c.waiting_questions || 0),
         })),
       });
     }
@@ -1396,7 +1311,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (classMatch && method === 'DELETE') {
       const s = await requireRole(db, request, 'teacher');
       const cls = await requireTeacherClassroom(db, s.subjectId, classMatch[1]);
-      if (cls.id === DEMO_CLASS_ID && settings.demoAccountsEnabled) {
+      if (cls.id === DEMO_CLASS_ID && demoAllowed) {
         throw new HttpError(400, 'Đây là lớp mẫu dùng chung nên không xóa được khi tài khoản mẫu còn bật.');
       }
       await removeClassroom(db, cls);
@@ -1496,6 +1411,21 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       });
     }
 
+    const studentProgressMatch = path.match(/^\/api\/teacher\/students\/([^/]+)\/progress$/);
+    if (studentProgressMatch && method === 'GET') {
+      const s = await requireRole(db, request, 'teacher');
+      const st = await db.prepare('SELECT * FROM students WHERE id = ?').bind(studentProgressMatch[1]).first<StudentRow>();
+      if (!st) throw new HttpError(404, 'Không tìm thấy học sinh.');
+      await requireTeacherClassroom(db, s.subjectId, st.classroom_id);
+      const saved = await loadSavedProgress(db, st.id);
+      if (!saved) return json({ success: true, progress: null });
+      // Thầy cô chỉ cần số liệu học tập, không cần cài đặt giao diện của học sinh
+      // Ghi chú là của riêng học sinh, thầy cô không xem được
+      const { lastActiveDate, mistakes, activity } = saved.clientState;
+      const shared = { ...sanitizeActivity(activity), notes: {} };
+      return json({ success: true, progress: { ...saved, clientState: { lastActiveDate, mistakes, activity: shared } } });
+    }
+
     const studentMatch = path.match(/^\/api\/teacher\/students\/([^/]+)$/);
     if (studentMatch && method === 'PATCH') {
       const s = await requireRole(db, request, 'teacher');
@@ -1527,6 +1457,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       await db.batch([
         db.prepare('DELETE FROM boss_submissions WHERE student_id = ?').bind(st.id),
         db.prepare('DELETE FROM item_results WHERE student_id = ?').bind(st.id),
+        db.prepare('DELETE FROM questions WHERE student_id = ?').bind(st.id),
         ...contestCleanupStatements(db, { studentId: st.id }),
         db.prepare('DELETE FROM student_progress WHERE student_id = ?').bind(st.id),
         db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(st.id),
@@ -1728,7 +1659,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }>(request, SYNC_BODY_LIMIT);
 
       const code = str(body.classCode, 12).toUpperCase();
-      const cls = await findClassroomByCode(db, code);
+      const cls = await findClassroomByCode(db, code, demoAllowed);
       if (!cls) throw new HttpError(404, 'Không tìm thấy lớp học với mã này. Hãy hỏi lại thầy/cô nhé.');
       if (Number(cls.allow_self_join) !== 1) {
         throw new HttpError(403, 'Lớp học này đang khóa tự đăng ký. Hãy đăng nhập bằng tài khoản thầy/cô đã cấp.');
@@ -1761,7 +1692,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const initStreak = Math.max(0, Math.min(3650, Number(body.initialProgress?.streak || 0) || 0));
       const initHearts = boundedNumber(body.initialProgress?.hearts, 0, 5, 5);
       const initNodes = JSON.stringify(body.initialProgress?.completedNodes || {});
-      const initMistakes = JSON.stringify(body.initialProgress?.mistakeStats || {});
+      const initMistakes = JSON.stringify(sanitizeMistakeStats(body.initialProgress?.mistakeStats));
       const initClientState = JSON.stringify(sanitizeClientState(body.initialProgress?.clientState));
 
       await db.batch([
@@ -1777,7 +1708,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           .bind(studentId, initXp, initStreak, initHearts, initNodes, initMistakes, initClientState, now),
       ]);
 
-      const token = await createSession(db, 'student', studentId);
+      const token = await openSession('student', studentId);
       const studentRow = (await db.prepare('SELECT * FROM students WHERE id = ?').bind(studentId).first<StudentRow>())!;
       const payload = await buildStudentClassroomPayload(db, studentRow, cls);
       return json(
@@ -1796,7 +1727,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const body = await readJson<{ classCode?: string; username?: string; pin?: string }>(request);
       const code = str(body.classCode, 12).toUpperCase();
       const username = str(body.username, 40).toLowerCase();
-      const cls = await findClassroomByCode(db, code);
+      const cls = await findClassroomByCode(db, code, demoAllowed);
       const row = cls
         ? await db
             .prepare('SELECT * FROM students WHERE classroom_id = ? AND username = ?')
@@ -1819,14 +1750,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
       await clearFailures(db, ipKey);
       await clearFailures(db, accountKey);
-      if (!settings.demoAccountsEnabled && DEMO_ACCOUNT_SET.has(row.id)) {
-        throw new HttpError(403, 'Tài khoản mẫu đang bị tắt trong Cấu hình hệ thống.');
-      }
       if (Math.random() < 0.05) {
         await pruneExpiredSessions(db).catch(() => {});
       }
 
-      const token = await createSession(db, 'student', row.id);
+      const token = await openSession('student', row.id);
       const payload = await buildStudentClassroomPayload(db, row, cls);
 
       return json({
@@ -1855,7 +1783,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
       const body = await readJson<{ classCode?: string }>(request);
       const code = str(body.classCode, 12).toUpperCase();
-      const targetCls = await findClassroomByCode(db, code);
+      const targetCls = await findClassroomByCode(db, code, demoAllowed);
       if (!targetCls) {
         throw new HttpError(404, 'Không tìm thấy lớp học với mã này. Hãy kiểm tra lại mã lớp nhé.');
       }
@@ -1925,10 +1853,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }
 
       const mergedMistakes = { ...prevMistakes };
-      if (body.mistakeStats && typeof body.mistakeStats === 'object') {
-        for (const [exId, cnt] of Object.entries(body.mistakeStats)) {
-          mergedMistakes[exId] = Math.max(Number(mergedMistakes[exId] || 0), Number(cnt || 0));
-        }
+      for (const [exId, cnt] of Object.entries(sanitizeMistakeStats(body.mistakeStats))) {
+        mergedMistakes[exId] = Math.max(Number(mergedMistakes[exId] || 0), cnt);
       }
       for (const [exId, rec] of Object.entries(mergedClientState.mistakes || {})) {
         mergedMistakes[exId] = Math.max(Number(mergedMistakes[exId] || 0), rec.wrongCount);
@@ -2021,6 +1947,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     return (
       (await handleBankApi(db, request, path, url)) ??
       (await handleContestApi(db, request, path, env)) ??
+      (await handleQuestionApi(db, request, path)) ??
       fail(404, 'Không tìm thấy API.')
     );
   } catch (err) {

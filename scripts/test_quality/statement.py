@@ -30,12 +30,12 @@ def _reads(node, raw):
 
 
 def _raw_names(tree):
-    """Biến giữ dữ liệu chưa tách: data = sys.stdin.read().split(), it = iter(...), dong = input().split()."""
+    """Biến giữ dữ liệu chưa tách: data = sys.stdin.read().split(), it = iter(...), dong = input().split(), doc = sys.stdin.readline."""
     raw = set()
     for n in ast.walk(tree):
         if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name):
             text = ast.unparse(n.value)
-            if re.search(r'\bread\(\)|readlines\(\)|\biter\(|\bopen\(', text) or (
+            if re.search(r'\bread\(\)|readlines\(\)|\biter\(|\bopen\(|\.readline$', text) or (
                     ('.split(' in text or '.strip(' in text) and not re.search(r'\b(int|float|map)\b', text)):
                 raw.add(n.targets[0].id)
         elif isinstance(n, ast.withitem) and isinstance(n.optional_vars, ast.Name):
@@ -426,7 +426,9 @@ def shows(value, test, seen, is_length):
     """Số này có trong dữ liệu vào (giá trị, độ dài, một phần của xâu) hoặc trong kết quả của test không."""
     data = test.get('callExpr') or test['stdin']
     if is_length:
-        return value in map(len, re.findall(r'\w+', data))
+        # Dữ liệu nhập có thể gồm cả ký hiệu, như "AT??G", hoặc là cả một dòng có dấu cách
+        typed = test.get('stdin') or ''
+        return value in map(len, re.findall(r'\w+', data) + typed.split() + typed.split('\n'))
     shown = f"{data} {test.get('expectedStdout') or test.get('expectedReturnRepr')}"
     return bool(re.search(rf'(?<![\d.]){value}(?:\.0+)?(?![\d.])', shown)) or value >= 0 and reaches(value, None, seen) == value
 

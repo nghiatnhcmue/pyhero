@@ -3,6 +3,7 @@ import { handleApi } from '../server/api.ts';
 import { setRealCatalogForTests } from '../server/contestRoutes.ts';
 import type { D1DatabaseLike } from '../server/d1Types.ts';
 import { createSqliteD1 } from '../server/sqliteAdapter.ts';
+import { TEST_ENV } from './support.ts';
 import { findContestSet, REAL_CONTEST_SETS } from '../src/data/contest/index.ts';
 import type { ResultProblem } from '../src/lib/contest/assignment.ts';
 
@@ -17,7 +18,7 @@ function req(method: string, url: string, token?: string, body?: unknown): Reque
 }
 
 async function call(method: string, url: string, token?: string, body?: unknown) {
-  const res = await handleApi(req(method, url, token, body), { DB: db });
+  const res = await handleApi(req(method, url, token, body), { DB: db, ...TEST_ENV });
   return { status: res.status, data: (await res.json()) as Data };
 }
 
@@ -70,7 +71,7 @@ describe('Đội tuyển: đề giáo viên ghép và đề giao cho lớp', () 
       durationMin: 120,
       scoring: 'oi',
       problems: [
-        { itemId: 'dt-tl01-a', points: 30 },
+        { itemId: 'dt-tl01-a', points: 4.5 },
         { itemId: 'dt-hp23-b', points: 70 },
         { itemId: 'b7-61', points: 100 },
       ],
@@ -78,6 +79,7 @@ describe('Đội tuyển: đề giáo viên ghép và đề giao cho lớp', () 
     expect(ok.status).toBe(201);
     const id = ok.data.set.id as string;
     expect(id).toMatch(/^ct_[a-f0-9]{16}$/);
+    expect(ok.data.set.problems.map((p: Data) => p.points)).toEqual([4.5, 70, 100]);
     expect((await contest('GET', '/api/teacher/contests', a.token)).data.sets).toHaveLength(1);
     expect((await contest('GET', '/api/teacher/contests', b.token)).data.sets).toHaveLength(0);
     expect((await contest('PUT', `/api/teacher/contests/${id}`, b.token, { title: 'Đề lạ', durationMin: 60, problems: [{ itemId: 'dt-tl01-a' }] })).status).toBe(404);

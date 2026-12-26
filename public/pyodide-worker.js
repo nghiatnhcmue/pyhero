@@ -20,9 +20,12 @@ async function loadFromAnyCdn() {
   throw new Error('EngineLoadError: Không thể tải bộ chạy Python (Pyodide). ' + (lastErr ? String(lastErr) : ''));
 }
 
-async function fetchRuntimeSource() {
-  const res = await fetch('/pyhero-runtime.py');
-  if (!res.ok) throw new Error('EngineLoadError: Không thể tải pyhero-runtime.py (' + res.status + ')');
+/** Thiếu phần góp ý cách viết thì vẫn chạy và chấm bài bình thường */
+const NO_TIPS = 'def pyhero_tips(*_):\n    return []';
+
+async function fetchSource(file) {
+  const res = await fetch('/' + file);
+  if (!res.ok) throw new Error('EngineLoadError: Không thể tải ' + file + ' (' + res.status + ')');
   return res.text();
 }
 
@@ -58,8 +61,16 @@ function initPyodide() {
 
   pyodideReadyPromise = (async () => {
     self.postMessage({ type: 'status', status: 'loading' });
-    const [pyodide, runtimeSource] = await Promise.all([loadFromAnyCdn(), fetchRuntimeSource()]);
+    const [pyodide, runtimeSource, tipsSource] = await Promise.all([
+      loadFromAnyCdn(),
+      fetchSource('pyhero-runtime.py'),
+      fetchSource('pyhero-tips.py').then((s) => (s.includes('def pyhero_tips') ? s : NO_TIPS), () => NO_TIPS),
+    ]);
     pyodide.runPython(runtimeSource);
+    // Chạy trong không gian tên riêng để tên hàm phụ của hai tệp không đè nhau
+    const tipsSpace = pyodide.toPy({ __name__: 'pyhero_tips' });
+    pyodide.runPython(tipsSource, { globals: tipsSpace });
+    pyodide.globals.set('pyhero_tips', tipsSpace.get('pyhero_tips'));
     lockDownWorker(pyodide);
     self.postMessage({ type: 'status', status: 'ready' });
     return pyodide;
@@ -81,26 +92,34 @@ self.onmessage = async (event) => {
     return;
   }
 
-  if (msg.type === 'exec' || msg.type === 'trace') {
-    const { requestId, code, stdin, callExpr, echoPrompt, mustUse, ioFile, virtualFiles, keepFiles, given, codeRules, expectedReturn, maxOutput, maxSteps } = msg;
+  if (['exec', 'steps', 'tips'].includes(msg.type)) {
+    const { requestId, code, stdin, callExpr, echoPrompt, mustUse, ioFile, virtualFiles, keepFiles, given, codeRules, expectedReturn, maxOutput, maxSteps, unit, sample } = msg;
     try {
       const pyodide = await initPyodide();
       // Báo hiệu bắt đầu thực thi Python để luồng chính bật bộ đếm watchdog
       self.postMessage({ type: 'exec_started', requestId });
-      const filesPy = virtualFiles ? pyodide.toPy(virtualFiles) : undefined;
-      if (msg.type === 'trace') {
-        const traceFn = pyodide.globals.get('pyhero_trace');
-        const proxy = traceFn(String(code || ''), String(stdin || ''), Number(maxSteps || 400), ioFile || undefined, filesPy, Boolean(keepFiles));
+      if (msg.type === 'tips') {
+        const tipsFn = pyodide.globals.get('pyhero_tips');
+        const proxy = tipsFn(String(code || ''), Number(unit), sample || undefined);
         const result = proxy.toJs({ dict_converter: Object.fromEntries });
         proxy.destroy();
-        if (filesPy) filesPy.destroy();
-        traceFn.destroy();
+        tipsFn.destroy();
+        self.postMessage({ type: 'exec_result', requestId, result });
+        return;
+      }
+      const filesPy = virtualFiles ? pyodide.toPy(virtualFiles) : undefined;
+      const givenPy = given ? pyodide.toPy(given) : undefined;
+      if (msg.type === 'steps') {
+        const stepsFn = pyodide.globals.get('pyhero_steps');
+        const proxy = stepsFn(String(code || ''), String(stdin || ''), Number(maxSteps || 400), ioFile || undefined, givenPy, filesPy, Boolean(keepFiles));
+        const result = proxy.toJs({ dict_converter: Object.fromEntries });
+        for (const used of [proxy, givenPy, filesPy]) used?.destroy();
+        stepsFn.destroy();
         self.postMessage({ type: 'exec_result', requestId, result });
         return;
       }
       const run = pyodide.globals.get('pyhero_exec');
       const mustUsePy = pyodide.toPy(mustUse || []);
-      const givenPy = given ? pyodide.toPy(given) : undefined;
       const codeRulesPy = pyodide.toPy(codeRules || []);
       const proxy = run(String(code || ''), String(stdin || ''), callExpr || undefined, Boolean(echoPrompt), mustUsePy, ioFile || undefined, filesPy, Boolean(keepFiles), givenPy, codeRulesPy, expectedReturn ?? undefined, Number(maxOutput || 0));
       const result = proxy.toJs({ dict_converter: Object.fromEntries });
@@ -120,9 +139,9 @@ self.onmessage = async (event) => {
         type: 'exec_result',
         requestId,
         crashed: true,
-        result: msg.type === 'trace'
-          ? { ...failed, steps: [], truncated: false }
-          : { ...failed, stderr: '', returnRepr: null, missingConstructs: [], brokenRules: [] },
+        result: msg.type === 'exec'
+          ? { ...failed, stderr: '', returnRepr: null, missingConstructs: [], brokenRules: [] }
+          : { ...failed, steps: [], truncated: false },
       });
     }
   }

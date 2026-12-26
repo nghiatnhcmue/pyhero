@@ -2,6 +2,32 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+  Các mốc bề ngang tính theo màn hình nên không tự đổi khi chọn chữ to. Khi đó mốc nào cũng phải lùi ra 1,25 lần,
+  nếu không thì máy tính bảng vẫn xếp cột như màn hình rộng và chữ bị tràn. Tờ in thì luôn dùng mốc thường.
+*/
+@custom-variant sm {
+  @media (width >= 40rem) { &:where(:root:not([data-big-text]) *, .print-sheet *) { @slot; } }
+  @media (width >= 50rem) { @slot; }
+}
+@custom-variant md {
+  @media (width >= 48rem) { &:where(:root:not([data-big-text]) *, .print-sheet *) { @slot; } }
+  @media (width >= 60rem) { @slot; }
+}
+@custom-variant lg {
+  @media (width >= 64rem) { &:where(:root:not([data-big-text]) *, .print-sheet *) { @slot; } }
+  @media (width >= 80rem) { @slot; }
+}
+@custom-variant xl {
+  @media (width >= 80rem) { &:where(:root:not([data-big-text]) *, .print-sheet *) { @slot; } }
+  @media (width >= 100rem) { @slot; }
+}
+
+@theme {
+  /* Cỡ nhỏ nhất được dùng, 11px. Mọi cỡ chữ đều tính bằng rem để lớn lên theo lựa chọn cỡ chữ. */
+  --text-2xs: 0.6875rem;
+}
+
 @layer base {
   :root {
     font-family: 'Nunito Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -11,6 +37,11 @@
   /* Thanh cuộn, lịch chọn ngày và danh sách thả xuống do trình duyệt vẽ cũng tối theo */
   :root.dark {
     color-scheme: dark;
+  }
+
+  /* Biểu tượng đứng cạnh chữ dài không bị ép bé lại */
+  svg {
+    flex-shrink: 0;
   }
 
   code, pre, textarea.code-font, .font-mono {
@@ -60,12 +91,8 @@
   animation: pulseHalo 2.2s ease-in-out infinite;
 }
 
-.no-scrollbar {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
+.overflow-x-auto {
+  scrollbar-width: thin;
 }
 
 .map-canvas-bg {
@@ -80,4 +107,79 @@
 
 .safe-bottom {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Thẻ lật hai mặt */
+.flip-tile {
+  perspective: 700px;
+}
+.flip-inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.35s ease;
+}
+.is-open .flip-inner {
+  transform: rotateY(180deg);
+}
+.flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+.flip-back {
+  transform: rotateY(180deg);
+}
+
+/* Vạch con trỏ của trò Gõ code */
+@keyframes caretBlink {
+  0%, 55% { box-shadow: inset 2px 0 0 #FACC15; }
+  56%, 100% { box-shadow: none; }
+}
+.typing-caret {
+  animation: caretBlink 1s steps(1) infinite;
+}
+
+/* Tờ báo cáo chỉ hiện khi in, và khi in thì mọi thứ khác trên trang đều ẩn */
+.print-sheet {
+  display: none;
+}
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  :root {
+    /* Tờ in luôn một cỡ, dù trên màn hình đang chọn chữ to */
+    font-size: 100% !important;
+  }
+  :root.dark {
+    color-scheme: light;
+  }
+  body:has(> .print-sheet) {
+    background: #fff !important;
+  }
+  body:has(> .print-sheet) > *:not(.print-sheet) {
+    display: none !important;
+  }
+  .print-sheet {
+    display: block;
+    color-scheme: light;
+  }
+  .print-sheet * {
+    color: #000 !important;
+  }
+  /* Đang mở giấy chứng nhận ở trang có sẵn tờ báo cáo thì chỉ in tờ mở sau */
+  .print-sheet:has(~ .print-sheet) {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

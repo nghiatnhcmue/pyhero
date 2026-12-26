@@ -9,7 +9,7 @@ export const unit16: CurriculumUnit = {
   tinHoc10Ref: 'Chuyên đề Tin học 12: Kĩ thuật duyệt đồ thị',
   theme: {
     accentHex: '#EF4444',
-    bgClass: 'from-red-500 to-rose-600',
+    bgClass: 'from-red-600 to-rose-600',
     borderClass: 'border-red-600',
     badgeClass: 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300',
   },

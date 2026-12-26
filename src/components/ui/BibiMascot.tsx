@@ -77,7 +77,7 @@ export const BibiMascot: React.FC<BibiMascotProps> = ({
               strokeLinejoin="round"
             />
           </svg>
-          <p className="text-sm sm:text-[15px] font-bold text-slate-800 dark:text-slate-100 leading-relaxed whitespace-pre-line">
+          <p className="text-sm sm:text-[0.9375rem] font-bold text-slate-800 dark:text-slate-100 leading-relaxed whitespace-pre-line">
             {bubbleText}
           </p>
         </div>

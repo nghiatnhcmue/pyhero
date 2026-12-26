@@ -98,7 +98,7 @@ def run_one(t):
     return timed(lambda: execute(
         t['code'], t.get('stdin') or '', t.get('callExpr'), t.get('echoPrompt', False), t.get('mustUse'), t.get('ioFile'),
         given=t.get('given'), code_rules=t.get('codeRules'), expected_return=t.get('expectedReturn'),
-        max_output=t.get('maxOutput') or 0),
+        max_output=t.get('maxOutput') or 0, virtual_files=t.get('virtualFiles')),
         t.get('trusted', False))
 
 

@@ -1,7 +1,5 @@
-import { spawnSync } from 'node:child_process';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type {
+  BossTestCase,
   CodeBossExercise,
   CurriculumUnit,
   Exercise,
@@ -13,14 +11,13 @@ import type {
   PredictOutputExercise,
   RequiredConstruct,
   TokenBuildExercise,
-  VerifyContext,
 } from '../src/types/curriculum.ts';
 import { SYSTEM_ITEM_ID } from '../src/data/curriculum/unitIds.ts';
+import { arrangedProgram, filledProgram, repairedProgram } from '../src/lib/engine/programs.ts';
 import { isTestCasePassed, runOptionsFor, type PythonRunOptions } from '../src/lib/pyodide/pythonRunner.ts';
+import { callPython, RUNTIME } from './python.ts';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-export interface PythonTask extends Omit<PythonRunOptions, 'virtualFiles' | 'keepFiles' | 'timeoutMs'> {
+export interface PythonTask extends Omit<PythonRunOptions, 'keepFiles' | 'timeoutMs'> {
   code: string;
   /** Lời giải mẫu: chạy không giới hạn số bước */
   trusted?: boolean;
@@ -46,30 +43,36 @@ const hasInput = (t: { stdin?: string; callExpr?: string }) => Boolean(t.stdin |
 /** Trình duyệt trên máy phòng học chậm hơn máy này nhiều lần, nên lời giải mẫu phải còn dư nhiều thời gian */
 const MAX_SOLUTION_MS = 500;
 
-export function hasPython(): boolean {
-  return spawnSync('python', ['--version']).status === 0;
+/** Gửi dữ liệu cho Python thành nhiều đợt, vì dữ liệu của mọi đề thi cộng lại không vừa một chuỗi JavaScript (khoảng 500 triệu ký tự) */
+const MAX_BATCH_CHARS = 100_000_000;
+
+function inBatches(tasks: PythonTask[]): PythonTask[][] {
+  const batches: PythonTask[][] = [];
+  let size = Infinity;
+  for (const task of tasks) {
+    const chars = task.code.length + (task.stdin?.length ?? 0);
+    if (size + chars > MAX_BATCH_CHARS) {
+      batches.push([]);
+      size = 0;
+    }
+    batches.at(-1)!.push(task);
+    size += chars;
+  }
+  return batches;
 }
 
-export function runPythonBatch(tasks: PythonTask[]): PythonTaskResult[] {
-  if (tasks.length === 0) return [];
-  const res = spawnSync('python', [path.join(ROOT, 'scripts', 'curriculum_runner.py')], {
-    input: JSON.stringify({ runtime: path.join(ROOT, 'public', 'pyhero-runtime.py'), tasks }),
-    encoding: 'utf-8',
-    maxBuffer: 256 * 1024 * 1024,
-    env: { ...process.env, PYTHONUTF8: '1' },
-  });
-  if (res.error) throw new Error(`Không gọi được Python: ${res.error.message}`);
-  if (res.status !== 0) throw new Error(`Python kết thúc lỗi:\n${res.stderr}`);
-  return JSON.parse(res.stdout) as PythonTaskResult[];
+export async function runPythonBatch(tasks: PythonTask[]): Promise<PythonTaskResult[]> {
+  const results: PythonTaskResult[][] = [];
+  // Lần lượt từng đợt, vì mỗi đợt đã dùng hết các nhân của máy
+  for (const batch of inBatches(tasks)) {
+    results.push(await callPython('curriculum_runner.py', { runtime: RUNTIME, tasks: batch }));
+  }
+  return results.flat();
 }
 
 const lastLine = (text: string) => text.trim().split('\n').pop() ?? '';
 const errorType = (r: PythonTaskResult) => lastLine(r.errorRaw).match(/^(\w+)(?::|$)/)?.[1] ?? '';
 const succeedsWith = (r: PythonTaskResult, stdout: string) => r.ok && r.stdout.trimEnd() === stdout.trimEnd();
-
-function inContext(code: string, ctx: VerifyContext | undefined): PythonTask {
-  return { code: [ctx?.before, code, ctx?.after].filter((p) => p !== undefined).join('\n'), stdin: ctx?.stdin };
-}
 
 function permutations<T>(items: T[]): T[][] {
   if (items.length <= 1) return [items];
@@ -132,11 +135,10 @@ function checkPredict(ex: PredictOutputExercise): Check {
 
 function checkFillBlank(ex: FillBlankChoiceExercise): Check | null {
   if (ex.skipRunCheck) return null;
-  const fill = (choice: string[]) => ex.codeTemplate.replace(/\{\{(\d+)\}\}/g, (_, i: string) => choice[Number(i)]);
   const others = selections(ex.options, ex.blanksCount).filter((c) => c.join('\0') !== ex.correctAnswer.join('\0'));
   return {
     id: ex.id,
-    tasks: [ex.correctAnswer, ...others].map((c) => inContext(fill(c), ex.verify)),
+    tasks: [ex.correctAnswer, ...others].map((choice) => filledProgram(ex, choice)),
     evaluate: ([right, ...rest]) => {
       if (!right.ok) return [`điền đúng đáp án nhưng code vẫn lỗi: ${lastLine(right.errorRaw) || 'lặp vô hạn'}`];
       return rest.flatMap((r, i) =>
@@ -147,12 +149,6 @@ function checkFillBlank(ex: FillBlankChoiceExercise): Check | null {
 }
 
 function checkParsons(ex: ParsonsOrderExercise): Check {
-  const text = new Map(ex.linesPool.map((l) => [l.id, l.text]));
-  const build = (lines: ParsonsSolutionLine[]) =>
-    inContext(
-      lines.map((l) => '    '.repeat(ex.enableIndent ? l.indent : 0) + text.get(l.id)).join('\n'),
-      ex.verify,
-    );
   const key = (lines: ParsonsSolutionLine[]) => orderKey(lines, ex.enableIndent);
   const accepted = [ex.solution, ...(ex.acceptedOrders ?? [])];
   const acceptedKeys = new Set(accepted.map(key));
@@ -161,7 +157,7 @@ function checkParsons(ex: ParsonsOrderExercise): Check {
   );
   return {
     id: ex.id,
-    tasks: [...accepted, ...candidates].map(build),
+    tasks: [...accepted, ...candidates].map((lines) => arrangedProgram(ex, lines)),
     evaluate: (results) => {
       const expected = ex.verifyExpectedStdout;
       if (expected === undefined) return ['thiếu verifyExpectedStdout nên không kiểm được đáp án'];
@@ -182,12 +178,9 @@ function checkParsons(ex: ParsonsOrderExercise): Check {
 }
 
 function checkFixBug(ex: FixBugExercise): Check {
-  const programs =
-    ex.fixedPrograms ??
-    ex.fixOptions.map((fix) => ex.buggyLines.map((l, i) => (i === ex.buggyLineNumber - 1 ? fix : l)).join('\n'));
   return {
     id: ex.id,
-    tasks: [ex.buggyLines.join('\n'), ...programs].map((code) => ({ code })),
+    tasks: [{ code: ex.buggyLines.join('\n') }, ...ex.fixOptions.map((_, i) => repairedProgram(ex, i))],
     evaluate: ([buggy, ...fixed]) => {
       const problems: string[] = [];
       const declared = ex.tracebackRaw.trim();
@@ -232,13 +225,16 @@ function checkTokens(ex: TokenBuildExercise): Check {
 
 function checkBoss(ex: CodeBossExercise): Check {
   const codeRules = ex.codeRules?.map((r) => r.check);
-  const tasksFor = (code: string, trusted = false) =>
-    ex.testCases.map((tc) => ({ ...runOptionsFor(tc), code, mustUse: ex.mustUse, codeRules, ioFile: ex.ioFile, trusted }));
+  // Code khởi đầu có khi là bài làm đúng nhưng chậm nên phải thử cả dữ liệu lớn, trừ khi nó chỉ có chú thích
+  const starterHasCode = /^\s*[^\s#]/m.test(ex.starterCode);
+  const starterTests = ex.testCases.filter((tc) => starterHasCode || !tc.isLarge);
+  const tasksFor = (tests: BossTestCase[], code: string, trusted = false) =>
+    tests.map((tc) => ({ ...runOptionsFor(tc), code, mustUse: ex.mustUse, codeRules, ioFile: ex.ioFile, trusted }));
   const passes = (r: PythonTaskResult, i: number) => isTestCasePassed(ex.testCases[i], r);
   const n = ex.testCases.length;
   return {
     id: ex.id,
-    tasks: [...tasksFor(ex.solutionCode, true), ...tasksFor(ex.starterCode)],
+    tasks: [...tasksFor(ex.testCases, ex.solutionCode, true), ...tasksFor(starterTests, ex.starterCode)],
     evaluate: (results) => {
       const solution = results.slice(0, n);
       const starter = results.slice(n);
@@ -255,7 +251,7 @@ function checkBoss(ex: CodeBossExercise): Check {
           ? [`lời giải mẫu thiếu cấu trúc bắt buộc: ${solution[0].missingConstructs.join(', ')}`]
           : []),
         ...solution[0].brokenRules.map((i) => `lời giải mẫu không đạt điều kiện "${ex.codeRules![i].message}"`),
-        ...(starter.every(passes) && starter[0].missingConstructs.length === 0 && starter[0].brokenRules.length === 0
+        ...(starter.every((r, i) => isTestCasePassed(starterTests[i], r)) && starter[0].missingConstructs.length === 0 && starter[0].brokenRules.length === 0
           ? ['code khởi đầu đã đạt mọi test, học sinh không cần làm gì']
           : []),
       ];
@@ -297,7 +293,7 @@ function duplicates(list: string[]): string[] {
 }
 
 /** Cách mô tả người học mà web không dùng */
-const UNWANTED_WORDING = /\bHSG\b|học sinh giỏi|chưa biết gì|mất gốc|từ con số 0/i;
+export const UNWANTED_WORDING = /\bHSG\b|học sinh giỏi|chưa biết gì|mất gốc|từ con số 0/i;
 
 /** Kiểm tra một câu, không cần chạy Python. `labels` chỉ dùng cho mã khái niệm kiểu u6-slicing. */
 function findExerciseProblems(ex: Exercise, labels: Record<string, string>): string[] {
@@ -376,7 +372,7 @@ function questionKey(ex: Exercise): string {
   return `${ex.type}|${body.replace(/\s+/g, ' ')}`;
 }
 
-const BANK_SIZE = { code: 39, quick: 21 };
+const BANK_SIZE = { code: 39, quick: 41 };
 
 /** Kho riêng của từng chương: đủ số bài, đủ mức, không trùng với câu đã có */
 export function findBankProblems(
@@ -416,7 +412,10 @@ export function findBankProblems(
  * Bài viết code từ mức fromLevel phải khớp với một lời giải thứ hai viết theo cách khác,
  * chạy trên dữ liệu ngẫu nhiên (scripts/cross_check). Bài không có dữ liệu vào thì không cần.
  */
-export function findCrossCheckProblems(items: Exercise[], fromLevel = 4): { problems: string[]; checked: number } {
+export async function findCrossCheckProblems(
+  items: Exercise[],
+  fromLevel = 4,
+): Promise<{ problems: string[]; checked: number }> {
   const tasks = items.flatMap((ex) =>
     ex.type === 'code_boss' &&
     (ex.level ?? 0) >= fromLevel &&
@@ -431,13 +430,7 @@ export function findCrossCheckProblems(items: Exercise[], fromLevel = 4): { prob
         ]
       : [],
   );
-  const res = spawnSync('python', [path.join(ROOT, 'scripts', 'cross_check', 'run.py')], {
-    input: JSON.stringify(tasks),
-    encoding: 'utf-8',
-    env: { ...process.env, PYTHONUTF8: '1' },
-  });
-  if (res.error || res.status !== 0) throw new Error(`Không chạy được bộ đối chiếu:\n${res.error?.message ?? res.stderr}`);
-  return { problems: JSON.parse(res.stdout) as string[], checked: tasks.length };
+  return { problems: await callPython<string[]>('cross_check/run.py', tasks), checked: tasks.length };
 }
 
 /** Kiểm tra không cần chạy Python */
@@ -479,7 +472,10 @@ export function findStructureProblems(units: CurriculumUnit[], labels: Record<st
 }
 
 /** Chạy toàn bộ code mẫu và mọi phương án bằng Python thật */
-export function findPythonProblems(units: CurriculumUnit[], more: Exercise[] = []): { problems: string[]; programs: number } {
+export async function findPythonProblems(
+  units: CurriculumUnit[],
+  more: Exercise[] = [],
+): Promise<{ problems: string[]; programs: number }> {
   const checks: Check[] = units.flatMap((u) => [
     ...u.handbook.map(
       (h): Check => ({
@@ -492,7 +488,7 @@ export function findPythonProblems(units: CurriculumUnit[], more: Exercise[] = [
     ...u.nodes.flatMap((n) => n.exercises.map(pythonCheckFor).filter((c): c is Check => c !== null)),
   ]);
   checks.push(...more.map(pythonCheckFor).filter((c): c is Check => c !== null));
-  const results = runPythonBatch(checks.flatMap((c) => c.tasks));
+  const results = await runPythonBatch(checks.flatMap((c) => c.tasks));
   let offset = 0;
   const problems = checks.flatMap((c) => {
     const slice = results.slice(offset, (offset += c.tasks.length));

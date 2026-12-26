@@ -9,7 +9,7 @@ export const unit20: CurriculumUnit = {
   tinHoc10Ref: 'Chuyên đề nâng cao · Đồ thị có trọng số',
   theme: {
     accentHex: '#2563EB',
-    bgClass: 'from-blue-600 to-sky-600',
+    bgClass: 'from-blue-600 to-sky-700',
     borderClass: 'border-blue-700',
     badgeClass: 'bg-blue-100 text-blue-900 dark:bg-blue-950/60 dark:text-blue-300',
   },

@@ -16,96 +16,188 @@ export interface ResolvedBankItem {
 
 const BANK_LOADERS: Record<UnitId, () => Promise<Exercise[]>> = {
   'unit-1': async () => {
-    const [{ bank1 }, { bank1b }] = await Promise.all([import('./bank1.ts'), import('./bank1b.ts')]);
-    return [...bank1, ...bank1b];
+    const [{ bank1 }, { bank1b }, { bank1c }] = await Promise.all([
+      import('./bank1.ts'),
+      import('./bank1b.ts'),
+      import('./bank1c.ts'),
+    ]);
+    return [...bank1, ...bank1b, ...bank1c];
   },
   'unit-2': async () => {
-    const [{ bank2 }, { bank2b }] = await Promise.all([import('./bank2.ts'), import('./bank2b.ts')]);
-    return [...bank2, ...bank2b];
+    const [{ bank2 }, { bank2b }, { bank2c }] = await Promise.all([
+      import('./bank2.ts'),
+      import('./bank2b.ts'),
+      import('./bank2c.ts'),
+    ]);
+    return [...bank2, ...bank2b, ...bank2c];
   },
   'unit-3': async () => {
-    const [{ bank3 }, { bank3b }] = await Promise.all([import('./bank3.ts'), import('./bank3b.ts')]);
-    return [...bank3, ...bank3b];
+    const [{ bank3 }, { bank3b }, { bank3c }] = await Promise.all([
+      import('./bank3.ts'),
+      import('./bank3b.ts'),
+      import('./bank3c.ts'),
+    ]);
+    return [...bank3, ...bank3b, ...bank3c];
   },
   'unit-4': async () => {
-    const [{ bank4 }, { bank4b }] = await Promise.all([import('./bank4.ts'), import('./bank4b.ts')]);
-    return [...bank4, ...bank4b];
+    const [{ bank4 }, { bank4b }, { bank4c }] = await Promise.all([
+      import('./bank4.ts'),
+      import('./bank4b.ts'),
+      import('./bank4c.ts'),
+    ]);
+    return [...bank4, ...bank4b, ...bank4c];
   },
   'unit-5': async () => {
-    const [{ bank5 }, { bank5b }] = await Promise.all([import('./bank5.ts'), import('./bank5b.ts')]);
-    return [...bank5, ...bank5b];
+    const [{ bank5 }, { bank5b }, { bank5c }] = await Promise.all([
+      import('./bank5.ts'),
+      import('./bank5b.ts'),
+      import('./bank5c.ts'),
+    ]);
+    return [...bank5, ...bank5b, ...bank5c];
   },
   'unit-6': async () => {
-    const [{ bank6 }, { bank6b }] = await Promise.all([import('./bank6.ts'), import('./bank6b.ts')]);
-    return [...bank6, ...bank6b];
+    const [{ bank6 }, { bank6b }, { bank6c }] = await Promise.all([
+      import('./bank6.ts'),
+      import('./bank6b.ts'),
+      import('./bank6c.ts'),
+    ]);
+    return [...bank6, ...bank6b, ...bank6c];
   },
   'unit-7': async () => {
-    const [{ bank7 }, { bank7b }] = await Promise.all([import('./bank7.ts'), import('./bank7b.ts')]);
-    return [...bank7, ...bank7b];
+    const [{ bank7 }, { bank7b }, { bank7c }] = await Promise.all([
+      import('./bank7.ts'),
+      import('./bank7b.ts'),
+      import('./bank7c.ts'),
+    ]);
+    return [...bank7, ...bank7b, ...bank7c];
   },
   'unit-8': async () => {
-    const [{ bank8 }, { bank8b }] = await Promise.all([import('./bank8.ts'), import('./bank8b.ts')]);
-    return [...bank8, ...bank8b];
+    const [{ bank8 }, { bank8b }, { bank8c }] = await Promise.all([
+      import('./bank8.ts'),
+      import('./bank8b.ts'),
+      import('./bank8c.ts'),
+    ]);
+    return [...bank8, ...bank8b, ...bank8c];
   },
   'unit-9': async () => {
-    const [{ bank9 }, { bank9b }] = await Promise.all([import('./bank9.ts'), import('./bank9b.ts')]);
-    return [...bank9, ...bank9b];
+    const [{ bank9 }, { bank9b }, { bank9c }] = await Promise.all([
+      import('./bank9.ts'),
+      import('./bank9b.ts'),
+      import('./bank9c.ts'),
+    ]);
+    return [...bank9, ...bank9b, ...bank9c];
   },
   'unit-10': async () => {
-    const [{ bank10 }, { bank10b }] = await Promise.all([import('./bank10.ts'), import('./bank10b.ts')]);
-    return [...bank10, ...bank10b];
+    const [{ bank10 }, { bank10b }, { bank10c }] = await Promise.all([
+      import('./bank10.ts'),
+      import('./bank10b.ts'),
+      import('./bank10c.ts'),
+    ]);
+    return [...bank10, ...bank10b, ...bank10c];
   },
   'unit-11': async () => {
-    const [{ bank11 }, { bank11b }] = await Promise.all([import('./bank11.ts'), import('./bank11b.ts')]);
-    return [...bank11, ...bank11b];
+    const [{ bank11 }, { bank11b }, { bank11c }] = await Promise.all([
+      import('./bank11.ts'),
+      import('./bank11b.ts'),
+      import('./bank11c.ts'),
+    ]);
+    return [...bank11, ...bank11b, ...bank11c];
   },
   'unit-12': async () => {
-    const [{ bank12 }, { bank12b }] = await Promise.all([import('./bank12.ts'), import('./bank12b.ts')]);
-    return [...bank12, ...bank12b];
+    const [{ bank12 }, { bank12b }, { bank12c }] = await Promise.all([
+      import('./bank12.ts'),
+      import('./bank12b.ts'),
+      import('./bank12c.ts'),
+    ]);
+    return [...bank12, ...bank12b, ...bank12c];
   },
   'unit-13': async () => {
-    const [{ bank13 }, { bank13b }] = await Promise.all([import('./bank13.ts'), import('./bank13b.ts')]);
-    return [...bank13, ...bank13b];
+    const [{ bank13 }, { bank13b }, { bank13c }] = await Promise.all([
+      import('./bank13.ts'),
+      import('./bank13b.ts'),
+      import('./bank13c.ts'),
+    ]);
+    return [...bank13, ...bank13b, ...bank13c];
   },
   'unit-14': async () => {
-    const [{ bank14 }, { bank14b }] = await Promise.all([import('./bank14.ts'), import('./bank14b.ts')]);
-    return [...bank14, ...bank14b];
+    const [{ bank14 }, { bank14b }, { bank14c }] = await Promise.all([
+      import('./bank14.ts'),
+      import('./bank14b.ts'),
+      import('./bank14c.ts'),
+    ]);
+    return [...bank14, ...bank14b, ...bank14c];
   },
   'unit-15': async () => {
-    const [{ bank15 }, { bank15b }] = await Promise.all([import('./bank15.ts'), import('./bank15b.ts')]);
-    return [...bank15, ...bank15b];
+    const [{ bank15 }, { bank15b }, { bank15c }] = await Promise.all([
+      import('./bank15.ts'),
+      import('./bank15b.ts'),
+      import('./bank15c.ts'),
+    ]);
+    return [...bank15, ...bank15b, ...bank15c];
   },
   'unit-16': async () => {
-    const [{ bank16 }, { bank16b }] = await Promise.all([import('./bank16.ts'), import('./bank16b.ts')]);
-    return [...bank16, ...bank16b];
+    const [{ bank16 }, { bank16b }, { bank16c }] = await Promise.all([
+      import('./bank16.ts'),
+      import('./bank16b.ts'),
+      import('./bank16c.ts'),
+    ]);
+    return [...bank16, ...bank16b, ...bank16c];
   },
   'unit-17': async () => {
-    const [{ bank17 }, { bank17b }] = await Promise.all([import('./bank17.ts'), import('./bank17b.ts')]);
-    return [...bank17, ...bank17b];
+    const [{ bank17 }, { bank17b }, { bank17c }] = await Promise.all([
+      import('./bank17.ts'),
+      import('./bank17b.ts'),
+      import('./bank17c.ts'),
+    ]);
+    return [...bank17, ...bank17b, ...bank17c];
   },
   'unit-18': async () => {
-    const [{ bank18 }, { bank18b }] = await Promise.all([import('./bank18.ts'), import('./bank18b.ts')]);
-    return [...bank18, ...bank18b];
+    const [{ bank18 }, { bank18b }, { bank18c }] = await Promise.all([
+      import('./bank18.ts'),
+      import('./bank18b.ts'),
+      import('./bank18c.ts'),
+    ]);
+    return [...bank18, ...bank18b, ...bank18c];
   },
   'unit-19': async () => {
-    const [{ bank19 }, { bank19b }] = await Promise.all([import('./bank19.ts'), import('./bank19b.ts')]);
-    return [...bank19, ...bank19b];
+    const [{ bank19 }, { bank19b }, { bank19c }] = await Promise.all([
+      import('./bank19.ts'),
+      import('./bank19b.ts'),
+      import('./bank19c.ts'),
+    ]);
+    return [...bank19, ...bank19b, ...bank19c];
   },
   'unit-20': async () => {
-    const [{ bank20 }, { bank20b }] = await Promise.all([import('./bank20.ts'), import('./bank20b.ts')]);
-    return [...bank20, ...bank20b];
+    const [{ bank20 }, { bank20b }, { bank20c }] = await Promise.all([
+      import('./bank20.ts'),
+      import('./bank20b.ts'),
+      import('./bank20c.ts'),
+    ]);
+    return [...bank20, ...bank20b, ...bank20c];
   },
   'unit-21': async () => {
-    const [{ bank21 }, { bank21b }] = await Promise.all([import('./bank21.ts'), import('./bank21b.ts')]);
-    return [...bank21, ...bank21b];
+    const [{ bank21 }, { bank21b }, { bank21c }] = await Promise.all([
+      import('./bank21.ts'),
+      import('./bank21b.ts'),
+      import('./bank21c.ts'),
+    ]);
+    return [...bank21, ...bank21b, ...bank21c];
   },
   'unit-22': async () => {
-    const [{ bank22 }, { bank22b }] = await Promise.all([import('./bank22.ts'), import('./bank22b.ts')]);
-    return [...bank22, ...bank22b];
+    const [{ bank22 }, { bank22b }, { bank22c }] = await Promise.all([
+      import('./bank22.ts'),
+      import('./bank22b.ts'),
+      import('./bank22c.ts'),
+    ]);
+    return [...bank22, ...bank22b, ...bank22c];
   },
   'unit-23': async () => {
-    const [{ bank23 }, { bank23b }] = await Promise.all([import('./bank23.ts'), import('./bank23b.ts')]);
-    return [...bank23, ...bank23b];
+    const [{ bank23 }, { bank23b }, { bank23c }] = await Promise.all([
+      import('./bank23.ts'),
+      import('./bank23b.ts'),
+      import('./bank23c.ts'),
+    ]);
+    return [...bank23, ...bank23b, ...bank23c];
   },
 };
 

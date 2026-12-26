@@ -2,6 +2,18 @@ import type { Exercise } from '../../types/curriculum.ts';
 
 export type Rng = () => number;
 
+/** Bộ sinh số ngẫu nhiên theo khóa: cùng một khóa luôn cho cùng một dãy số */
+export function seededRng(key: string): Rng {
+  let h = 2166136261;
+  for (const ch of key) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);
+  return () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /** Fisher–Yates, không sửa mảng gốc */
 export function shuffled<T>(items: readonly T[], rng: Rng = Math.random): T[] {
   const out = [...items];
@@ -17,7 +29,7 @@ function startsWithSequence(list: readonly string[], prefix: readonly string[]):
 }
 
 /** Trộn cho đến khi không còn nằm sẵn đúng thứ tự; luôn dừng và luôn cho kết quả hợp lệ */
-function shuffledAvoiding<T>(items: readonly T[], isGiveaway: (candidate: T[]) => boolean, rng: Rng): T[] {
+export function shuffledAvoiding<T>(items: readonly T[], isGiveaway: (candidate: T[]) => boolean, rng: Rng): T[] {
   for (let attempt = 0; attempt < 12; attempt++) {
     const candidate = shuffled(items, rng);
     if (!isGiveaway(candidate)) return candidate;

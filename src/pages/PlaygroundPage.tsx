@@ -1,8 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BookOpen,
-  Bug,
   Check,
   Clock,
   Download,
@@ -11,6 +10,7 @@ import {
   FlaskConical,
   FolderOpen,
   Gauge,
+  ListOrdered,
   Maximize2,
   Minimize2,
   Pencil,
@@ -18,6 +18,7 @@ import {
   Plus,
   RotateCcw,
   Share2,
+  Sparkles,
   Terminal,
   X,
 } from 'lucide-react';
@@ -27,18 +28,23 @@ import {
 } from '../data/curriculum/playgroundSamples.ts';
 import {
   runPythonCode,
-  runPythonTrace,
   subscribePyodideStatus,
   warmupPyodide,
   type PyodideRuntimeStatus,
   type PythonExecResult,
-  type PythonTraceResult,
 } from '../lib/pyodide/pythonRunner.ts';
 import { copyText } from '../lib/clipboard.ts';
+import { downloadFile } from '../lib/download.ts';
+import { showLine } from '../lib/editor/showLine.ts';
+import type { Program } from '../lib/engine/programs.ts';
+import { readLocal, readLocalJson, removeLocal, writeLocal } from '../lib/localStore.ts';
+import { encodeSharePayload } from '../lib/playground/shareLink.ts';
+import { playgroundKeys, type PlaygroundKeys } from '../lib/playground/storageKeys.ts';
+import { useAppStore } from '../store/useAppStore.tsx';
 import { NavPlayground3DIcon } from '../components/icons/PyHeroIcons.tsx';
 import { CodeEditorBox } from '../components/ui/CodeEditorBox.tsx';
+import { LiveCodeTips } from '../components/lesson/CodeTips.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
-import { PlaygroundDebugger } from '../components/playground/PlaygroundDebugger.tsx';
 import {
   PlaygroundTestRunner,
   type PlaygroundTestCase,
@@ -49,6 +55,7 @@ import {
   PlaygroundHistoryPanel,
   type PlaygroundHistoryItem,
 } from '../components/playground/PlaygroundHistoryPanel.tsx';
+import { ProgramSteps } from '../components/trace/ProgramSteps.tsx';
 
 interface PlaygroundFile {
   id: string;
@@ -56,12 +63,16 @@ interface PlaygroundFile {
   content: string;
 }
 
-type RightTabId = 'console' | 'debug' | 'tests' | 'benchmark' | 'files' | 'history';
+type RightTabId = 'console' | 'steps' | 'tips' | 'tests' | 'benchmark' | 'files' | 'history';
 
-const WS_STORAGE_KEY = 'pyhero_playground_ws_v1';
-/** Code đang làm dở, cất đi khi mở liên kết chia sẻ để còn quay lại được */
-const WS_BEFORE_SHARE_KEY = 'pyhero_playground_ws_before_share_v1';
-const HISTORY_STORAGE_KEY = 'pyhero_playground_history_v1';
+/** Một lần bấm "Chạy từng bước" */
+interface StepRun {
+  id: number;
+  fileId: string;
+  filename: string;
+  program: Program;
+}
+
 const BLANK_CODE = 'print("Xin chào PyHero!")\n';
 const MAX_FILES = 8;
 const MAX_HISTORY = 20;
@@ -99,14 +110,6 @@ function isOwnCode(content: string): boolean {
 
 function sanitizeIoBase(raw: string): string {
   return raw.replace(/[^A-Za-z0-9_-]/g, '').toUpperCase().slice(0, 24);
-}
-
-function encodeSharePayload(payload: object): string {
-  const json = JSON.stringify(payload);
-  const bytes = new TextEncoder().encode(json);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function decodeSharePayload(encoded: string): {
@@ -178,19 +181,11 @@ function parseWorkspace(raw: string | null): InitialWorkspace | null {
   }
 }
 
-function readStorage(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
 type ShareState = 'none' | 'loaded' | 'broken';
 
-function loadInitialWorkspace(): { workspace: InitialWorkspace; share: ShareState; savedRaw: string | null } {
+function loadInitialWorkspace(keys: PlaygroundKeys): { workspace: InitialWorkspace; share: ShareState; savedRaw: string | null } {
   const defaultSample = PLAYGROUND_SAMPLES[0];
-  const savedRaw = readStorage(WS_STORAGE_KEY);
+  const savedRaw = readLocal(keys.workspace);
   const own: InitialWorkspace = parseWorkspace(savedRaw) ?? {
     files: [{ id: 'f_main', name: 'main.py', content: defaultSample.code }],
     activeFileId: 'f_main',
@@ -221,20 +216,16 @@ function loadInitialWorkspace(): { workspace: InitialWorkspace; share: ShareStat
   };
 }
 
-function loadInitialHistory(): PlaygroundHistoryItem[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.slice(0, MAX_HISTORY) : [];
-  } catch {
-    return [];
-  }
+function loadInitialHistory(keys: PlaygroundKeys): PlaygroundHistoryItem[] {
+  const saved = readLocalJson(keys.history);
+  return Array.isArray(saved) ? saved.slice(0, MAX_HISTORY) : [];
 }
 
 export const PlaygroundPage: React.FC = () => {
   const navigate = useNavigate();
-  const { workspace: init, share: initialShare, savedRaw } = useMemo(() => loadInitialWorkspace(), []);
+  const { accountId } = useAppStore();
+  const keys = useMemo(() => playgroundKeys(accountId), [accountId]);
+  const [{ workspace: init, share: initialShare, savedRaw }] = useState(() => loadInitialWorkspace(keys));
   const [files, setFiles] = useState<PlaygroundFile[]>(init.files);
   const [activeFileId, setActiveFileId] = useState<string>(init.activeFileId);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -247,17 +238,18 @@ export const PlaygroundPage: React.FC = () => {
   const [selectedSampleId, setSelectedSampleId] = useState<string | null>(init.selectedSampleId);
   const [shareNotice, setShareNotice] = useState<ShareState>(initialShare);
   const [ownWorkspace, setOwnWorkspace] = useState<InitialWorkspace | null>(() =>
-    parseWorkspace(readStorage(WS_BEFORE_SHARE_KEY)),
+    parseWorkspace(readLocal(keys.beforeShare)),
   );
 
-  const [history, setHistory] = useState<PlaygroundHistoryItem[]>(() => loadInitialHistory());
+  const [history, setHistory] = useState<PlaygroundHistoryItem[]>(() => loadInitialHistory(keys));
   const [status, setStatus] = useState<PyodideRuntimeStatus>('idle');
   const [running, setRunning] = useState(false);
-  const [tracing, setTracing] = useState(false);
   const [execMs, setExecMs] = useState<number | null>(null);
   const [result, setResult] = useState<PythonExecResult | null>(null);
-  const [trace, setTrace] = useState<PythonTraceResult | null>(null);
-  const [traceStep, setTraceStep] = useState(0);
+  const [stepRun, setStepRun] = useState<StepRun | null>(null);
+  /** Dòng của bước đang xem */
+  const [stepAt, setStepAt] = useState<{ line: number; failed: boolean } | null>(null);
+  const followStep = useCallback((line: number, failed: boolean) => setStepAt({ line, failed }), []);
 
   const [rightTab, setRightTab] = useState<RightTabId>('console');
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -302,36 +294,24 @@ export const PlaygroundPage: React.FC = () => {
     if (initialShare === 'none') return;
     const saved = parseWorkspace(savedRaw);
     // Đang có bản cất từ trước thì giữ bản đó: phần đang mở lúc này là code được chia sẻ lần trước
-    if (initialShare === 'loaded' && saved?.files.some((f) => isOwnCode(f.content)) && !readStorage(WS_BEFORE_SHARE_KEY)) {
-      try {
-        window.localStorage.setItem(WS_BEFORE_SHARE_KEY, savedRaw!);
-      } catch {
-        // Hết dung lượng thì không cất được, vẫn mở code được chia sẻ
-      }
+    if (initialShare === 'loaded' && saved?.files.some((f) => isOwnCode(f.content)) && !readLocal(keys.beforeShare)) {
+      writeLocal(keys.beforeShare, savedRaw!);
       setOwnWorkspace(saved);
     }
     // Bỏ mã chia sẻ khỏi địa chỉ, nếu không thì tải lại trang sẽ xóa phần vừa sửa
     navigate('/playground', { replace: true });
-  }, [initialShare, savedRaw, navigate]);
+  }, [initialShare, savedRaw, navigate, keys]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        WS_STORAGE_KEY,
-        JSON.stringify({ files, activeFileId, stdinText, useFileMode, ioFile, tests, selectedSampleId }),
-      );
-    } catch {
-      // Hết dung lượng localStorage thì bỏ qua
-    }
-  }, [files, activeFileId, stdinText, useFileMode, ioFile, tests, selectedSampleId]);
+    writeLocal(
+      keys.workspace,
+      JSON.stringify({ files, activeFileId, stdinText, useFileMode, ioFile, tests, selectedSampleId }),
+    );
+  }, [keys, files, activeFileId, stdinText, useFileMode, ioFile, tests, selectedSampleId]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history));
-    } catch {
-      // Bỏ qua
-    }
-  }, [history]);
+    writeLocal(keys.history, JSON.stringify(history));
+  }, [keys, history]);
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -353,9 +333,15 @@ export const PlaygroundPage: React.FC = () => {
     };
   }, []);
 
+  /** Code vừa đổi thì các bước đã ghi không còn khớp nữa */
+  const forgetSteps = () => {
+    setStepRun(null);
+    setStepAt(null);
+  };
+
   const updateActiveCode = (nextCode: string) => {
     setFiles((prev) => prev.map((f) => (f.id === activeFile.id ? { ...f, content: nextCode } : f)));
-    if (trace) setTrace(null);
+    forgetSteps();
   };
 
   const jumpToLine = (line: number) => {
@@ -369,7 +355,7 @@ export const PlaygroundPage: React.FC = () => {
     const end = start + lines[idx].length;
     el.focus();
     el.setSelectionRange(start, end);
-    el.scrollTop = Math.max(0, (idx - 3) * 24);
+    showLine(el, line);
   };
 
   /** Code tự viết mà bị thay thì không lấy lại được, nên hỏi trước */
@@ -390,7 +376,7 @@ export const PlaygroundPage: React.FC = () => {
       setUseFileMode(false);
     }
     setResult(null);
-    setTrace(null);
+    forgetSteps();
     setExecMs(null);
     setRightTab('console');
   };
@@ -413,21 +399,20 @@ export const PlaygroundPage: React.FC = () => {
     });
   };
 
+  const activeIo = useFileMode ? sanitizeIoBase(ioFile) || 'BAI1' : undefined;
+  const runOptions = {
+    stdin: stdinText,
+    ioFile: activeIo,
+    virtualFiles: Object.keys(otherFiles).length > 0 ? otherFiles : undefined,
+    keepFiles: true,
+  };
+
   const handleRun = async () => {
-    if (running || tracing) return;
+    if (running) return;
     setRunning(true);
     setRightTab('console');
-    setTrace(null);
-    const activeIo = useFileMode ? sanitizeIoBase(ioFile) || 'BAI1' : undefined;
-    const hasOther = Object.keys(otherFiles).length > 0;
     const t0 = performance.now();
-    const res = await runPythonCode(activeFile.content, {
-      stdin: stdinText,
-      echoPrompt: !activeIo,
-      ioFile: activeIo,
-      virtualFiles: hasOther ? otherFiles : undefined,
-      keepFiles: true,
-    });
+    const res = await runPythonCode(activeFile.content, { ...runOptions, echoPrompt: !activeIo });
     const ms = Math.round((res.durationMs ?? performance.now() - t0) * 10) / 10;
     setExecMs(ms);
     setResult(res);
@@ -454,23 +439,15 @@ export const PlaygroundPage: React.FC = () => {
     );
   };
 
-  const handleRunTrace = async () => {
-    if (running || tracing) return;
-    setTracing(true);
-    setRightTab('debug');
-    setTraceStep(0);
-    const activeIo = useFileMode ? sanitizeIoBase(ioFile) || 'BAI1' : undefined;
-    const hasOther = Object.keys(otherFiles).length > 0;
-    const res = await runPythonTrace(activeFile.content, {
-      stdin: stdinText,
-      maxSteps: 400,
-      ioFile: activeIo,
-      virtualFiles: hasOther ? otherFiles : undefined,
-      keepFiles: true,
+  const runSteps = () => {
+    setRightTab('steps');
+    setStepAt(null);
+    setStepRun({
+      id: Date.now(),
+      fileId: activeFile.id,
+      filename: activeFile.name,
+      program: { ...runOptions, code: activeFile.content },
     });
-    setTrace(res);
-    setTraceStep(0);
-    setTracing(false);
   };
 
   const addFileTab = () => {
@@ -503,26 +480,6 @@ export const PlaygroundPage: React.FC = () => {
     setRenamingId(null);
   };
 
-  const handleDownloadPy = () => {
-    const blob = new Blob([activeFile.content], { type: 'text/x-python;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = activeFile.name;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleDownloadText = (fname: string, content: string) => {
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fname;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -546,7 +503,7 @@ export const PlaygroundPage: React.FC = () => {
       return;
     }
     setResult(null);
-    setTrace(null);
+    forgetSteps();
   };
 
   const handleShare = async () => {
@@ -576,46 +533,42 @@ export const PlaygroundPage: React.FC = () => {
     setTests(ownWorkspace.tests);
     setSelectedSampleId(ownWorkspace.selectedSampleId);
     setResult(null);
-    setTrace(null);
+    forgetSteps();
     setExecMs(null);
     forgetOwnWorkspace();
   };
 
   const forgetOwnWorkspace = () => {
-    try {
-      window.localStorage.removeItem(WS_BEFORE_SHARE_KEY);
-    } catch {
-      // Không truy cập được bộ nhớ thì cũng không có gì để xóa
-    }
+    removeLocal(keys.beforeShare);
     setOwnWorkspace(null);
     setShareNotice('none');
   };
 
   const outputFileEntries = Object.entries(result?.outputFiles || {});
-  const activeDebugLine =
-    rightTab === 'debug' && trace && trace.steps[traceStep]
-      ? trace.steps[traceStep].line
-      : null;
+  // Đang xem một tệp khác thì khung bên trái không phải code của các bước này
+  const stepsBesideCode = stepRun?.fileId === activeFile.id;
+  const stepShown = rightTab === 'steps' && stepsBesideCode ? stepAt : null;
   const activeErrorLine =
     rightTab === 'console' && result && !result.ok
       ? result.translatedError?.lineNumber ?? result.errorLine
-      : rightTab === 'debug' && trace && !trace.ok
-        ? trace.errorLine
+      : stepShown?.failed
+        ? stepShown.line
         : null;
 
   const statusMeta = {
     ready: { dot: 'bg-emerald-500', label: 'Python sẵn sàng' },
-    loading: { dot: 'bg-amber-400 animate-pulse', label: 'Đang nạp WASM...' },
-    error: { dot: 'bg-rose-500', label: 'Lỗi tải Engine' },
+    loading: { dot: 'bg-amber-400 animate-pulse', label: 'Đang mở Python...' },
+    error: { dot: 'bg-rose-500', label: 'Chưa mở được Python' },
     idle: { dot: 'bg-slate-400', label: 'Sẵn sàng' },
   }[status];
 
   const RIGHT_TABS: Array<{ id: RightTabId; label: string; icon: React.ReactNode; badge?: number }> = [
-    { id: 'console', label: 'Console', icon: <Terminal className="h-3.5 w-3.5" /> },
-    { id: 'debug', label: 'Từng bước', icon: <Bug className="h-3.5 w-3.5" />, badge: trace?.steps.length },
-    { id: 'tests', label: 'Test & Diff', icon: <FlaskConical className="h-3.5 w-3.5" />, badge: tests.length || undefined },
+    { id: 'console', label: 'Kết quả', icon: <Terminal className="h-3.5 w-3.5" /> },
+    { id: 'steps', label: 'Từng bước', icon: <ListOrdered className="h-3.5 w-3.5" /> },
+    { id: 'tips', label: 'Góp ý', icon: <Sparkles className="h-3.5 w-3.5" /> },
+    { id: 'tests', label: 'Tự kiểm tra', icon: <FlaskConical className="h-3.5 w-3.5" />, badge: tests.length || undefined },
     { id: 'benchmark', label: 'So tốc độ', icon: <Gauge className="h-3.5 w-3.5" /> },
-    { id: 'files', label: 'Tệp ảo', icon: <FileText className="h-3.5 w-3.5" />, badge: outputFileEntries.length || undefined },
+    { id: 'files', label: 'Tệp', icon: <FileText className="h-3.5 w-3.5" />, badge: outputFileEntries.length || undefined },
     { id: 'history', label: 'Lịch sử', icon: <Clock className="h-3.5 w-3.5" />, badge: history.length || undefined },
   ];
 
@@ -633,18 +586,18 @@ export const PlaygroundPage: React.FC = () => {
           <NavPlayground3DIcon size={38} className="shrink-0" />
           <div className="min-w-0">
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight truncate">
-              Sân chơi Python 3 Mini-IDE
+              Viết code Python 3
             </h1>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate">
-              Debugger từng bước • Đa tệp & .INP/.OUT • Test & Diff • So tốc độ thuật toán
+              Chạy thử, xem từng bước, tự kiểm tra và so tốc độ
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] px-2.5 py-1.5 text-[11px] font-extrabold">
+          <div className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] px-2.5 py-1.5 text-2xs font-extrabold">
             <span className={`h-2 w-2 rounded-full ${statusMeta.dot}`} />
-            <span className="hidden sm:inline">{statusMeta.label}</span>
+            <span className="sr-only sm:not-sr-only">{statusMeta.label}</span>
           </div>
 
           <button
@@ -684,7 +637,7 @@ export const PlaygroundPage: React.FC = () => {
 
           <button
             type="button"
-            onClick={handleDownloadPy}
+            onClick={() => downloadFile(activeFile.name, activeFile.content, 'text/x-python')}
             title={`Tải ${activeFile.name}`}
             className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] hover:bg-slate-50 dark:hover:bg-slate-800 px-2.5 py-1.5 text-xs font-extrabold cursor-pointer"
           >
@@ -705,7 +658,7 @@ export const PlaygroundPage: React.FC = () => {
 
       {(shareNotice !== 'none' || ownWorkspace) && (
         <div
-          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${
+          className={`flex ${ownWorkspace ? 'flex-wrap' : ''} items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${
             shareNotice === 'broken'
               ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200'
               : 'border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-200'
@@ -714,7 +667,7 @@ export const PlaygroundPage: React.FC = () => {
           <span>
             {shareNotice === 'broken'
               ? 'Liên kết chia sẻ bị hỏng hoặc bị cắt mất một phần, nên đây vẫn là code của bạn.'
-              : 'Đang mở code từ liên kết chia sẻ, bạn sửa và chạy thử thoải mái.'}
+              : 'Code gửi sang đây đã mở sẵn, bạn sửa và chạy thử thoải mái.'}
           </span>
           <span className="inline-flex items-center gap-2">
             {ownWorkspace && (
@@ -762,14 +715,14 @@ export const PlaygroundPage: React.FC = () => {
               className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
                 active
                   ? 'border-[#58CC02] bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-100'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131F2E] dark:text-slate-200'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 dark:border-slate-700 dark:bg-[#131F2E] dark:text-slate-200'
               }`}
             >
-              <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-black uppercase text-slate-500 dark:text-slate-300">
+              <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-2xs font-black uppercase text-slate-600 dark:text-slate-300">
                 {sample.unitLabel}
               </span>
               <span>{sample.title}</span>
-              {sample.ioFile && <span className="text-[10px] text-amber-600 dark:text-amber-300">.INP</span>}
+              {sample.ioFile && <span className="text-2xs text-amber-700 dark:text-amber-300">.INP</span>}
             </button>
           );
         })}
@@ -800,7 +753,7 @@ export const PlaygroundPage: React.FC = () => {
                   className={`group shrink-0 inline-flex items-center gap-1.5 rounded-t-xl rounded-b-md border-2 px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
                     active
                       ? 'border-slate-700 bg-slate-900 text-emerald-300'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300 hover:bg-slate-50'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
                   <FileCode2 className="h-3.5 w-3.5 shrink-0" />
@@ -839,7 +792,7 @@ export const PlaygroundPage: React.FC = () => {
                         setRenameDraft(f.name);
                       }}
                       title="Đổi tên tệp"
-                      className="text-slate-400 hover:text-amber-300 cursor-pointer"
+                      className="p-2 -m-2 text-slate-400 hover:text-amber-300 cursor-pointer"
                     >
                       <Pencil className="h-2.5 w-2.5" />
                     </button>
@@ -853,7 +806,7 @@ export const PlaygroundPage: React.FC = () => {
                         closeFileTab(f.id);
                       }}
                       title="Đóng tệp"
-                      className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                      className="p-2 -m-2 text-slate-400 hover:text-rose-400 cursor-pointer"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -866,8 +819,8 @@ export const PlaygroundPage: React.FC = () => {
               <button
                 type="button"
                 onClick={addFileTab}
-                title="Thêm tệp Python phụ trợ (có thể import từ main.py)"
-                className="shrink-0 inline-flex items-center gap-1 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 px-2 py-1 text-[11px] font-black text-slate-500 hover:border-sky-400 hover:text-sky-500 cursor-pointer"
+                title="Thêm một tệp Python, tệp khác gọi được bằng lệnh import"
+                className="shrink-0 inline-flex items-center gap-1 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 px-2 py-1 text-2xs font-black text-slate-500 dark:text-slate-400 hover:border-sky-400 hover:text-sky-500 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" /> Tệp
               </button>
@@ -880,7 +833,7 @@ export const PlaygroundPage: React.FC = () => {
             filename={activeFile.name}
             minHeightClass={fullscreen ? 'min-h-[480px]' : 'min-h-[380px]'}
             maxHeightClass={fullscreen ? 'max-h-[calc(100vh-270px)]' : 'max-h-[560px]'}
-            highlightLine={activeDebugLine}
+            highlightLine={stepShown && !stepShown.failed ? stepShown.line : null}
             errorLine={activeErrorLine}
             onRunShortcut={() => void handleRun()}
             showActions
@@ -899,7 +852,6 @@ export const PlaygroundPage: React.FC = () => {
                   updateActiveCode(BLANK_CODE);
                   setStdinText('');
                   setResult(null);
-                  setTrace(null);
                   setExecMs(null);
                 }}
               >
@@ -909,14 +861,15 @@ export const PlaygroundPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setUseFileMode((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-2.5 py-1.5 text-[11px] font-black cursor-pointer transition-all ${
+                title="Bấm để đổi cách đọc dữ liệu và in kết quả"
+                className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-2.5 py-1.5 text-2xs font-black cursor-pointer transition-all ${
                   useFileMode
                     ? 'border-amber-400 bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200'
                     : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300'
                 }`}
               >
                 <FileText className="h-3.5 w-3.5" />
-                {useFileMode ? `${sanitizeIoBase(ioFile) || 'BAI1'}.INP/.OUT` : 'Chế độ stdin'}
+                {activeIo ? `Vào ra bằng tệp ${activeIo}` : 'Vào ra bằng bàn phím'}
               </button>
             </div>
 
@@ -925,18 +878,18 @@ export const PlaygroundPage: React.FC = () => {
                 type="button"
                 variant="amber"
                 size="md"
-                disabled={tracing || running}
-                onClick={() => void handleRunTrace()}
+                disabled={running}
+                onClick={runSteps}
               >
-                <Bug className="h-4 w-4" />
-                {tracing ? 'Đang ghi vết...' : 'Chạy từng bước'}
+                <ListOrdered className="h-4 w-4" />
+                Chạy từng bước
               </DuoButton>
 
               <DuoButton
                 type="button"
                 variant="green"
                 size="md"
-                disabled={running || tracing}
+                disabled={running}
                 onClick={() => void handleRun()}
               >
                 <Play className="h-4 w-4 fill-current" />
@@ -974,13 +927,13 @@ export const PlaygroundPage: React.FC = () => {
                   className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
                     active
                       ? 'border-sky-500 bg-sky-50 text-sky-900 dark:bg-sky-950/60 dark:text-sky-100 shadow-[0_2px_0_#0284C7]'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300 hover:bg-slate-50'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
                   {t.icon}
                   <span>{t.label}</span>
                   {t.badge !== undefined && t.badge > 0 && (
-                    <span className="rounded-md bg-slate-200 dark:bg-slate-800 px-1 text-[10px] font-black text-slate-700 dark:text-slate-200">
+                    <span className="rounded-md bg-slate-200 dark:bg-slate-800 px-1 text-2xs font-black text-slate-700 dark:text-slate-200">
                       {t.badge}
                     </span>
                   )}
@@ -989,24 +942,22 @@ export const PlaygroundPage: React.FC = () => {
             })}
           </div>
 
-          {/* Tab: Console */}
+          {/* Tab: Kết quả */}
           {rightTab === 'console' && (
             <div className="space-y-3">
               <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-3.5 space-y-2 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="playground-stdin"
-                    className="text-[11px] font-black uppercase tracking-wider text-slate-500"
+                    className="text-2xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400"
                   >
-                    {useFileMode
-                      ? `Nội dung tệp ${sanitizeIoBase(ioFile) || 'BAI1'}.INP`
-                      : 'Dữ liệu nhập input() (mỗi dòng 1 giá trị)'}
+                    {activeIo ? `Nội dung tệp ${activeIo}.INP` : 'Dữ liệu gõ vào cho input(), mỗi dòng một giá trị'}
                   </label>
                   {useFileMode && (
                     <button
                       type="button"
                       onClick={() => setRightTab('files')}
-                      className="text-[10px] font-black text-sky-600 dark:text-sky-300 hover:underline cursor-pointer"
+                      className="text-2xs font-black text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
                     >
                       Đổi tên tệp →
                     </button>
@@ -1025,22 +976,20 @@ export const PlaygroundPage: React.FC = () => {
               <div className="rounded-2xl border-2 border-slate-700 bg-[#0F172A] text-slate-100 p-4 min-h-[260px] space-y-3 shadow-lg">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                    {useFileMode
-                      ? `Kết quả ${sanitizeIoBase(ioFile) || 'BAI1'}.OUT`
-                      : 'Màn hình Console Output'}
+                    {activeIo ? `Tệp ${activeIo}.OUT` : 'Màn hình'}
                   </span>
                   <div className="flex items-center gap-1.5">
                     {outputFileEntries.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setRightTab('files')}
-                        className="rounded-lg bg-amber-400/20 border border-amber-400/50 px-2 py-0.5 text-[10px] font-black text-amber-300 hover:bg-amber-400/30 cursor-pointer"
+                        className="rounded-lg bg-amber-400/20 border border-amber-400/50 px-2 py-0.5 text-2xs font-black text-amber-300 hover:bg-amber-400/30 cursor-pointer"
                       >
                         Xem {outputFileEntries.length} tệp xuất
                       </button>
                     )}
                     {execMs !== null && (
-                      <span className="rounded-lg bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-400">
+                      <span className="rounded-lg bg-slate-800 px-2 py-0.5 font-mono text-2xs font-bold text-emerald-400">
                         {execMs} ms
                       </span>
                     )}
@@ -1049,7 +998,7 @@ export const PlaygroundPage: React.FC = () => {
 
                 {!result && (
                   <p className="text-sm font-medium text-slate-400 leading-relaxed">
-                    Bấm <strong>CHẠY PYTHON</strong> (<code className="font-mono text-slate-300">Ctrl+Enter</code>) để xem kết quả, hoặc bấm <strong>Chạy từng bước</strong> để theo dõi giá trị biến trong Visual Debugger.
+                    Bấm <strong>CHẠY PYTHON</strong> (<code className="font-mono text-slate-300">Ctrl+Enter</code>) để xem kết quả, hoặc <strong>Chạy từng bước</strong> để xem giá trị các biến sau mỗi dòng.
                   </p>
                 )}
 
@@ -1076,9 +1025,9 @@ export const PlaygroundPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => jumpToLine(result.translatedError!.lineNumber!)}
-                              className="rounded-md bg-rose-800 hover:bg-rose-700 px-2 py-0.5 font-mono text-[10px] font-black text-white cursor-pointer"
+                              className="rounded-md bg-rose-800 hover:bg-rose-700 px-2 py-0.5 font-mono text-2xs font-black text-white cursor-pointer"
                             >
-                              Nhảy tới Dòng {result.translatedError.lineNumber}
+                              Tới dòng {result.translatedError.lineNumber}
                             </button>
                           )}
                         </div>
@@ -1097,19 +1046,41 @@ export const PlaygroundPage: React.FC = () => {
             </div>
           )}
 
-          {/* Tab: Visual Debugger */}
-          {rightTab === 'debug' && (
-            <PlaygroundDebugger
-              trace={trace}
-              running={tracing}
-              stepIndex={traceStep}
-              onStepChange={setTraceStep}
-              onJumpToLine={jumpToLine}
-              onRunTrace={() => void handleRunTrace()}
-            />
-          )}
+          {/* Tab: Từng bước. Sang tab khác rồi quay lại vẫn ở đúng bước đang xem */}
+          <div
+            className={`rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] p-3.5 sm:p-4 ${
+              rightTab === 'steps' ? '' : 'hidden'
+            }`}
+          >
+            {stepRun ? (
+              <div className="space-y-3">
+                {files.length > 1 && (
+                  <p className="text-xs font-black text-slate-600 dark:text-slate-300">Đang xem tệp {stepRun.filename}</p>
+                )}
+                <ProgramSteps
+                  key={stepRun.id}
+                  program={stepRun.program}
+                  codeBeside={stepsBesideCode}
+                  onStep={followStep}
+                  arrowKeys={rightTab === 'steps'}
+                />
+              </div>
+            ) : (
+              <div className="space-y-3 text-center py-4">
+                <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  Xem máy chạy lần lượt từng dòng: dòng nào đang chạy, biến nào vừa đổi, vì sao vòng lặp dừng lại.
+                </p>
+                <DuoButton type="button" variant="blue" size="md" onClick={runSteps}>
+                  <ListOrdered className="h-4 w-4" /> Chạy từng bước
+                </DuoButton>
+              </div>
+            )}
+          </div>
 
-          {/* Tab: Custom Test Runner & Diff */}
+          {/* Tab: Góp ý cách viết */}
+          {rightTab === 'tips' && <LiveCodeTips code={activeFile.content} />}
+
+          {/* Tab: Tự kiểm tra */}
           {rightTab === 'tests' && (
             <PlaygroundTestRunner
               code={activeFile.content}
@@ -1119,14 +1090,14 @@ export const PlaygroundPage: React.FC = () => {
               currentStdin={stdinText}
               tests={tests}
               onTestsChange={setTests}
-              onLoadIntoConsole={(tc) => {
+              onTryInput={(tc) => {
                 setStdinText(tc.input);
                 setRightTab('console');
               }}
             />
           )}
 
-          {/* Tab: Benchmark A vs B */}
+          {/* Tab: So tốc độ hai cách làm */}
           {rightTab === 'benchmark' && (
             <PlaygroundBenchmark
               mainCode={activeFile.content}
@@ -1134,7 +1105,7 @@ export const PlaygroundPage: React.FC = () => {
             />
           )}
 
-          {/* Tab: Tệp ảo .INP / .OUT & Modules */}
+          {/* Tab: Tệp .INP, .OUT và các tệp .py khác */}
           {rightTab === 'files' && (
             <div className="space-y-3">
               <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] p-3.5 space-y-3">
@@ -1143,7 +1114,7 @@ export const PlaygroundPage: React.FC = () => {
                     <div className="text-xs font-black text-slate-900 dark:text-white">
                       Chế độ vào ra bằng tệp (.INP / .OUT)
                     </div>
-                    <p className="text-[11px] font-semibold text-slate-500">
+                    <p className="text-2xs font-semibold text-slate-500 dark:text-slate-400">
                       Tự tạo tệp <code>.INP</code> trước khi chạy và đọc kết quả từ tệp <code>.OUT</code>.
                     </p>
                   </div>
@@ -1159,23 +1130,25 @@ export const PlaygroundPage: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-500 shrink-0">Tên tệp:</span>
+                  <span className="text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">Tên tệp:</span>
                   <input
+                    aria-label="Tên tệp"
                     value={ioFile}
                     onChange={(e) => setIoFile(sanitizeIoBase(e.target.value))}
                     placeholder="BAI1"
                     className="w-40 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-2.5 py-1.5 font-mono text-xs font-black uppercase focus:outline-none focus:border-amber-400"
                   />
-                  <span className="text-[11px] font-mono text-slate-400">
+                  <span className="text-2xs font-mono text-slate-500 dark:text-slate-400">
                     → {sanitizeIoBase(ioFile) || 'BAI1'}.INP / .OUT
                   </span>
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                  <label className="block text-2xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                     Nội dung {sanitizeIoBase(ioFile) || 'BAI1'}.INP
                   </label>
                   <textarea
+                    aria-label={`Nội dung tệp ${sanitizeIoBase(ioFile) || 'BAI1'}.INP`}
                     rows={4}
                     value={stdinText}
                     onChange={(e) => setStdinText(e.target.value)}
@@ -1200,8 +1173,8 @@ export const PlaygroundPage: React.FC = () => {
                         <span className="font-mono text-xs font-black text-amber-300">{fname}</span>
                         <button
                           type="button"
-                          onClick={() => handleDownloadText(fname, content)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-0.5 text-[10px] font-black text-slate-200 cursor-pointer"
+                          onClick={() => downloadFile(fname, content, 'text/plain')}
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-0.5 text-2xs font-black text-slate-200 cursor-pointer"
                         >
                           <Download className="h-3 w-3" /> Tải về
                         </button>
@@ -1215,9 +1188,9 @@ export const PlaygroundPage: React.FC = () => {
               </div>
 
               {Object.keys(otherFiles).length > 0 && (
-                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#131F2E] px-3 py-2 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  Các tệp Python phụ trợ đang nạp kèm (có thể <code>import</code>):{' '}
-                  <span className="font-mono text-sky-600 dark:text-sky-300">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#131F2E] px-3 py-2 text-2xs font-bold text-slate-600 dark:text-slate-300">
+                  Các tệp Python khác đang mở, gọi được bằng lệnh <code>import</code>:{' '}
+                  <span className="font-mono text-sky-700 dark:text-sky-300">
                     {Object.keys(otherFiles).join(', ')}
                   </span>
                 </div>
@@ -1225,7 +1198,7 @@ export const PlaygroundPage: React.FC = () => {
             </div>
           )}
 
-          {/* Tab: History */}
+          {/* Tab: Lịch sử */}
           {rightTab === 'history' && (
             <PlaygroundHistoryPanel
               items={history}

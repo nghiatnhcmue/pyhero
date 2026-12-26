@@ -12,8 +12,10 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
-sys.path[:0] = [str(HERE), str(HERE.parent / 'cross_check')]
+sys.path[:0] = [str(HERE), str(HERE.parent / 'cross_check'), str(HERE.parent / 'contest')]
 
+import kit  # noqa: E402
+import notes  # noqa: E402
 from mutants import mutants, with_ticks  # noqa: E402
 from registry import CHECKS  # noqa: E402
 from sandbox import Program, run, same_answer  # noqa: E402
@@ -30,6 +32,8 @@ def load_inputs():
     """Bộ sinh dữ liệu của mọi bài: bài mức 4, 5 nằm cùng lời giải thứ hai, các bài khác ở thư mục inputs."""
     for file in sorted((HERE.parent / 'cross_check').glob('u[0-9]*.py')):
         importlib.import_module(file.stem)
+    kit.load()
+    kit.add_notes(notes)
     sys.path.insert(0, str(HERE / 'inputs'))
     generators = {item_id: (generate, ()) for item_id, (generate, _) in CHECKS.items()}
     from inputs_registry import INPUTS

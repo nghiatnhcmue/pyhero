@@ -9,7 +9,7 @@ export const unit17: CurriculumUnit = {
   tinHoc10Ref: 'Mở rộng · Kĩ thuật thiết kế thuật toán',
   theme: {
     accentHex: '#EC4899',
-    bgClass: 'from-pink-500 to-rose-600',
+    bgClass: 'from-pink-600 to-rose-600',
     borderClass: 'border-pink-600',
     badgeClass: 'bg-pink-100 text-pink-800 dark:bg-pink-950/60 dark:text-pink-300',
   },

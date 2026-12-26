@@ -1,30 +1,32 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Cloud, ShieldCheck, Sparkles, UserPlus, Users } from 'lucide-react';
 import { ApiHttpError, apiClient, isPendingApprovalMessage } from '../lib/apiClient.ts';
 import { lastClassCode } from '../lib/deviceStorage.ts';
+import { SELF_STUDY_CODE } from '../lib/roster.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import { GoogleSignInButton, useAuthConfig } from '../components/auth/GoogleSignInButton.tsx';
 import {
-  Moon3DIcon,
   NavAdmin3DIcon,
   NavClassroom3DIcon,
   NavTeacher3DIcon,
   PyHeroCrestIcon,
   PyHeroWordmark,
-  Sound3DIcon,
-  Sun3DIcon,
 } from '../components/icons/PyHeroIcons.tsx';
+import { LookButton } from '../components/layout/LookButton.tsx';
 import { BibiMascot } from '../components/ui/BibiMascot.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
 
 type GateRole = 'student' | 'teacher' | 'admin';
 
+/** Bản đưa lên web bỏ hẳn phần này, xem DemoLogin.tsx */
+const DemoLogin = import.meta.env.DEV ? lazy(() => import('../components/auth/DemoLogin.tsx')) : null;
+
 export const AuthGatePage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const authConfig = useAuthConfig();
-  const { state, toggleTheme, toggleSound, setStudentSession, setTeacherSession } = useAppStore();
+  const { setStudentSession, setTeacherSession } = useAppStore();
 
   const initialRole: GateRole = location.pathname.startsWith('/admin')
     ? 'admin'
@@ -37,8 +39,8 @@ export const AuthGatePage: React.FC = () => {
   const [teacherMode, setTeacherMode] = useState<'login' | 'register'>('login');
 
   // Student fields
-  const [classCode, setClassCode] = useState(() => lastClassCode() ?? 'TUHOC');
-  const [classMode, setClassMode] = useState<'tuhoc' | 'class'>(classCode === 'TUHOC' ? 'tuhoc' : 'class');
+  const [classCode, setClassCode] = useState(() => lastClassCode() ?? SELF_STUDY_CODE);
+  const [classMode, setClassMode] = useState<'tuhoc' | 'class'>(classCode === SELF_STUDY_CODE ? 'tuhoc' : 'class');
   const [stDisplayName, setStDisplayName] = useState('');
   const [stUsername, setStUsername] = useState('');
   const [stPin, setStPin] = useState('');
@@ -57,7 +59,7 @@ export const AuthGatePage: React.FC = () => {
     else if (location.pathname.startsWith('/teacher')) setRole('teacher');
   }, [location.pathname]);
 
-  const effectiveClassCode = classMode === 'tuhoc' ? 'TUHOC' : classCode.trim().toUpperCase();
+  const effectiveClassCode = classMode === 'tuhoc' ? SELF_STUDY_CODE : classCode.trim().toUpperCase();
   const MISSING_CLASS_CODE = 'Hãy nhập mã lớp thầy/cô đưa, hoặc chọn Tự học cá nhân.';
 
   const applyStudentAuth = (res: Awaited<ReturnType<typeof apiClient.studentLogin>>) => {
@@ -68,6 +70,7 @@ export const AuthGatePage: React.FC = () => {
         classroom: res.classroom,
         assignments: res.assignments,
         leaderboard: res.leaderboard,
+        newAnswers: res.newAnswers,
       },
       res.progress,
     );
@@ -112,19 +115,6 @@ export const AuthGatePage: React.FC = () => {
     }
   };
 
-  const handleDemoStudent = async (demoUser: 'hs' | 'hs2' | 'hs3') => {
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await apiClient.studentLogin({ classCode: 'DEMO10', username: demoUser, pin: '1234' });
-      applyStudentAuth(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không đăng nhập được tài khoản mẫu.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleGoogleStudent = async (credential: string) => {
     if (!effectiveClassCode) {
       setError(MISSING_CLASS_CODE);
@@ -146,6 +136,7 @@ export const AuthGatePage: React.FC = () => {
             classroom: res.classroom,
             assignments: res.assignments || [],
             leaderboard: res.leaderboard || [],
+            newAnswers: res.newAnswers ?? 0,
           },
           res.progress,
         );
@@ -208,25 +199,32 @@ export const AuthGatePage: React.FC = () => {
     }
   };
 
-  const handleDemoStaff = async (target: 'gv' | 'admin') => {
+  const runDemoLogin = async (login: () => Promise<void>) => {
     setError(null);
     setBusy(true);
     try {
-      if (target === 'admin') {
-        const res = await apiClient.adminLogin({ username: 'admin', password: 'admin12345' });
-        setTeacherSession({ token: res.token, teacher: res.teacher });
-        navigate('/admin', { replace: true });
-      } else {
-        const res = await apiClient.teacherLogin({ username: 'gv', password: 'gv123456' });
-        setTeacherSession({ token: res.token, teacher: res.teacher });
-        navigate('/teacher', { replace: true });
-      }
+      await login();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không đăng nhập được tài khoản mẫu.');
     } finally {
       setBusy(false);
     }
   };
+
+  const demoLogin = DemoLogin && authConfig.demoAccountsEnabled && (
+    <Suspense fallback={null}>
+      <DemoLogin
+        role={role}
+        busy={busy}
+        run={(login) => void runDemoLogin(login)}
+        onStudent={applyStudentAuth}
+        onStaff={(res, to) => {
+          setTeacherSession({ token: res.token, teacher: res.teacher });
+          navigate(to, { replace: true });
+        }}
+      />
+    </Suspense>
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F9FC] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100">
@@ -240,22 +238,7 @@ export const AuthGatePage: React.FC = () => {
             <span className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border-2 border-sky-200 dark:border-sky-800 px-3 py-1 text-xs font-black text-sky-700 dark:text-sky-300">
               <Cloud className="h-3.5 w-3.5" /> 100% Đồng bộ Đám mây
             </span>
-            <button
-              type="button"
-              onClick={toggleSound}
-              aria-label={state.soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
-              className="p-2 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] shadow-[0_2px_0_#CBD5E1] dark:shadow-[0_2px_0_#090F1A] cursor-pointer"
-            >
-              <Sound3DIcon size={16} muted={!state.soundEnabled} />
-            </button>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Đổi giao diện Sáng/Tối"
-              className="p-2 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131F2E] shadow-[0_2px_0_#CBD5E1] dark:shadow-[0_2px_0_#090F1A] cursor-pointer"
-            >
-              {state.theme === 'dark' ? <Sun3DIcon size={16} /> : <Moon3DIcon size={16} />}
-            </button>
+            <LookButton />
           </div>
         </div>
       </header>
@@ -272,11 +255,11 @@ export const AuthGatePage: React.FC = () => {
           <BibiMascot
             mood="happy"
             size={104}
-            bubbleText="Chào mừng bạn tới PyHero! Chỉ cần đăng nhập một chạm bằng Google hoặc tài khoản lớp, mọi điểm XP, Streak, Kho lỗi sai và bài code đều tự động lưu trên đám mây."
+            bubbleText="Chào mừng bạn tới PyHero! Chỉ cần đăng nhập một chạm bằng Google hoặc tài khoản lớp, mọi điểm XP, Streak, Sổ lỗi sai và bài code đều tự động lưu trên đám mây."
           />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             {[
-              { title: '23 Chuyên đề', desc: 'Kèm Kho hơn 1.380 bài tập chấm tự động' },
+              { title: '23 Chuyên đề', desc: 'Kèm Kho 1.840 bài tập chấm tự động' },
               { title: 'Python thật', desc: 'Chạy code & chấm Ải Boss ngay trên trình duyệt' },
               { title: 'Lưu Đám mây', desc: 'Đổi máy hay điện thoại vẫn giữ nguyên tiến độ' },
             ].map((item) => (
@@ -313,7 +296,7 @@ export const AuthGatePage: React.FC = () => {
                   className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer ${
                     role === id
                       ? 'bg-white dark:bg-[#131F2E] text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <Icon size={20} />
@@ -337,7 +320,7 @@ export const AuthGatePage: React.FC = () => {
             {role === 'student' && (
               <div className="space-y-4">
                 <div className="rounded-2xl border-2 border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/30 p-3 space-y-2.5">
-                  <div className="text-[11px] font-black uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                  <div className="text-2xs font-black uppercase tracking-wider text-sky-700 dark:text-sky-300">
                     Chế độ học trên Đám mây
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -345,13 +328,13 @@ export const AuthGatePage: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setClassMode('tuhoc');
-                        setClassCode('TUHOC');
+                        setClassCode(SELF_STUDY_CODE);
                         setError(null);
                       }}
                       className={`rounded-xl border-2 px-3 py-2 text-xs font-black transition cursor-pointer ${
                         classMode === 'tuhoc'
                           ? 'bg-white dark:bg-[#131F2E] border-sky-500 text-sky-700 dark:text-sky-300 shadow-xs'
-                          : 'border-transparent text-slate-500 hover:bg-white/60'
+                          : 'border-transparent text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10'
                       }`}
                     >
                       Tự học cá nhân (TUHOC)
@@ -360,13 +343,13 @@ export const AuthGatePage: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setClassMode('class');
-                        if (classCode === 'TUHOC') setClassCode('');
+                        if (classCode === SELF_STUDY_CODE) setClassCode('');
                         setError(null);
                       }}
                       className={`rounded-xl border-2 px-3 py-2 text-xs font-black transition cursor-pointer ${
                         classMode === 'class'
                           ? 'bg-white dark:bg-[#131F2E] border-sky-500 text-sky-700 dark:text-sky-300 shadow-xs'
-                          : 'border-transparent text-slate-500 hover:bg-white/60'
+                          : 'border-transparent text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10'
                       }`}
                     >
                       Vào Lớp của Thầy/Cô
@@ -379,18 +362,9 @@ export const AuthGatePage: React.FC = () => {
                         autoCapitalize="characters"
                         value={classCode}
                         onChange={(e) => setClassCode(e.target.value.toUpperCase())}
-                        placeholder="Nhập mã lớp (VD: DEMO10)"
+                        placeholder="Nhập mã lớp (VD: TIN10A)"
                         className="flex-1 rounded-xl border-2 border-sky-300 dark:border-sky-700 bg-white dark:bg-[#0B1220] px-3 py-2 font-mono text-sm font-black uppercase focus:outline-none focus:border-sky-500"
                       />
-                      {authConfig.demoAccountsEnabled && (
-                        <button
-                          type="button"
-                          onClick={() => setClassCode('DEMO10')}
-                          className="rounded-xl bg-sky-600 text-white px-3 py-2 text-xs font-black hover:bg-sky-700 cursor-pointer"
-                        >
-                          DEMO10
-                        </button>
-                      )}
                     </div>
                   )}
                 </div>
@@ -402,7 +376,7 @@ export const AuthGatePage: React.FC = () => {
                   onError={setError}
                 />
 
-                <div className="relative flex items-center gap-3 text-[11px] font-black uppercase text-slate-400">
+                <div className="relative flex items-center gap-3 text-2xs font-black uppercase text-slate-500 dark:text-slate-400">
                   <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
                   <span>hoặc tên đăng nhập &amp; PIN</span>
                   <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
@@ -416,7 +390,7 @@ export const AuthGatePage: React.FC = () => {
                       setError(null);
                     }}
                     className={`py-2 rounded-lg text-xs font-black cursor-pointer ${
-                      studentMode === 'login' ? 'bg-white dark:bg-[#131F2E] text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
+                      studentMode === 'login' ? 'bg-white dark:bg-[#131F2E] text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     Đã có tài khoản
@@ -428,7 +402,7 @@ export const AuthGatePage: React.FC = () => {
                       setError(null);
                     }}
                     className={`py-2 rounded-lg text-xs font-black cursor-pointer ${
-                      studentMode === 'register' ? 'bg-white dark:bg-[#131F2E] text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
+                      studentMode === 'register' ? 'bg-white dark:bg-[#131F2E] text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     <UserPlus className="inline h-3.5 w-3.5 mr-1" /> Tạo tài khoản mới
@@ -438,7 +412,7 @@ export const AuthGatePage: React.FC = () => {
                 <form onSubmit={handleStudentSubmit} className="space-y-3">
                   {studentMode === 'register' && (
                     <div>
-                      <label htmlFor="auth-st-display-name" className="block text-xs font-black uppercase text-slate-500 mb-1">Họ và tên</label>
+                      <label htmlFor="auth-st-display-name" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Họ và tên</label>
                       <input
                         id="auth-st-display-name"
                         required
@@ -452,7 +426,7 @@ export const AuthGatePage: React.FC = () => {
                   )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label htmlFor="auth-st-username" className="block text-xs font-black uppercase text-slate-500 mb-1">Tên đăng nhập</label>
+                      <label htmlFor="auth-st-username" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Tên đăng nhập</label>
                       <input
                         id="auth-st-username"
                         required
@@ -466,7 +440,7 @@ export const AuthGatePage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label htmlFor="auth-st-pin" className="block text-xs font-black uppercase text-slate-500 mb-1">Mã PIN (4–8 ký tự)</label>
+                      <label htmlFor="auth-st-pin" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Mã PIN (4–8 ký tự)</label>
                       <input
                         id="auth-st-pin"
                         required
@@ -491,36 +465,7 @@ export const AuthGatePage: React.FC = () => {
                   </p>
                 </form>
 
-                {authConfig.demoAccountsEnabled && (
-                  <div className="rounded-2xl border-2 border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <div className="font-bold text-slate-600 dark:text-slate-300">
-                      <span className="font-black text-emerald-700 dark:text-emerald-300">Test nhanh:</span>{' '}
-                      <code className="font-mono font-black">DEMO10</code> / <code className="font-mono font-black">hs</code> /{' '}
-                      <code className="font-mono font-black">1234</code>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <DuoButton type="button" size="sm" variant="green" disabled={busy} onClick={() => handleDemoStudent('hs')}>
-                        Vào HS mẫu
-                      </DuoButton>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleDemoStudent('hs2')}
-                        className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300 cursor-pointer"
-                      >
-                        hs2
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleDemoStudent('hs3')}
-                        className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300 cursor-pointer"
-                      >
-                        hs3
-                      </button>
-                    </div>
-                  </div>
-                )}
+                {demoLogin}
               </div>
             )}
 
@@ -540,7 +485,7 @@ export const AuthGatePage: React.FC = () => {
                       setError(null);
                     }}
                     className={`py-2 rounded-lg text-xs font-black cursor-pointer ${
-                      teacherMode === 'login' ? 'bg-white dark:bg-[#131F2E] text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
+                      teacherMode === 'login' ? 'bg-white dark:bg-[#131F2E] text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     Đăng nhập GV
@@ -552,7 +497,7 @@ export const AuthGatePage: React.FC = () => {
                       setError(null);
                     }}
                     className={`py-2 rounded-lg text-xs font-black cursor-pointer ${
-                      teacherMode === 'register' ? 'bg-white dark:bg-[#131F2E] text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
+                      teacherMode === 'register' ? 'bg-white dark:bg-[#131F2E] text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     <Users className="inline h-3.5 w-3.5 mr-1" /> Đăng ký GV mới
@@ -561,7 +506,7 @@ export const AuthGatePage: React.FC = () => {
 
                 <form onSubmit={handleTeacherSubmit} className="space-y-3">
                   <div>
-                    <label htmlFor="auth-t-username" className="block text-xs font-black uppercase text-slate-500 mb-1">Tên đăng nhập</label>
+                    <label htmlFor="auth-t-username" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Tên đăng nhập</label>
                     <input
                       id="auth-t-username"
                       required
@@ -576,7 +521,7 @@ export const AuthGatePage: React.FC = () => {
                   </div>
                   {teacherMode === 'register' && (
                     <div>
-                      <label htmlFor="auth-t-display-name" className="block text-xs font-black uppercase text-slate-500 mb-1">Tên hiển thị</label>
+                      <label htmlFor="auth-t-display-name" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Tên hiển thị</label>
                       <input
                         id="auth-t-display-name"
                         required
@@ -589,7 +534,7 @@ export const AuthGatePage: React.FC = () => {
                     </div>
                   )}
                   <div>
-                    <label htmlFor="auth-t-password" className="block text-xs font-black uppercase text-slate-500 mb-1">Mật khẩu (≥ 8 ký tự)</label>
+                    <label htmlFor="auth-t-password" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Mật khẩu (≥ 8 ký tự)</label>
                     <input
                       id="auth-t-password"
                       required
@@ -603,7 +548,7 @@ export const AuthGatePage: React.FC = () => {
                   </div>
                   {teacherMode === 'register' && authConfig.requireTeacherInvite && (
                     <div>
-                      <label htmlFor="auth-t-invite-code" className="block text-xs font-black uppercase text-slate-500 mb-1">Mã mời Giáo viên</label>
+                      <label htmlFor="auth-t-invite-code" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Mã mời Giáo viên</label>
                       <input
                         id="auth-t-invite-code"
                         required
@@ -625,17 +570,7 @@ export const AuthGatePage: React.FC = () => {
                   </p>
                 </form>
 
-                {authConfig.demoAccountsEnabled && (
-                  <div className="rounded-2xl border-2 border-purple-200 dark:border-purple-800 bg-purple-50/70 dark:bg-purple-950/30 p-3 flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-slate-600 dark:text-slate-300">
-                      GV mẫu: <code className="font-mono font-black text-purple-700 dark:text-purple-300">gv</code> /{' '}
-                      <code className="font-mono font-black text-purple-700 dark:text-purple-300">gv123456</code>
-                    </span>
-                    <DuoButton type="button" size="sm" variant="blue" disabled={busy} onClick={() => handleDemoStaff('gv')}>
-                      Vào GV mẫu
-                    </DuoButton>
-                  </div>
-                )}
+                {demoLogin}
               </div>
             )}
 
@@ -650,7 +585,7 @@ export const AuthGatePage: React.FC = () => {
 
                 <form onSubmit={handleTeacherSubmit} className="space-y-3">
                   <div>
-                    <label htmlFor="auth-t-username" className="block text-xs font-black uppercase text-slate-500 mb-1">Tài khoản Admin</label>
+                    <label htmlFor="auth-t-username" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Tài khoản Admin</label>
                     <input
                       id="auth-t-username"
                       required
@@ -664,7 +599,7 @@ export const AuthGatePage: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label htmlFor="auth-t-password" className="block text-xs font-black uppercase text-slate-500 mb-1">Mật khẩu Admin</label>
+                    <label htmlFor="auth-t-password" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Mật khẩu Admin</label>
                     <input
                       id="auth-t-password"
                       required
@@ -682,17 +617,7 @@ export const AuthGatePage: React.FC = () => {
                   </DuoButton>
                 </form>
 
-                {authConfig.demoAccountsEnabled && (
-                  <div className="rounded-2xl border-2 border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-3 flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-slate-600 dark:text-slate-300">
-                      Admin mẫu: <code className="font-mono font-black text-amber-800 dark:text-amber-300">admin</code> /{' '}
-                      <code className="font-mono font-black text-amber-800 dark:text-amber-300">admin12345</code>
-                    </span>
-                    <DuoButton type="button" size="sm" variant="amber" disabled={busy} onClick={() => handleDemoStaff('admin')}>
-                      Vào Admin mẫu
-                    </DuoButton>
-                  </div>
-                )}
+                {demoLogin}
               </div>
             )}
           </div>

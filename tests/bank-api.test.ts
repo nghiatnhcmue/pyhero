@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { handleApi } from '../server/api.ts';
 import type { D1DatabaseLike } from '../server/d1Types.ts';
 import { createSqliteD1 } from '../server/sqliteAdapter.ts';
+import { TEST_ENV } from './support.ts';
 
 type Data = Record<string, any>;
 
@@ -17,7 +18,7 @@ async function call(method: string, url: string, token?: string, body?: unknown)
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const res = await handleApi(
     new Request(`http://localhost${url}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }),
-    { DB: db },
+    { DB: db, ...TEST_ENV },
   );
   return { status: res.status, data: (await res.json()) as Data };
 }
@@ -209,7 +210,8 @@ describe('Kho bài tập', () => {
     expect(res.data.students).toHaveLength(1);
     expect(Object.keys(res.data.students[0].results).sort()).toEqual(['b1-01', 'b2-16']);
     const codeUrl = `/api/teacher/assignments/${asg.id}/code?student=${a.studentId}&item=b2-16`;
-    expect((await call('GET', codeUrl, a.token)).data.code).toBe('print(3)');
+    // Bài đã đạt thì bản làm lại chưa đạt không ghi đè code
+    expect((await call('GET', codeUrl, a.token)).data.code).toBe('print(2)');
     expect((await call('GET', codeUrl, admin)).status).toBe(200);
     expect((await call('GET', codeUrl, b.token)).status).toBe(404);
     expect((await call('GET', codeUrl, a.studentToken)).status).toBe(403);
@@ -217,6 +219,37 @@ describe('Kho bài tập', () => {
 
     const login = await call('POST', '/api/student/login', undefined, { classCode: 'LOPA01', username: 'hs_moi', pin: '1234' });
     expect(login.data.progress.itemResults['b2-16'].passed).toBe(true);
+  });
+
+  it('học sinh mở lại được code đã nộp của mình, không xem được của bạn khác', async () => {
+    const result = { itemId: 'b2-16', passed: false, firstTry: false, attempts: 1, passedTests: 1, totalTests: 4 };
+    const sync = (token: string, itemResults: Data[]) =>
+      call('POST', '/api/student/sync', token, { xp: 1, completedNodes: {}, mistakeStats: {}, itemResults });
+    const mine = (token?: string, item = 'b2-16') => call('GET', `/api/student/item-code?item=${item}`, token);
+
+    expect((await mine(a.studentToken)).status).toBe(404);
+    await sync(a.studentToken, [{ ...result, code: 'print("của A")' }]);
+    expect((await mine(a.studentToken)).data.code).toBe('print("của A")');
+    // Lần đồng bộ sau không kèm code thì code cũ vẫn còn
+    await sync(a.studentToken, [{ ...result, attempts: 2 }]);
+    expect((await mine(a.studentToken)).data.code).toBe('print("của A")');
+    // Đạt bằng bản khác thì giữ bản đạt mới nhất
+    await sync(a.studentToken, [{ ...result, passed: true, passedTests: 4, code: 'print("đạt 1")' }]);
+    await sync(a.studentToken, [{ ...result, passed: true, passedTests: 4, code: 'print("đạt 2")' }]);
+    expect((await mine(a.studentToken)).data.code).toBe('print("đạt 2")');
+
+    // Bài Đội tuyển cũng được lưu, mã lạ thì bỏ qua
+    await sync(a.studentToken, [
+      { ...result, itemId: 'dt-tp01-a', passed: true, passedTests: 4, code: 'print("đội tuyển")' },
+      { ...result, itemId: 'dt-lạ', code: 'print("lạ")' },
+    ]);
+    expect((await mine(a.studentToken, 'dt-tp01-a')).data.code).toBe('print("đội tuyển")');
+    expect((await mine(a.studentToken, 'dt-lạ')).status).toBe(404);
+
+    expect((await mine(b.studentToken)).status).toBe(404);
+    expect((await mine(a.studentToken, 'b2-17')).status).toBe(404);
+    expect((await mine()).status).toBe(401);
+    expect((await mine(a.token)).status).toBe(403);
   });
 
   it('xóa bài đang giao thì ẩn khỏi kho nhưng lớp vẫn làm tiếp được; xóa lớp, giáo viên thì dọn dữ liệu', async () => {

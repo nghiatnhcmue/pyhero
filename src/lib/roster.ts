@@ -1,5 +1,9 @@
+import { fold } from './text.ts';
+
 /** Đọc danh sách học sinh giáo viên dán vào để tạo tài khoản cho cả lớp một lượt. */
 
+/** Lớp tự học dùng chung cho mọi người chưa vào lớp thầy cô: không thuộc riêng giáo viên nào */
+export const SELF_STUDY_CODE = 'TUHOC';
 export const PIN_FORMAT = /^[a-zA-Z0-9]{4,8}$/;
 export const STUDENT_USERNAME_FORMAT = /^[a-z0-9._-]{2,40}$/;
 
@@ -16,18 +20,9 @@ export interface RosterRow {
 
 const HEADER_CELL = /^(stt|tt|ho (va )?ten|ten hoc sinh|hoc sinh)$/;
 
-function stripDiacritics(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D');
-}
-
 /** "Nguyễn Minh An" → "annm": tên gọi rồi tới chữ cái đầu của họ và tên đệm. Trùng thì thêm số. */
 export function suggestUsername(displayName: string, taken: ReadonlySet<string>): string {
-  const words = stripDiacritics(displayName)
-    .toLowerCase()
+  const words = fold(displayName)
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
   const initials = words.slice(0, -1).map((w) => w[0]);
@@ -54,7 +49,7 @@ export function parseRoster(text: string, existingUsernames: Iterable<string>): 
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => ({ line, cells: splitCells(line) }));
-  if (rows.length > 0 && HEADER_CELL.test(stripDiacritics(rows[0].cells[0]).toLowerCase())) rows.shift();
+  if (rows.length > 0 && HEADER_CELL.test(fold(rows[0].cells[0]))) rows.shift();
 
   // Tên giáo viên tự đặt được ưu tiên, tên máy đặt phải tránh chúng ra
   const taken = new Set([...inClass, ...rows.map((r) => (r.cells[1] ?? '').toLowerCase()).filter(Boolean)]);

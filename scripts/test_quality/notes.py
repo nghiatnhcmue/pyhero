@@ -94,6 +94,10 @@ FIXED_VALUES = {
 
 # Điều kiện của lời giải mẫu chỉ nhận được một giá trị với mọi dữ liệu hợp lệ: {mã bài: {điều kiện: lý do}}
 ONE_SIDED = {
+    'pj-contacts-1': {"viec == 'tim'": 'tới bước 5 mới có lệnh lạ'},
+    'pj-contacts-2': {"viec == 'sua'": 'tới bước 5 mới có lệnh lạ'},
+    'pj-contacts-3': {"viec == 'dem'": 'tới bước 5 mới có lệnh lạ'},
+    'pj-contacts-4': {"viec == 'in'": 'tới bước 5 mới có lệnh lạ'},
     'u20-n5-boss': {
         'h': 'luôn tới được ô đích nên hàm trả về trước khi hàng đợi rỗng',
         'd > kc[i, j]': 'giá tính theo ô bước vào nên lần đầu tới mỗi ô đã là rẻ nhất',

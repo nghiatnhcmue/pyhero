@@ -39,6 +39,7 @@ async function seedDatabase(db: D1DatabaseLike, forceReset: boolean): Promise<vo
     await db.batch([
       db.prepare("DELETE FROM boss_submissions WHERE id = 'bs_demo_u1' OR student_id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
       db.prepare("DELETE FROM item_results WHERE student_id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
+      db.prepare("DELETE FROM questions WHERE student_id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
       db.prepare("DELETE FROM student_progress WHERE student_id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
       db.prepare("DELETE FROM sessions WHERE subject_id IN ('t_demo_admin', 't_demo_gv', 'st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
       db.prepare("DELETE FROM students WHERE id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
@@ -174,18 +175,11 @@ async function seedDatabase(db: D1DatabaseLike, forceReset: boolean): Promise<vo
   await db.batch(statements);
 }
 
-export function revokeDemoSessionStatements(db: D1DatabaseLike) {
-  return DEMO_ACCOUNT_IDS.map((id) => db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(id));
-}
-
-/**
- * Tài khoản mẫu bị tắt bằng biến môi trường thì không có lượt lưu cấu hình nào để thu hồi phiên,
- * nên lần gọi API đầu tiên sau khi khởi động phải tự dọn các phiên mẫu còn mở.
- */
+/** Cơ sở dữ liệu từng có tài khoản mẫu mà nay không bật nữa thì lần gọi API đầu tiên phải dọn các phiên mẫu còn mở. */
 export function revokeDemoSessionsOnce(db: D1DatabaseLike): Promise<void> {
   if (!revokeMemo.has(db)) {
     const p = db
-      .batch(revokeDemoSessionStatements(db))
+      .batch(DEMO_ACCOUNT_IDS.map((id) => db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(id)))
       .then(() => undefined)
       .catch((err) => {
         revokeMemo.delete(db);

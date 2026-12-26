@@ -3,14 +3,13 @@ import { Copy, Download, KeyRound, Pencil, Trash2, UserPlus } from 'lucide-react
 import { ApiHttpError, apiClient, type ClassDashboard, type ClassDashboardStudent } from '../../lib/apiClient.ts';
 import { copyText } from '../../lib/clipboard.ts';
 import { csvText, downloadCsv } from '../../lib/csv.ts';
-import { parseRoster } from '../../lib/roster.ts';
+import { parseRoster, SELF_STUDY_CODE } from '../../lib/roster.ts';
 import { randomPin } from '../../lib/secrets.ts';
 import { StudentAvatarMedallion } from '../icons/HeroAvatars.tsx';
 import { ConfirmDialog, Dialog, DialogHeader } from '../ui/Dialog.tsx';
 import { DuoButton } from '../ui/DuoButton.tsx';
 import { ToggleSwitch } from '../ui/ToggleSwitch.tsx';
 
-const SELF_STUDY_CODE = 'TUHOC';
 const FIELD =
   'w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3.5 py-2.5 text-sm font-bold';
 const SECTION = 'rounded-2xl border-2 border-slate-200 dark:border-slate-800 p-4 space-y-3';
@@ -213,7 +212,7 @@ export const ClassStudentsTab: React.FC<ClassStudentsTabProps> = ({
         {rows.length > 0 && (
           <div className="max-h-64 overflow-auto rounded-xl border-2 border-slate-100 dark:border-slate-800">
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-white dark:bg-[#131F2E] text-slate-500">
+              <thead className="sticky top-0 bg-white dark:bg-[#131F2E] text-slate-500 dark:text-slate-400">
                 <tr>
                   <th className="px-3 py-2 font-black">Họ và tên</th>
                   <th className="px-3 py-2 font-black">Tên đăng nhập</th>
@@ -231,7 +230,7 @@ export const ClassStudentsTab: React.FC<ClassStudentsTabProps> = ({
                       </td>
                       <td className="px-3 py-2 font-mono">{r.username}</td>
                       <td className="px-3 py-2 font-mono">
-                        {r.pin || <span className="font-sans text-slate-500">tự tạo</span>}
+                        {r.pin || <span className="font-sans text-slate-500 dark:text-slate-400">tự tạo</span>}
                       </td>
                     </tr>
                   );

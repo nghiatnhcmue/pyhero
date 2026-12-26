@@ -9,7 +9,7 @@ export const unit12: CurriculumUnit = {
   tinHoc10Ref: 'Tin học 11: Kết nối tri thức Bài 17 (mảng một chiều và hai chiều)',
   theme: {
     accentHex: '#3B82F6',
-    bgClass: 'from-blue-500 to-indigo-600',
+    bgClass: 'from-blue-600 to-indigo-600',
     borderClass: 'border-blue-600',
     badgeClass: 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300',
   },

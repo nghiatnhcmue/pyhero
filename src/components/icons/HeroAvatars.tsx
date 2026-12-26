@@ -27,7 +27,7 @@ export const StudentAvatarMedallion: React.FC<{
           className="h-full w-full object-contain select-none"
         />
       ) : (
-        <span className="text-[10px] font-black text-slate-800">Bibi</span>
+        <span className="text-2xs font-black text-slate-800">Bibi</span>
       )}
     </div>
   );

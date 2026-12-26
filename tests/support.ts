@@ -6,6 +6,10 @@ import { setGoogleJwksFetcherForTests, type GoogleJwk } from '../server/googleAu
 /** Phản hồi API trong test đọc tự do, không khai báo kiểu từng trường */
 export type Data = Record<string, any>;
 
+/** Test dùng tài khoản mẫu như máy chủ chạy thử. Muốn giống trang thật thì gọi với env: ON_WEB. */
+export const TEST_ENV: Partial<Env> = { DEMO_ACCOUNTS: '1' };
+export const ON_WEB: Partial<Env> = { DEMO_ACCOUNTS: undefined };
+
 export async function apiCall(
   db: D1DatabaseLike,
   path: string,
@@ -19,7 +23,7 @@ export async function apiCall(
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
-  const res = await handleApi(req, { DB: db, ...opts.env });
+  const res = await handleApi(req, { DB: db, ...TEST_ENV, ...opts.env });
   return { status: res.status, data: (await res.json()) as Data };
 }
 

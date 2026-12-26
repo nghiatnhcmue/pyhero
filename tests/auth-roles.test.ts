@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { D1DatabaseLike, Env } from '../server/d1Types.ts';
 import { setGoogleJwksFetcherForTests } from '../server/googleAuth.ts';
 import { createSqliteD1 } from '../server/sqliteAdapter.ts';
-import { apiCall, makeSignedGoogleJwt } from './support.ts';
+import { ON_WEB, apiCall, makeSignedGoogleJwt } from './support.ts';
 
 describe('PyHero Roles (Admin, GV, HS) & Google OAuth', () => {
   afterEach(() => {
@@ -225,32 +225,20 @@ describe('PyHero Roles (Admin, GV, HS) & Google OAuth', () => {
     expect(demoDash.status).toBe(200);
     expect((demoDash.data.students as unknown[]).length).toBe(3);
 
-    // 4. Admin can update runtime settings in D1 (invite code + demo visibility)
+    // 4. Admin can update runtime settings in D1 (invite code)
     const getCfg = await apiCall(db, '/api/admin/settings', { token: adminToken });
     expect(getCfg.status).toBe(200);
 
     const putCfg = await apiCall(db, '/api/admin/settings', {
       method: 'PUT',
       token: adminToken,
-      body: { teacherInviteCode: 'VIP2026', demoAccountsEnabled: false },
+      body: { teacherInviteCode: 'VIP2026' },
     });
     expect(putCfg.status).toBe(200);
 
     const updatedAuthCfg = await apiCall(db, '/api/auth/config');
     expect(updatedAuthCfg.status).toBe(200);
-    expect(updatedAuthCfg.data.demoAccountsEnabled).toBe(false);
     expect(updatedAuthCfg.data.requireTeacherInvite).toBe(true);
-
-    // Khi tắt tài khoản mẫu thì mật khẩu mẫu admin/gv/hs phải bị chặn đăng nhập
-    expect(
-      (await apiCall(db, '/api/auth/admin/login', { method: 'POST', body: { username: 'admin', password: 'admin12345' } })).status,
-    ).toBe(403);
-    expect(
-      (await apiCall(db, '/api/auth/teacher/login', { method: 'POST', body: { username: 'gv', password: 'gv123456' } })).status,
-    ).toBe(403);
-    expect(
-      (await apiCall(db, '/api/student/login', { method: 'POST', body: { classCode: 'DEMO10', username: 'hs', pin: '1234' } })).status,
-    ).toBe(403);
 
     const blockedReg = await apiCall(db, '/api/auth/teacher/register', {
       method: 'POST',
@@ -573,15 +561,55 @@ describe('Bảo vệ tài khoản và dữ liệu dùng chung', () => {
     expect((await register('MA-MOI-DUNG')).status).toBe(429);
   });
 
-  it('tắt tài khoản mẫu bằng biến môi trường thì phiên mẫu đang mở bị thu hồi', async () => {
-    // Admin từng lưu cấu hình lúc tài khoản mẫu còn bật: biến môi trường vẫn phải có tác dụng
-    const saved = await apiCall(db, '/api/admin/settings', { method: 'PUT', token: admin.token, body: { demoAccountsEnabled: true } });
-    expect(saved.data.settings).toMatchObject({ demoAccountsEnabled: true });
+  it('trang thật mới tinh không tạo tài khoản mẫu nào', async () => {
+    const web = createSqliteD1(':memory:');
+    const config = await apiCall(web, '/api/auth/config', { env: ON_WEB });
+    expect(config.data.demoAccountsEnabled).toBe(false);
+    const rows = await web.prepare('SELECT (SELECT COUNT(*) FROM teachers) + (SELECT COUNT(*) FROM students) AS n').first<{ n: number }>();
+    expect(rows?.n).toBe(0);
+  });
+
+  it('trang thật còn sót dữ liệu mẫu thì không ai vào được bằng tài khoản mẫu hay lớp mẫu', async () => {
+    const google = await makeSignedGoogleJwt(
+      {
+        iss: 'https://securetoken.google.com/on-tap-nghiaedu-tin-hoc',
+        aud: 'on-tap-nghiaedu-tin-hoc',
+        sub: 'nguoi-la',
+        email: 'admin@pyhero.edu.vn',
+        email_verified: true,
+        name: 'Người lạ',
+        exp: Math.floor(Date.now() / 1000) + 300,
+      },
+      'fb-kid-mau',
+    );
+    setGoogleJwksFetcherForTests(async () => [google.jwk]);
+    const post = (path: string, body: unknown) => apiCall(db, path, { method: 'POST', env: ON_WEB, body });
+
     expect(await roleOf(admin.token)).toBe('admin');
-    expect(await roleOf(admin.token, { DISABLE_DEMO_ACCOUNTS: '1' })).toBeNull();
-    const env: Partial<Env> = { DISABLE_DEMO_ACCOUNTS: '1' };
-    const login = await apiCall(db, '/api/auth/admin/login', { method: 'POST', env, body: { username: 'admin', password: 'admin12345' } });
-    expect(login.status).not.toBe(200);
+    expect(await roleOf(admin.token, ON_WEB)).toBeNull();
+    expect((await post('/api/auth/admin/login', { username: 'admin', password: 'admin12345' })).status).toBe(403);
+    expect((await post('/api/auth/teacher/login', { username: 'gv', password: 'gv123456' })).status).toBe(403);
+    expect((await post('/api/student/login', { classCode: 'DEMO10', username: 'hs', pin: '1234' })).status).toBe(401);
+    // Email của tài khoản mẫu không thuộc về ai, nên có tài khoản Google trùng email cũng không được vào
+    expect((await post('/api/auth/google', { idToken: google.token, role: 'admin' })).status).toBe(403);
+    const join = { displayName: 'Người lạ', username: 'nguoi_la', pin: '2468' };
+    expect((await post('/api/student/join', { ...join, classCode: 'DEMO10' })).status).toBe(404);
+    expect((await db.prepare('SELECT COUNT(*) AS n FROM sessions').first<{ n: number }>())?.n).toBe(0);
+  });
+
+  it('Admin của trang thật không bật lại và không tạo lại được tài khoản mẫu', async () => {
+    const real = await apiCall(db, '/api/admin/teachers', {
+      method: 'POST',
+      token: admin.token,
+      body: { username: 'admin_that', displayName: 'Admin thật', password: 'mat-khau-that-1', isAdmin: true },
+    });
+    expect(real.status).toBe(201);
+    const login = await apiCall(db, '/api/auth/admin/login', { method: 'POST', env: ON_WEB, body: { username: 'admin_that', password: 'mat-khau-that-1' } });
+    const token = login.data.token as string;
+    const saved = await apiCall(db, '/api/admin/settings', { method: 'PUT', env: ON_WEB, token, body: { demoAccountsEnabled: true } });
+    expect(saved.data.settings.demoAccountsEnabled).toBe(false);
+    expect((await apiCall(db, '/api/admin/reset-demo', { method: 'POST', env: ON_WEB, token })).status).toBe(404);
+    expect((await apiCall(db, '/api/admin/teachers/t_demo_admin', { method: 'DELETE', env: ON_WEB, token })).status).toBe(200);
   });
 
   it('khôi phục dữ liệu mẫu xóa hết bài giao, đề thi và kết quả của lớp mẫu, không đụng lớp khác', async () => {

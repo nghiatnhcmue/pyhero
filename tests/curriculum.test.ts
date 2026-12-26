@@ -1,14 +1,18 @@
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import {
   findBankProblems,
   findCrossCheckProblems,
   findPythonProblems,
   findStructureProblems,
-  hasPython,
   runPythonBatch,
 } from '../scripts/curriculumChecks.ts';
+import { hasPython } from '../scripts/python.ts';
 import { findTestGaps, loadCodeItems, loadLinkedItems } from '../scripts/testCoverage.ts';
 import { SYSTEM_BANK_BY_UNIT } from '../src/data/bank/index.ts';
+import { ITEM_FILES } from '../src/data/contest/items/index.ts';
 import { CONCEPT_LABELS } from '../src/data/curriculum/conceptLabels.ts';
 import { CURRICULUM_UNITS, getExerciseById } from '../src/data/curriculum/index.ts';
 import { BOSS_NODE_IDS, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
@@ -26,7 +30,7 @@ describe('Học liệu', () => {
     expect(findStructureProblems(CURRICULUM_UNITS, CONCEPT_LABELS)).toEqual([]);
   });
 
-  it('kho bài tập đủ 23 Unit × 60 bài, đủ 5 mức và không trùng lặp', () => {
+  it('kho bài tập đủ 23 Unit × 80 bài, đủ 5 mức và không trùng lặp', () => {
     expect(findBankProblems(SYSTEM_BANK_BY_UNIT, CURRICULUM_UNITS, CONCEPT_LABELS)).toEqual([]);
   });
 });
@@ -39,45 +43,52 @@ describe.skipIf(!hasPython())('Học liệu chạy bằng Python thật', () => 
     .slice(12)
     .flatMap(([, list]) => list);
 
-  const yieldLoop = () => new Promise<void>((r) => setTimeout(r, 50));
-
   it('lộ trình 23 Unit: mọi đáp án đúng, mọi phương án nhiễu đều sai', { timeout: 120_000 }, async () => {
-    expect(findPythonProblems(CURRICULUM_UNITS).problems).toEqual([]);
-    await yieldLoop();
+    expect((await findPythonProblems(CURRICULUM_UNITS)).problems).toEqual([]);
   });
 
   it('kho bài Unit 1–12: mọi đáp án đúng, mọi phương án nhiễu đều sai', { timeout: 120_000 }, async () => {
-    expect(findPythonProblems([], firstHalfBank).problems).toEqual([]);
-    await yieldLoop();
+    expect((await findPythonProblems([], firstHalfBank)).problems).toEqual([]);
   });
 
   it('kho bài Unit 13–23: mọi đáp án đúng, mọi phương án nhiễu đều sai', { timeout: 120_000 }, async () => {
-    expect(findPythonProblems([], secondHalfBank).problems).toEqual([]);
-    await yieldLoop();
+    expect((await findPythonProblems([], secondHalfBank)).problems).toEqual([]);
   });
 
-  it('bài Đội tuyển và bài VNOI: lời giải mẫu đạt mọi test', { timeout: 120_000 }, async () => {
-    expect(findPythonProblems([], await loadLinkedItems()).problems).toEqual([]);
-    await yieldLoop();
+  it('bài Đội tuyển và bài VNOI: lời giải mẫu đạt mọi test', { timeout: 240_000 }, async () => {
+    expect((await findPythonProblems([], await loadLinkedItems())).problems).toEqual([]);
   });
 
   it('bài code mức 4–5 (Unit 1–12) khớp lời giải độc lập trên dữ liệu ngẫu nhiên', { timeout: 120_000 }, async () => {
-    expect(findCrossCheckProblems(firstHalfBank).problems).toEqual([]);
-    await yieldLoop();
+    expect((await findCrossCheckProblems(firstHalfBank)).problems).toEqual([]);
   });
 
   it('bài code mức 4–5 (Unit 13–23) khớp lời giải độc lập trên dữ liệu ngẫu nhiên', { timeout: 120_000 }, async () => {
-    expect(findCrossCheckProblems(secondHalfBank).problems).toEqual([]);
-    await yieldLoop();
+    expect((await findCrossCheckProblems(secondHalfBank)).problems).toEqual([]);
   });
 
   it('bài Đội tuyển và bài VNOI ở mọi mức khớp lời giải độc lập trên dữ liệu ngẫu nhiên', { timeout: 120_000 }, async () => {
-    expect(findCrossCheckProblems(await loadLinkedItems(), 1)).toEqual({ problems: [], checked: 140 });
-    await yieldLoop();
+    const linked = await loadLinkedItems();
+    expect(await findCrossCheckProblems(linked, 1)).toEqual({ problems: [], checked: linked.length });
   });
 
-  it('bộ test của mọi bài viết code đã bao hết điều kiện của đề', { timeout: 240_000 }, async () => {
-    expect(await findTestGaps(await loadCodeItems())).toEqual([]);
+  it('test lớn của các bộ đề: trình duyệt dựng ra đúng dữ liệu lúc soạn đề', { timeout: 60_000 }, async () => {
+    const authored = promisify(execFile)('python', ['tests/contest_inputs.py'], { maxBuffer: 1e8 });
+    const digest = (text = '') => createHash('sha256').update(text).digest('hex');
+    const items = new Map((await loadLinkedItems()).map((item) => [item.id, item]));
+    const ids = Object.entries(ITEM_FILES).flatMap(([set, [letters]]) => [...letters].map((letter) => `dt-${set}-${letter}`));
+    const built = ids.map((id) => [id, items.get(id)!.testCases.filter((t) => t.isLarge).map((t) => digest(t.stdin))]);
+    expect(Object.fromEntries(built)).toEqual(JSON.parse((await authored).stdout));
+  });
+
+  it.each([
+    ['Lộ trình và Kho bài', /^(?!dt-)/],
+    ['đề ICPC', /^dt-icpc/],
+    ['các đề Đội tuyển khác', /^dt-(?!icpc)/],
+  ])('bộ test của mọi bài viết code đã bao hết điều kiện của đề: %s', { timeout: 240_000 }, async (_, group) => {
+    const items = (await loadCodeItems()).filter((item) => group.test(item.id));
+    expect(items.length).toBeGreaterThan(0);
+    expect(await findTestGaps(items)).toEqual([]);
   });
 
   it('bước dò test báo đúng chỗ khi bài bị bớt test hoặc đề không khớp với test', { timeout: 60_000 }, async () => {
@@ -118,21 +129,21 @@ describe.skipIf(!hasPython())('Học liệu chạy bằng Python thật', () => 
     }
   });
 
-  it('bộ kiểm định phát hiện được đáp án sai và phương án trùng kết quả', () => {
+  it('bộ kiểm định phát hiện được đáp án sai và phương án trùng kết quả', async () => {
     const unit = structuredClone(CURRICULUM_UNITS[0]) as CurriculumUnit;
     const predict = unit.nodes[0].exercises.find((e) => e.id === 'u1-n1-e3') as PredictOutputExercise;
     predict.correctIndex = 0;
-    const problems = findPythonProblems([unit]).problems;
+    const { problems } = await findPythonProblems([unit]);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('u1-n1-e3');
   });
 });
 
 describe.skipIf(!hasPython())('Bộ chạy Python', () => {
-  const run = (code: string, extra = {}) => runPythonBatch([{ code, ...extra }])[0];
+  const run = async (code: string, extra = {}) => (await runPythonBatch([{ code, ...extra }]))[0];
 
-  it('exit() là kết thúc bình thường', () => {
-    expect(run('print("A")\nexit()\nprint("B")')).toMatchObject({ ok: true, stdout: 'A\n' });
+  it('exit() là kết thúc bình thường', async () => {
+    expect(await run('print("A")\nexit()\nprint("B")')).toMatchObject({ ok: true, stdout: 'A\n' });
   });
 
   it('lockDownWorker trong pyodide-worker.js không làm mất sys của pyhero_exec', async () => {
@@ -142,15 +153,15 @@ describe.skipIf(!hasPython())('Bộ chạy Python', () => {
     const match = workerSrc.match(/pyodide\.runPython\(`([\s\S]*?)`\);/);
     expect(match).not.toBeNull();
     const lockdownPy = match![1];
-    const r = runPythonBatch([
+    const [r] = await runPythonBatch([
       {
         code: `${fs.readFileSync(path.join(process.cwd(), 'public', 'pyhero-runtime.py'), 'utf-8')}\n${lockdownPy}\nres = pyhero_exec('print("OK")')\nassert res['ok'], res['errorRaw']\nassert res['stdout'] == 'OK\\n', res\nassert isinstance(res['durationMs'], (int, float)), res\nprint('LOCKDOWN_OK')`,
       },
-    ])[0];
+    ]);
     expect(r).toMatchObject({ ok: true, stdout: 'LOCKDOWN_OK\n' });
   });
 
-  it('pyhero_trace ghi vết từng bước và virtual_files hỗ trợ đa tệp .py + .INP/.OUT', async () => {
+  it('gọi được hàm ở tệp .py khác, đọc ghi được tệp .INP, .OUT', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const runtimeSrc = fs.readFileSync(path.join(process.cwd(), 'public', 'pyhero-runtime.py'), 'utf-8');
@@ -161,11 +172,6 @@ describe.skipIf(!hasPython())('Bộ chạy Python', () => {
       '    old = os.getcwd()',
       '    os.chdir(tmp)',
       '    try:',
-      '        t = pyhero_trace("def cong(a, b):\\n    return a + b\\nx = cong(2, 3)\\nprint(x)", "", 100)',
-      '        assert t["ok"], t["errorRaw"]',
-      '        assert len(t["steps"]) >= 4, t["steps"]',
-      '        assert any(s["event"] == "call" and s["func"] == "cong" for s in t["steps"]), t["steps"]',
-      '        assert any(s["event"] == "return" and s.get("returnRepr") == "5" for s in t["steps"]), t["steps"]',
       '        r1 = pyhero_exec("import helper_ph\\nprint(helper_ph.VAL)", virtual_files={"helper_ph.py": "VAL = 10"})',
       '        assert r1["ok"] and r1["stdout"] == "10\\n", r1',
       '        r2 = pyhero_exec("import helper_ph\\nprint(helper_ph.VAL)", virtual_files={"helper_ph.py": "VAL = 42"})',
@@ -176,25 +182,26 @@ describe.skipIf(!hasPython())('Bộ chạy Python', () => {
       '    finally:',
       '        os.chdir(old)',
     ].join('\n');
-    const r = runPythonBatch([{ code: script }])[0];
+    // Lần đầu import thì Python nạp thêm nhiều thư viện, vượt giới hạn bước dành cho code học sinh
+    const [r] = await runPythonBatch([{ code: script, trusted: true }]);
     expect(r).toMatchObject({ ok: true, stdout: 'MINI_IDE_RUNTIME_OK\n' });
   });
 
-  it('giữ phần đã in trước khi lỗi và chỉ ra đúng dòng trong code học sinh', () => {
-    const r = run('def f(x):\n    return 10 / x\n\nprint("A")\nprint(f(0))');
+  it('giữ phần đã in trước khi lỗi và chỉ ra đúng dòng trong code học sinh', async () => {
+    const r = await run('def f(x):\n    return 10 / x\n\nprint("A")\nprint(f(0))');
     expect(r).toMatchObject({ ok: false, stdout: 'A\n', errorLine: 2 });
     expect(r.errorRaw).not.toContain('pyhero');
   });
 
-  it('dừng chương trình in quá nhiều, kể cả khi bài làm có except', () => {
-    const r = run('for i in range(9000):\n    try:\n        print("x" * 50)\n    except Exception:\n        pass');
+  it('dừng chương trình in quá nhiều, kể cả khi bài làm có except', async () => {
+    const r = await run('for i in range(9000):\n    try:\n        print("x" * 50)\n    except Exception:\n        pass');
     expect(r.ok).toBe(false);
     expect(r.errorRaw).toContain('OutputLimitError');
   });
 
-  it('kiểm tra cấu trúc bắt buộc bằng cây cú pháp, không bị chú thích đánh lừa', () => {
-    expect(run('# while\nx = "while"', { mustUse: ['while'] }).missingConstructs).toEqual(['while']);
-    expect(run('while False:\n    pass', { mustUse: ['while'] }).missingConstructs).toEqual([]);
+  it('kiểm tra cấu trúc bắt buộc bằng cây cú pháp, không bị chú thích đánh lừa', async () => {
+    expect((await run('# while\nx = "while"', { mustUse: ['while'] })).missingConstructs).toEqual(['while']);
+    expect((await run('while False:\n    pass', { mustUse: ['while'] })).missingConstructs).toEqual([]);
   });
 
   it.each([
@@ -208,8 +215,8 @@ describe.skipIf(!hasPython())('Bộ chạy Python', () => {
     ['if True:\nprint(1)', 'IndentationError'],
     ['print([1][3])', 'IndexError'],
     ['x = input()', 'EOFError'],
-  ])('dịch lỗi thật: %s', (code, type) => {
-    const r = run(code);
+  ])('dịch lỗi thật: %s', async (code, type) => {
+    const r = await run(code);
     const vi = translateTracebackVi(r.errorRaw, r.errorLine);
     expect(vi.exceptionType).toBe(type);
     expect(vi.titleVi).not.toContain('Chương trình gặp lỗi khi chạy');

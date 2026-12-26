@@ -16,25 +16,20 @@ import {
 import { contestApi, teacherClasses } from '../../lib/contest/contestApi.ts';
 import { oiScore } from '../../lib/contest/scoring.ts';
 import { csvText, downloadCsv } from '../../lib/csv.ts';
-import { formatDateTime } from '../contest/contestUi.tsx';
+import { formatDateTime } from '../../lib/dates.ts';
+import { fold } from '../../lib/text.ts';
+import { formatPoints } from '../contest/contestUi.tsx';
 import { DuoButton } from '../ui/DuoButton.tsx';
 
 type Section = 'assign' | 'list' | 'compose';
 
 const PANEL = 'rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]';
 const INPUT = 'w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-semibold';
-const LABEL = 'block text-[11px] font-black uppercase text-slate-500 mb-1';
+const LABEL = 'block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1';
 
 const CATALOG: ContestSet[] = [...ORIGINAL_CONTEST_SETS, ...REAL_CONTEST_SETS];
 const PROBLEM_INDEX = buildProblemIndex(CATALOG);
 const GRADED_CATALOG = CATALOG.filter((s) => s.problems.some((p) => p.itemId));
-
-const fold = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase();
 
 /** Giá trị cho ô datetime-local (giờ máy) ↔ ISO */
 const toLocalInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
@@ -83,10 +78,11 @@ const Scoreboard: React.FC<{ token: string; assignment: ContestAssignmentInfo }>
   }, [token, assignment.id, reload]);
 
   const set = assignment.set;
-  const cell = (r: ScoreboardRow, i: number): string => {
+  /** Trên trang điểm lẻ viết 4,5. Tệp CSV giữ dạng 4.5 cho phần mềm bảng tính. */
+  const cell = (r: ScoreboardRow, i: number, show = formatPoints): string => {
     const p = r.result?.problems[i];
     if (!p || !set.problems[i].itemId) return '';
-    if (set.scoring === 'oi') return p.attempts ? String(oiScore(set.problems[i].points, p)) : '';
+    if (set.scoring === 'oi') return p.attempts ? show(oiScore(set.problems[i].points, p)) : '';
     if (p.solvedAtMin !== null) return `+${p.wrongBefore || ''} (${p.solvedAtMin}')`;
     return p.wrongBefore ? `-${p.wrongBefore}` : '';
   };
@@ -99,7 +95,7 @@ const Scoreboard: React.FC<{ token: string; assignment: ContestAssignmentInfo }>
       r.rank ?? '',
       csvText(r.displayName),
       statusOf(r),
-      ...set.problems.map((_, i) => cell(r, i)),
+      ...set.problems.map((_, i) => cell(r, i, String)),
       r.result ? (set.scoring === 'oi' ? r.result.score : r.result.solved) : '',
       ...(set.scoring === 'icpc' ? [r.result?.penaltyMin ?? ''] : []),
     ]);
@@ -107,7 +103,7 @@ const Scoreboard: React.FC<{ token: string; assignment: ContestAssignmentInfo }>
   };
 
   const errorLine = <ErrorLine text={error && `Chưa tải được bảng điểm: ${error}`} onRetry={() => setReload((n) => n + 1)} />;
-  if (!rows) return error ? errorLine : <div className="text-sm font-bold text-slate-500">Đang tải bảng điểm…</div>;
+  if (!rows) return error ? errorLine : <div className="text-sm font-bold text-slate-500 dark:text-slate-400">Đang tải bảng điểm…</div>;
   return (
     <div className="space-y-2">
       {errorLine}
@@ -122,7 +118,7 @@ const Scoreboard: React.FC<{ token: string; assignment: ContestAssignmentInfo }>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-[11px] uppercase text-slate-500">
+            <tr className="text-left text-2xs uppercase text-slate-500 dark:text-slate-400">
               <th className="py-1.5 pr-2">#</th>
               <th className="py-1.5 pr-3">Học sinh</th>
               {set.problems.map((p) => (
@@ -146,16 +142,16 @@ const Scoreboard: React.FC<{ token: string; assignment: ContestAssignmentInfo }>
                   </td>
                 ))}
                 <td className="py-1.5 pr-2 font-black tabular-nums">
-                  {r.result ? (set.scoring === 'oi' ? `${r.result.score}/${r.result.maxScore}` : r.result.solved) : ''}
+                  {r.result ? (set.scoring === 'oi' ? `${formatPoints(r.result.score)}/${formatPoints(r.result.maxScore)}` : r.result.solved) : ''}
                 </td>
                 {set.scoring === 'icpc' && <td className="py-1.5 pr-2 tabular-nums">{r.result?.penaltyMin ?? ''}</td>}
-                <td className="py-1.5 text-xs font-bold text-slate-500 whitespace-nowrap">{statusOf(r)}</td>
+                <td className="py-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{statusOf(r)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="text-xs font-semibold text-slate-500">
+      <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
         Việc chấm diễn ra trên máy học sinh, nên bảng điểm này hợp để luyện tập, không nên dùng làm điểm kiểm tra chính thức.
       </p>
     </div>
@@ -316,11 +312,11 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
         <Trophy className="h-6 w-6 shrink-0 text-violet-600" />
         <div>
           <h2 className="text-lg font-black">Đội tuyển</h2>
-          <p className="text-xs font-semibold text-slate-500">Giao bộ đề tính giờ cho lớp và xem bảng điểm. Học sinh nộp code hoặc tệp .py theo tên bài.</p>
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Giao bộ đề tính giờ cho lớp và xem bảng điểm. Học sinh nộp code hoặc tệp .py theo tên bài.</p>
         </div>
       </div>
 
-      <div role="tablist" className="flex gap-2 overflow-x-auto">
+      <div role="tablist" className="flex flex-wrap gap-2">
         {(
           [
             ['assign', 'Giao đề'],
@@ -396,16 +392,16 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
             </label>
           </div>
           {chosenSet && (
-            <p className="text-xs font-semibold text-slate-500">
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               Mỗi em có {chosenSet.durationMin} phút tính từ lúc bấm bắt đầu, nhưng không quá giờ đóng. Mỗi em làm một lần.
             </p>
           )}
           <div>
             <span className={LABEL}>Lớp</span>
             {classes === null ? (
-              <div className="text-sm font-bold text-slate-500">{loadError ? 'Chưa tải được danh sách lớp.' : 'Đang tải lớp…'}</div>
+              <div className="text-sm font-bold text-slate-500 dark:text-slate-400">{loadError ? 'Chưa tải được danh sách lớp.' : 'Đang tải lớp…'}</div>
             ) : classes.length === 0 ? (
-              <div className="text-sm font-bold text-slate-500">Bạn chưa có lớp nào.</div>
+              <div className="text-sm font-bold text-slate-500 dark:text-slate-400">Bạn chưa có lớp nào.</div>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {classes.map((c) => (
@@ -416,7 +412,7 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
                       checked={classIds.includes(c.id)}
                       onChange={(e) => setClassIds((ids) => (e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id)))}
                     />
-                    {c.name} <span className="text-xs text-slate-500">({c.studentCount} HS)</span>
+                    {c.name} <span className="text-xs text-slate-500 dark:text-slate-400">({c.studentCount} HS)</span>
                   </label>
                 ))}
               </div>
@@ -426,7 +422,7 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
             <input type="checkbox" className="mt-1 h-4 w-4 accent-violet-600" checked={hideResults} onChange={(e) => setHideResults(e.target.checked)} />
             <span>
               Ẩn kết quả chấm với học sinh đến khi kết thúc bài thi
-              <span className="block text-xs font-semibold text-slate-500">Giống phòng thi thật. Bảng điểm của giáo viên vẫn cập nhật sau mỗi lần nộp.</span>
+              <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400">Giống phòng thi thật. Bảng điểm của giáo viên vẫn cập nhật sau mỗi lần nộp.</span>
             </span>
           </label>
           {assignMsg && (
@@ -450,13 +446,13 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
       {section === 'list' && (
         <div className="space-y-3">
           <ErrorLine text={listError} />
-          {assignments?.length === 0 && <div className={`${PANEL} p-6 text-sm font-bold text-slate-500`}>Chưa giao đề nào.</div>}
+          {assignments?.length === 0 && <div className={`${PANEL} p-6 text-sm font-bold text-slate-500 dark:text-slate-400`}>Chưa giao đề nào.</div>}
           {(assignments ?? []).map((a) => (
             <div key={a.id} className={`${PANEL} p-4 space-y-3`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-black">{a.title}</div>
-                  <div className="text-xs font-semibold text-slate-500">
+                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     {a.classroomName} • {a.set.problems.length} bài, {a.set.durationMin} phút, {a.set.scoring === 'oi' ? 'OI' : 'ICPC'}
                     {a.hideResults ? ' • ẩn kết quả' : ''} • {a.opensAt ? `mở ${formatDateTime(a.opensAt)}` : 'mở ngay'}
                     {a.closesAt ? ` • đóng ${formatDateTime(a.closesAt)}` : ''}
@@ -523,7 +519,7 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
               <span className={LABEL}>
                 Bài trong đề ({cProblems.length}/{MAX_TEACHER_SET_PROBLEMS})
               </span>
-              {cProblems.length === 0 && <div className="text-sm font-semibold text-slate-500">Chọn bài ở danh sách bên cạnh.</div>}
+              {cProblems.length === 0 && <div className="text-sm font-semibold text-slate-500 dark:text-slate-400">Chọn bài ở danh sách bên cạnh.</div>}
               <ol className="space-y-2">
                 {cProblems.map((p, i) => (
                   <li key={p.itemId} className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-slate-200 dark:border-slate-700 px-3 py-2">
@@ -532,8 +528,9 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
                     {cScoring === 'oi' && (
                       <input
                         type="number"
-                        min={1}
+                        min={0.25}
                         max={1000}
+                        step={0.25}
                         value={p.points}
                         aria-label="Điểm"
                         onChange={(e) => setCProblems((ps) => ps.map((x, k) => (k === i ? { ...x, points: Number(e.target.value) } : x)))}
@@ -550,7 +547,7 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
                       type="button"
                       aria-label="Bỏ bài"
                       onClick={() => setCProblems((ps) => ps.filter((_, k) => k !== i))}
-                      className="p-1 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                      className="p-1 rounded-lg text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -588,7 +585,7 @@ export const TeacherContestPanel: React.FC<{ token: string }> = ({ token }) => {
                   {sets.map((s) => (
                     <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="font-bold">
-                        {s.title} <span className="text-xs text-slate-500">({s.problems.length} bài, {s.durationMin} phút)</span>
+                        {s.title} <span className="text-xs text-slate-500 dark:text-slate-400">({s.problems.length} bài, {s.durationMin} phút)</span>
                       </span>
                       <span className="flex gap-1.5">
                         <DuoButton variant="outline" size="sm" onClick={() => editSet(s)}>

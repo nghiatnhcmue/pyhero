@@ -1,5 +1,5 @@
 // Bài trên VNOI được PyHero chấm tự động.
-// Đề bài nằm trên oj.vnoi.info, PyHero không chép đề. Test, lời giải mẫu và gợi ý ở đây do PyHero tự soạn,
+// PyHero không chép đề gốc. Đề viết ngắn (de), test, lời giải mẫu và gợi ý ở đây do PyHero tự soạn,
 // dữ liệu nhỏ hơn đề gốc để Python chạy kịp trên trình duyệt.
 import type { CodeBossExercise, ExerciseLevel } from '../../types/curriculum.ts';
 import { lines, rng, seq } from '../curriculum/bigData.ts';
@@ -16,6 +16,8 @@ export interface VnoiGradedItem {
 }
 
 interface VnoiSpec {
+  /** Đề viết bằng lời của PyHero. Bài nào hiện cho học sinh thì phải có. */
+  de?: string;
   /** Tóm tắt định dạng vào ra, viết lại bằng lời của PyHero */
   format: string[];
   io: TestSpec[];
@@ -34,6 +36,7 @@ function vnoi(
   spec: VnoiSpec,
 ): VnoiGradedItem {
   const prompt =
+    spec.de ??
     `Đọc đề bài "${name}" (mã ${code.toUpperCase()}) trên VNOI rồi viết chương trình ở đây. ` +
     'PyHero chấm bằng bộ test riêng, dữ liệu nhỏ hơn đề gốc, nên đạt ở đây chưa chắc đạt trên VNOI.';
   const [item] = level(lv, [
@@ -389,6 +392,7 @@ export const VNOI_GRADED: VnoiGradedItem[] = [
     hints: ['Gọi f[mask][v] là chi phí nhỏ nhất khi đã đi qua tập nước mask (biểu diễn bằng bit) và đang đứng ở nước v.', 'Từ f[mask][v] bay tới nước w chưa có trong mask: cập nhật f[mask | 1 << w][w]. Đáp án là số nhỏ nhất của f[tập đầy đủ][v].'],
   }),
   vnoi('b21-62', 'qbselect', 'VOI 06 Bài 1 - Chọn ô', 4, 'Quy hoạch động bitmask theo cột', 'Mỗi cột chỉ có 4 ô nên cách chọn trong một cột là một mặt nạ 4 bit. Hai cột liền nhau hợp lệ khi hai mặt nạ không có bit chung.', {
+    de: 'Cho bảng gồm 4 hàng, n cột, mỗi ô ghi một số nguyên. Chọn ít nhất một ô sao cho không có hai ô nào được chọn mà chung cạnh. Tìm tổng lớn nhất của các ô được chọn.',
     format: ['Vào: dòng đầu là n; bốn dòng sau, mỗi dòng n số là một hàng của bảng 4 × n.', 'Ra: tổng lớn nhất của một tập ô khác rỗng, không có hai ô nào chung cạnh.'],
     io: [
       ['2\n1 2\n3 4\n5 6\n7 8', '18'],
@@ -460,6 +464,7 @@ export const VNOI_GRADED: VnoiGradedItem[] = [
 
   // Chương 12: Bảng hai chiều
   vnoi('b12-61', 'bonus', 'VOI 11 Bài 1 - Phần thưởng', 4, 'Tổng tiền tố hai chiều', 'Bảng tổng tiền tố cho tổng mọi hình chữ nhật bằng bốn phép cộng trừ, nên thử hết các hình vuông k × k vẫn nhanh.', {
+    de: 'Bảng gồm n hàng, n cột, mỗi ô có một món quà với giá trị cho trước. Được chọn một hình vuông k × k nằm trọn trong bảng và nhận mọi món quà trong đó. Tìm tổng giá trị lớn nhất nhận được.',
     format: ['Vào: dòng đầu là n và k; n dòng sau, mỗi dòng n số là giá trị món quà trong từng ô.', 'Ra: tổng giá trị lớn nhất của các ô trong một hình vuông k × k nằm trọn trong bảng.'],
     io: [
       ['3 2\n1 2 3\n4 5 6\n7 8 9', '28'],
@@ -497,6 +502,7 @@ export const VNOI_GRADED: VnoiGradedItem[] = [
 
   // Chương 13: Sắp xếp và tìm kiếm
   vnoi('b13-61', 'nksgame', 'VOI 08 Bài 1 - Trò chơi với dãy số', 4, 'Sắp xếp và tìm kiếm nhị phân', 'Với mỗi b[i], số c[j] tốt nhất là số gần -b[i] nhất. Sắp xếp c rồi tìm nhị phân thì chỉ cần xét hai số kề vị trí tìm được.', {
+    de: 'Cho hai dãy số nguyên b và c, mỗi dãy có n số. Chọn một số b_i ở dãy thứ nhất và một số c_j ở dãy thứ hai. Tìm giá trị nhỏ nhất của |b_i + c_j|.',
     format: ['Vào: dòng đầu là n; dòng hai là n số b; dòng ba là n số c.', 'Ra: giá trị nhỏ nhất của |b[i] + c[j]|.'],
     io: [
       ['3\n1 5 -4\n2 7 -6', '1'],
@@ -515,6 +521,7 @@ export const VNOI_GRADED: VnoiGradedItem[] = [
     hints: ['|b[i] + c[j]| nhỏ nhất khi c[j] gần -b[i] nhất.', 'Sắp xếp c. Với mỗi b[i], dùng bisect_left(c, -b[i]) và xét hai số đứng ngay trước và tại vị trí đó.'],
   }),
   vnoi('b13-62', 'bwpoints', 'VOI 11 Bài 4 - Nối điểm đen trắng', 4, 'Sắp xếp rồi tham lam', 'Sau khi sắp xếp, nối hai điểm khác màu đứng liền nhau là lựa chọn không bao giờ thiệt, vì đoạn nối ngắn nhất không chặn thêm điểm nào.', {
+    de: 'Trên trục số có n điểm đen và n điểm trắng, không có hai điểm nào trùng nhau. Nối một điểm đen với một điểm trắng thì được một đoạn thẳng. Tìm số đoạn thẳng nhiều nhất nối được sao cho hai đoạn bất kì không có điểm chung.',
     format: ['Vào: dòng đầu là n; dòng hai là tọa độ n điểm đen; dòng ba là tọa độ n điểm trắng. Mọi điểm khác nhau.', 'Ra: số k lớn nhất để nối được k cặp đen trắng mà các đoạn nối đôi một không có điểm chung.'],
     io: [
       ['2\n1 2\n3 4', '1'],
@@ -572,6 +579,7 @@ export const VNOI_GRADED: VnoiGradedItem[] = [
 
   // Chương 14: Kĩ thuật dãy số và số học
   vnoi('b14-61', 'minroad', 'VOI 14 Bài 1 - Con đường Tùng Trúc', 4, 'Hai con trỏ trên dãy đã sắp xếp', 'Khi đầu phải tiến lên, vị trí đầu trái tốt nhất không bao giờ lùi lại, nên hai con trỏ cùng đi một chiều.', {
+    de: 'Dọc con đường có n cây, cây thứ i ở vị trí d và thuộc loại k: 1 là tùng, 2 là trúc. Tìm đoạn đường ngắn nhất có ít nhất a cây tùng và ít nhất b cây trúc.',
     format: ['Vào: dòng đầu là n, a, b; n dòng sau, mỗi dòng d k là vị trí của một cây và loại cây (1 là tùng, 2 là trúc).', 'Ra: độ dài ngắn nhất của đoạn đường có ít nhất a cây tùng và b cây trúc, không có thì in -1.'],
     io: [
       ['4 1 1\n10 1\n12 1\n15 2\n30 2', '3'],
@@ -866,6 +874,7 @@ export const VNOI_GRADED: VnoiGradedItem[] = [
 
   // Chương 7: Xâu ký tự
   vnoi('b7-61', 'hp_thpt_21_a', 'THPT Hải Phòng 2021 - Bài 1', 2, 'Lọc chữ cái Latin trong xâu', 'Duyệt từng ký tự, chỉ giữ ký tự nằm trong khoảng a tới z hoặc A tới Z.', {
+    de: 'Cho xâu S gồm chữ cái, chữ số, dấu cách và ký tự đặc biệt. Bỏ đi mọi ký tự không phải chữ cái Latin (a tới z, A tới Z), các chữ còn lại giữ nguyên thứ tự.',
     format: ['Vào: một dòng là xâu S gồm chữ cái, chữ số, dấu cách và ký tự đặc biệt.', 'Ra: xâu S sau khi bỏ mọi ký tự không phải chữ cái Latin.'],
     io: [
       ['Py#thon 3.12!', 'Python'],

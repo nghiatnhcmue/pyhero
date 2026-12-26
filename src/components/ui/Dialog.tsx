@@ -19,6 +19,10 @@ const PLACEMENT = {
     panel: 'max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border-2 animate-pop',
   },
   side: { backdrop: 'justify-end', panel: 'h-full border-l-2' },
+  top: {
+    backdrop: 'items-start justify-center p-3 sm:pt-[10vh]',
+    panel: 'max-h-[85dvh] overflow-hidden rounded-3xl border-2 animate-pop',
+  },
 };
 
 interface DialogProps {
@@ -28,7 +32,10 @@ interface DialogProps {
   /** Tắt ở hộp có nhiều nội dung đang gõ, để lỡ bấm Esc không mất bài */
   closeOnEscape?: boolean;
   tone?: 'default' | 'danger';
-  /** center: giữa màn hình. sheet: như center, riêng điện thoại nằm sát mép dưới. side: ngăn kéo bên phải, bấm ra ngoài là đóng */
+  /**
+   * center: giữa màn hình. sheet: như center, riêng điện thoại nằm sát mép dưới.
+   * side: ngăn kéo bên phải. top: sát mép trên, bàn phím điện thoại không che. Hai kiểu này bấm ra ngoài là đóng.
+   */
   placement?: keyof typeof PLACEMENT;
   /** Chiều rộng và khoảng đệm của khung */
   className?: string;
@@ -89,7 +96,7 @@ export const Dialog: React.FC<DialogProps> = ({
     <div
       className={`fixed inset-0 z-50 flex bg-slate-950/65 backdrop-blur-sm ${PLACEMENT[placement].backdrop}`}
       onClick={(e) => {
-        if (placement === 'side' && e.target === e.currentTarget) onClose();
+        if ((placement === 'side' || placement === 'top') && e.target === e.currentTarget) onClose();
       }}
     >
       <div
@@ -123,7 +130,7 @@ export const DialogHeader: React.FC<{ title: React.ReactNode; note?: React.React
       type="button"
       onClick={onClose}
       aria-label="Đóng"
-      className="shrink-0 rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+      className="shrink-0 rounded-lg p-1 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
     >
       <X className="h-5 w-5" />
     </button>

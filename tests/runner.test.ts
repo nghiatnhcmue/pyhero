@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PythonExecResult } from '../src/lib/pyodide/pythonRunner.ts';
+import { translateTracebackVi } from '../src/lib/pyodide/translateTracebackVi.ts';
 
 type Message = Record<string, any>;
 
@@ -96,6 +97,24 @@ describe('Hàng đợi chạy Python', () => {
     expect(report.results).toHaveLength(1);
   });
 
+  it('mọi test cùng dừng ở một lỗi thì gộp làm một, lỗi khác nhau hoặc có test đạt thì không gộp', async () => {
+    const testCases = [1, 2, 3].map((n) => ({ id: `t${n}`, label: `Test ${n}`, stdin: String(n), expectedStdout: String(n) }));
+    const failed = (line: number, errorRaw: string) =>
+      result({ ok: false, errorRaw, errorLine: line, translatedError: translateTracebackVi(errorRaw, line) });
+    const shared = async (reply: (stdin?: string) => PythonExecResult) =>
+      runner.sharedFailure((await runner.gradeBossCode('...', { testCases }, async (_code, o) => reply(o?.stdin))).results);
+
+    const syntax = await shared(() => failed(2, 'SyntaxError: invalid syntax'));
+    expect(syntax?.testCase.id).toBe('t1');
+    expect(runner.neverStarted(syntax?.translatedError)).toBe(true);
+    const name = await shared(() => failed(1, "NameError: name 'x' is not defined"));
+    expect(runner.neverStarted(name?.translatedError)).toBe(false);
+
+    expect(await shared((stdin) => failed(Number(stdin), 'ZeroDivisionError: division by zero'))).toBeNull();
+    expect(await shared((stdin) => (stdin === '1' ? result({ stdout: '1' }) : failed(1, 'IndexError: list index out of range')))).toBeNull();
+    expect(await shared(() => result({ stdout: '9' }))).toBeNull();
+  });
+
   it('mỗi test được chạy đúng cách: giá trị cho sẵn, đáp án, thời gian chờ và độ dài kết quả của riêng test đó', async () => {
     const answer = 'x'.repeat(30_000);
     const tests = [
@@ -123,7 +142,7 @@ describe('Hàng đợi chạy Python', () => {
       },
       { destroy() {} },
     );
-    const pyodide = { runPython() {}, toPy: () => ({ destroy() {} }), globals: { get: () => crash } };
+    const pyodide = { runPython() {}, toPy: () => ({ destroy() {}, get() {} }), globals: { get: () => crash, set() {} } };
     const source = readFileSync('public/pyodide-worker.js', 'utf-8');
     new Function('self', 'loadPyodide', 'fetch', source)(self, async () => pyodide, async () => ({ ok: true, text: async () => '' }));
 
@@ -134,6 +153,45 @@ describe('Hàng đợi chạy Python', () => {
     const report = await grading;
     expect(report).toMatchObject({ allPassed: false, passedCount: 0, brokenRules: [], systemError: undefined });
     expect(report.results[0].translatedError?.exceptionType).toBe('RecursionError');
+  });
+
+  it('chạy từng dòng: gửi đủ dữ liệu vào và các tệp đang mở, trả về các bước', async () => {
+    const options = { stdin: '5', ioFile: 'BAI1', given: { x: '2' }, virtualFiles: { 'tinh.py': 'a = 1' }, keepFiles: true, maxSteps: 50 };
+    const steps = runner.runPythonSteps('print(1)', options);
+    const [worker] = FakeWorker.all;
+    expect(worker.sent[0]).toMatchObject({ type: 'steps', code: 'print(1)', ...options });
+    worker.reply(0, { type: 'exec_started' });
+    worker.reply(0, { type: 'exec_result', result: { steps: [{ l: 1, o: 2 }], out: '1\n' } });
+    expect(await steps).toEqual({ steps: [{ l: 1, o: 2 }], out: '1\n' });
+  });
+
+  it('chạy từng dòng mà bị treo hoặc không tải được bộ chạy thì nói rõ lý do, bài sau vẫn chạy được', async () => {
+    const hang = runner.runPythonSteps('while True: pass');
+    FakeWorker.all[0].reply(0, { type: 'exec_started' });
+    vi.advanceTimersByTime(5000);
+    expect((await hang).problem).toBeTruthy();
+    expect(FakeWorker.all[0].terminated).toBe(true);
+
+    const noEngine = runner.runPythonSteps('print(1)');
+    FakeWorker.all.at(-1)!.reply(0, { type: 'exec_result', crashed: true, result: { ...result({ ok: false, errorRaw: LOAD_ERROR }), steps: [] } });
+    expect(await noEngine).toMatchObject({ steps: [], problem: 'Không thể tải bộ chạy Python (Pyodide).' });
+
+    const next = runner.runPythonCode('print(3)');
+    FakeWorker.all.at(-1)!.reply(0, { type: 'exec_result', result: result({ stdout: '3\n' }) });
+    expect(await next).toMatchObject({ ok: true, stdout: '3\n' });
+  });
+
+  it('góp ý cách viết: gửi kèm Unit và lời giải mẫu; bộ chạy hỏng thì coi như không có góp ý', async () => {
+    const tips = runner.getCodeTips('x = x + 1', 4, 'x += 1');
+    const [worker] = FakeWorker.all;
+    expect(worker.sent[0]).toMatchObject({ type: 'tips', code: 'x = x + 1', unit: 4, sample: 'x += 1' });
+    const found = [{ id: 'gan-gon', line: 1, note: 'Viết gọn.', better: 'x += 1' }];
+    worker.reply(0, { type: 'exec_result', result: found });
+    expect(await tips).toEqual(found);
+
+    const broken = runner.getCodeTips('x', 4);
+    FakeWorker.all.at(-1)!.reply(1, { type: 'exec_result', crashed: true, result: result({ ok: false, errorRaw: LOAD_ERROR }) });
+    expect(await broken).toEqual([]);
   });
 
   it('đúng hết test nhưng viết sai cách đề yêu cầu thì chưa đạt, kèm lời nhắc của điều kiện đó', async () => {

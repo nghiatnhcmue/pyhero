@@ -44,5 +44,12 @@ export function requiredNodeIds(unitId: string, withBoss = true): string[] {
 /** Câu có sẵn của PyHero: trong lộ trình (u6-n2-e1, u6-n6-c1, u6-n5-boss) hoặc trong kho riêng (b6-07) */
 export const SYSTEM_ITEM_ID = /^(?:u(?:[1-9]|1\d|2[0-3])-n[1-7]-(?:e\d{1,2}|c\d|boss)|b(?:[1-9]|1\d|2[0-3])-\d{2})$/;
 
+/** Unit và chặng của một câu có sẵn, đọc thẳng từ mã câu. Câu trong Kho không thuộc chặng nào. */
+export function itemPlace(itemId: string): { unitId: string; nodeId: string } | null {
+  if (!SYSTEM_ITEM_ID.test(itemId)) return null;
+  const [, unit, node] = itemId.match(/^[ub](\d+)-(?:n(\d)-)?/)!;
+  return { unitId: `unit-${unit}`, nodeId: node ? `unit-${unit}-node-${node}` : '' };
+}
+
 /** Bài do giáo viên soạn */
 export const TEACHER_ITEM_ID = /^tb_[a-f0-9]{16}$/;

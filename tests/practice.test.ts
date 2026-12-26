@@ -98,7 +98,24 @@ describe('Chọn câu luyện tập', () => {
       },
       today,
     );
-    expect(picked.map((e) => e.id)).toEqual(['u1-n1-e3']);
+    expect(picked).toEqual(['u1-n1-e3']);
+  });
+
+  it('Kho lỗi sai ôn được cả câu trong Kho bài, lọc theo Unit hoặc ôn đúng một câu', () => {
+    const early = { consecutiveCorrect: 1, lastCorrectDate: today };
+    const mistakes = {
+      'u1-n1-e1': open('u1-n1-e1', { wrongCount: 5 }),
+      'b1-07': open('b1-07'),
+      'b12-30': open('b12-30', early),
+      'b2-11': open('b2-11', { consecutiveCorrect: 2 }),
+    };
+    expect(pickMistakeDrill(mistakes, today)).toEqual(['u1-n1-e1', 'b1-07']);
+    expect(pickMistakeDrill(mistakes, today, { unitId: 'unit-1' })).toEqual(['u1-n1-e1', 'b1-07']);
+    // Unit này chưa có câu nào đến hạn thì ôn sớm
+    expect(pickMistakeDrill(mistakes, today, { unitId: 'unit-12' })).toEqual(['b12-30']);
+    expect(pickMistakeDrill(mistakes, today, { unitId: 'unit-2' })).toEqual([]);
+    expect(pickMistakeDrill(mistakes, today, { only: 'b2-11' })).toEqual(['b2-11']);
+    expect(pickMistakeDrill(mistakes, today, { only: 'b9-99' })).toEqual([]);
   });
 
   it('Học vượt hỏi Unit ngay trước, không hỏi Boss và không lặp câu', () => {

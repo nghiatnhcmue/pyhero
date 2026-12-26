@@ -9,7 +9,7 @@ export const unit2: CurriculumUnit = {
   tinHoc10Ref: 'Tin học 10: Kết nối tri thức Bài 17–18 · Cánh diều Chủ đề F Bài 2–5',
   theme: {
     accentHex: '#1CB0F6',
-    bgClass: 'from-sky-500 to-blue-600',
+    bgClass: 'from-sky-700 to-blue-600',
     borderClass: 'border-sky-600',
     badgeClass: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300',
   },

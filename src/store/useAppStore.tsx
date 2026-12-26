@@ -3,6 +3,7 @@ import { getExerciseById } from '../data/curriculum/index.ts';
 import {
   ApiHttpError,
   apiClient,
+  type ClassroomPayload,
   type StudentSessionPayload,
 } from '../lib/apiClient.ts';
 import {
@@ -11,18 +12,26 @@ import {
   saveLastClassCode,
   saveLook,
   saveSession,
+  TEXT_SIZES,
   type DeviceLook,
   type DevicePrefs,
+  type TextSize,
 } from '../lib/deviceStorage.ts';
-import { applyPassiveHeartRegen, HEART_REGEN_MS, MAX_HEARTS } from '../lib/engine/grader.ts';
-import { isMastered, toDateStr } from '../lib/engine/progress.ts';
 import {
+  finishGameRun,
+  type ActivityResult,
+  type ActivityState,
+  type GameRun,
+} from '../lib/engine/activity.ts';
+import { applyPassiveHeartRegen, HEART_REGEN_MS, MAX_HEARTS } from '../lib/engine/grader.ts';
+import { isReviewDue, toDateStr } from '../lib/engine/progress.ts';
+import {
+  applyAnswers,
   applyItemAttempt,
   applyNodeCompletion,
   applyXpAward,
   buildCloudClientState,
   clearLearningProgress,
-  creditCorrectReview,
   currentStreak,
   fromServerItems,
   hydrateCloudProgress,
@@ -30,6 +39,7 @@ import {
   mergeItemResults,
   progressAfterSignIn,
   unsyncedItemResults,
+  type AnswerRecord,
   type ItemAttempt,
   type LearningProgress,
   type ServerProgress,
@@ -54,7 +64,7 @@ export interface PyHeroPersistedState extends LearningProgress {
   version: 1;
   theme: 'light' | 'dark';
   soundEnabled: boolean;
-  dailyGoalXp: number;
+  textSize: TextSize;
   studentSession: StudentSessionState | null;
   teacherSession: TeacherSessionState | null;
 }
@@ -80,7 +90,7 @@ function createInitialState(prefs: DeviceLook): PyHeroPersistedState {
     version: 1,
     theme: prefs.theme,
     soundEnabled: prefs.soundEnabled,
-    dailyGoalXp: 50,
+    textSize: prefs.textSize,
     studentSession: null,
     teacherSession: null,
   };
@@ -98,6 +108,8 @@ function resolveExerciseMeta(exerciseId: string) {
 
 interface AppContextValue {
   state: PyHeroPersistedState;
+  /** Tài khoản đang dùng, để tách những gì lưu trên máy vì máy phòng học dùng chung */
+  accountId: string;
   authLoading: boolean;
   /** Có phiên đăng nhập đã lưu nhưng chưa hỏi được máy chủ (mất mạng, máy chủ bận) */
   bootError: string | null;
@@ -107,22 +119,31 @@ interface AppContextValue {
   isAuthenticated: boolean;
   syncStatus: CloudSyncStatus;
   allUnlockedUnitIds: string[];
-  unresolvedMistakeCount: number;
+  /** Số câu trong sổ lỗi sai đến hạn ôn hôm nay */
+  dueMistakeCount: number;
   /** Streak còn hiệu lực tính đến hôm nay (0 nếu đã bỏ học một ngày) */
   streakToday: number;
-  toggleTheme: () => void;
+  setTheme: (theme: 'light' | 'dark') => void;
   toggleSound: () => void;
+  setTextSize: (textSize: TextSize) => void;
   loseHeart: () => void;
   gainHeart: (amount?: number) => void;
-  recordMistake: (info: { exerciseId: string; unitId: string; nodeId: string; conceptTag: string }) => void;
-  markMistakePracticedCorrect: (exerciseId: string) => void;
+  /** Ghi nhận các câu hỏi nhanh vừa trả lời: sổ lỗi sai, lịch học, mức làm đúng */
+  recordAnswers: (answers: readonly AnswerRecord[]) => void;
   completeLessonNode: (info: { nodeId: string; runXp: number; accuracyPct: number; isBoss: boolean }) => void;
   /** Ghi kết quả một bài trong Kho hoặc một câu trong chặng học */
   recordItemAttempt: (attempt: ItemAttempt) => void;
   /** Cộng XP cho các phiên luyện tập không gắn với một chặng trên bản đồ */
   awardXp: (amount: number) => void;
-  unlockUnitJump: (unitId: string) => void;
+  /** Ghi kỷ lục và cộng XP sau một ván chơi */
+  finishGame: (run: GameRun) => { xp: number; isRecord: boolean; best: number };
+  /** Đổi phần trò chơi, thẻ nhớ, thử thách, video. Trả về XP thực nhận. */
+  changeActivity: (change: (activity: ActivityState, today: string) => ActivityResult) => number;
+  /** Mở sẵn các Unit: học vượt, hoặc theo kết quả kiểm tra đầu vào */
+  unlockUnits: (unitIds: readonly string[]) => void;
   setStudentSession: (session: StudentSessionState, serverProgress?: ServerProgress | null) => void;
+  /** Cập nhật phần về lớp học vừa lấy từ máy chủ, không đụng tới tiến độ */
+  updateClassroom: (part: Partial<ClassroomPayload>) => void;
   signOutStudent: () => Promise<void>;
   setTeacherSession: (session: TeacherSessionState | null) => void;
   signOutTeacher: () => Promise<void>;
@@ -153,8 +174,10 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', state.theme === 'dark');
-    saveLook({ theme: state.theme, soundEnabled: state.soundEnabled });
-  }, [state.theme, state.soundEnabled]);
+    document.documentElement.style.fontSize = TEXT_SIZES[state.textSize];
+    document.documentElement.toggleAttribute('data-big-text', state.textSize !== 'normal');
+    saveLook({ theme: state.theme, soundEnabled: state.soundEnabled, textSize: state.textSize });
+  }, [state.theme, state.soundEnabled, state.textSize]);
 
   // Nhớ lớp của người vừa học trên máy này để lần sau màn đăng nhập điền sẵn mã lớp
   const classCode = state.studentSession?.classroom.code;
@@ -207,6 +230,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 classroom,
                 assignments: clsRes?.assignments ?? [],
                 leaderboard: clsRes?.leaderboard ?? [],
+                newAnswers: clsRes?.newAnswers ?? 0,
               },
             }));
             setSyncStatus('synced');
@@ -307,6 +331,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             classroom: res.classroom,
             assignments: res.assignments,
             leaderboard: res.leaderboard,
+            newAnswers: res.newAnswers,
           },
         };
       });
@@ -379,12 +404,12 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, [scheduleCloudSync, syncWithSession, studentId]);
 
-  const toggleTheme = useCallback(
-    () => update((prev) => ({ ...prev, theme: prev.theme === 'light' ? 'dark' : 'light' })),
-    [update],
-  );
+  const setTheme = useCallback((theme: 'light' | 'dark') => update((prev) => ({ ...prev, theme })), [update]);
 
   const toggleSound = useCallback(() => update((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled })), [update]);
+
+  // Cỡ chữ không gửi lên đám mây nên không tính là có thay đổi cần lưu
+  const setTextSize = useCallback((textSize: TextSize) => setState((prev) => ({ ...prev, textSize })), []);
 
   const loseHeart = useCallback(() => {
     const nextHeartAt = Date.now() + HEART_REGEN_MS;
@@ -406,31 +431,11 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [update],
   );
 
-  const recordMistake = useCallback(
-    (info: { exerciseId: string; unitId: string; nodeId: string; conceptTag: string }) => {
-      const lastWrongAt = new Date().toISOString();
-      update((prev) => ({
-        ...prev,
-        mistakes: {
-          ...prev.mistakes,
-          [info.exerciseId]: {
-            ...info,
-            wrongCount: (prev.mistakes[info.exerciseId]?.wrongCount || 0) + 1,
-            consecutiveCorrect: 0,
-            lastCorrectDate: null,
-            lastWrongAt,
-          },
-        },
-      }));
-    },
-    [update],
-  );
-
-  const markMistakePracticedCorrect = useCallback(
-    (exerciseId: string) => {
-      // Câu chưa từng sai thì không có gì để ghi, cũng không cần gửi lên
-      if (!latestState.current.mistakes[exerciseId]) return;
-      update((prev) => creditCorrectReview(prev, exerciseId, todayStr()));
+  const recordAnswers = useCallback(
+    (answers: readonly AnswerRecord[]) => {
+      if (answers.length === 0) return;
+      const now = new Date();
+      update((prev) => applyAnswers(prev, answers, now));
     },
     [update],
   );
@@ -460,9 +465,34 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [update],
   );
 
-  const unlockUnitJump = useCallback(
-    (unitId: string) =>
-      update((prev) => ({ ...prev, unlockedUnitJumpIds: [...new Set([...prev.unlockedUnitJumpIds, unitId])] })),
+  const changeActivity = useCallback(
+    (change: (activity: ActivityState, today: string) => ActivityResult) => {
+      const now = new Date();
+      const today = toDateStr(now);
+      // Tính trước để màn hình biết được cộng bao nhiêu, vì React chạy hàm cập nhật sau
+      const { xp } = change(latestState.current.activity, today);
+      update((prev) => {
+        const result = change(prev.activity, today);
+        const next = { ...prev, activity: result.activity };
+        return result.xp > 0 ? applyXpAward(next, result.xp, now) : next;
+      }, xp > 0);
+      return xp;
+    },
+    [update],
+  );
+
+  const finishGame = useCallback(
+    (run: GameRun) => {
+      const { isRecord, best } = finishGameRun(latestState.current.activity, run, todayStr());
+      const xp = changeActivity((activity, today) => finishGameRun(activity, run, today));
+      return { xp, isRecord, best };
+    },
+    [changeActivity],
+  );
+
+  const unlockUnits = useCallback(
+    (unitIds: readonly string[]) =>
+      update((prev) => ({ ...prev, unlockedUnitJumpIds: [...new Set([...prev.unlockedUnitJumpIds, ...unitIds])] })),
     [update],
   );
 
@@ -494,6 +524,14 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     },
     [scheduleCloudSync],
+  );
+
+  const updateClassroom = useCallback(
+    (part: Partial<ClassroomPayload>) =>
+      setState((prev) =>
+        prev.studentSession ? { ...prev, studentSession: { ...prev.studentSession, ...part } } : prev,
+      ),
+    [],
   );
 
   const signOutStudent = useCallback(async () => {
@@ -561,14 +599,16 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     ...new Set([...state.unlockedUnitJumpIds, ...(state.studentSession?.classroom.unlockedUnits || [])]),
   ];
 
-  const unresolvedMistakeCount = Object.values(state.mistakes).filter((m) => !isMastered(m)).length;
+  const dueMistakeCount = Object.values(state.mistakes).filter((m) => isReviewDue(m, todayStr())).length;
   const streakToday = currentStreak(state, todayStr());
   const isAuthenticated = Boolean(state.studentSession || state.teacherSession);
+  const accountId = state.studentSession?.student.id ?? state.teacherSession?.teacher.id ?? 'local';
 
   return (
     <AppContext.Provider
       value={{
         state,
+        accountId,
         authLoading,
         bootError,
         retryBoot,
@@ -576,19 +616,22 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         isAuthenticated,
         syncStatus,
         allUnlockedUnitIds,
-        unresolvedMistakeCount,
+        dueMistakeCount,
         streakToday,
-        toggleTheme,
+        setTheme,
         toggleSound,
+        setTextSize,
         loseHeart,
         gainHeart,
-        recordMistake,
-        markMistakePracticedCorrect,
+        recordAnswers,
         completeLessonNode,
         recordItemAttempt,
         awardXp,
-        unlockUnitJump,
+        finishGame,
+        changeActivity,
+        unlockUnits,
         setStudentSession,
+        updateClassroom,
         signOutStudent,
         setTeacherSession,
         signOutTeacher,

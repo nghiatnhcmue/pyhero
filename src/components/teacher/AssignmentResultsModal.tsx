@@ -244,7 +244,7 @@ export const AssignmentResultsModal: React.FC<{
                               {r.passed ? `Đạt (${r.attempts} lần)` : `${r.passedTests}/${r.totalTests}`}
                             </button>
                           ) : (
-                            <span className="font-bold text-slate-500" aria-label="Chưa làm">
+                            <span className="font-bold text-slate-500 dark:text-slate-400" aria-label="Chưa làm">
                               —
                             </span>
                           )}

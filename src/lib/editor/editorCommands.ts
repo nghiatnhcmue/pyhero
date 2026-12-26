@@ -79,3 +79,52 @@ export function toggleComment(text: string, start: number, end: number): TextEdi
 export function applyTextEdit(text: string, edit: TextEdit): string {
   return text.slice(0, edit.from) + edit.insert + text.slice(edit.to);
 }
+
+/**
+ * Sửa qua lệnh soạn thảo của trình duyệt để Ctrl+Z hoàn tác được.
+ * Gán thẳng nội dung mới sẽ xóa sạch lịch sử hoàn tác, nên chỉ dùng khi trình duyệt không hỗ trợ.
+ */
+export function editTextarea(el: HTMLTextAreaElement, edit: TextEdit, onChange: (next: string) => void): void {
+  el.focus();
+  el.setSelectionRange(edit.from, edit.to);
+  const done = edit.insert ? document.execCommand('insertText', false, edit.insert) : document.execCommand('delete');
+  if (done) {
+    el.setSelectionRange(edit.selStart, edit.selEnd);
+    return;
+  }
+  onChange(applyTextEdit(el.value, edit));
+  window.requestAnimationFrame(() => el.setSelectionRange(edit.selStart, edit.selEnd));
+}
+
+const indentOf = (line: string): number => /^ */.exec(line)![0].length;
+
+/**
+ * Chèn cả một câu lệnh vào chỗ con trỏ: thành dòng mới ngay dưới dòng đang đứng, tự thụt lề theo khối.
+ * Lệnh else, elif thụt lề ngang với if gần nhất phía trên.
+ */
+export function insertStatement(text: string, pos: number, statement: string): TextEdit {
+  const { from, to } = touchedLines(text, pos, pos);
+  const line = text.slice(from, to);
+  const isBlank = !line.trim();
+  let pad = indentOf(line) + (line.trimEnd().endsWith(':') ? INDENT.length : 0);
+  if (/^(else|elif)\b/.test(statement)) {
+    const above = text.slice(0, isBlank ? from : to).split('\n').reverse();
+    const opener = above.find((l) => /^\s*(if|elif)\b/.test(l) && indentOf(l) <= pad);
+    if (opener !== undefined) pad = indentOf(opener);
+  }
+  const body = statement
+    .split('\n')
+    .map((l) => ' '.repeat(pad) + l)
+    .join('\n');
+  const insert = isBlank ? body : `\n${body}`;
+  const start = isBlank ? from : to;
+  return { from: start, to, insert, selStart: start + insert.length, selEnd: start + insert.length };
+}
+
+/** Xóa trọn dòng đang đứng, con trỏ về cuối dòng trước */
+export function deleteLine(text: string, pos: number): TextEdit | null {
+  const { from, to } = touchedLines(text, pos, pos);
+  const start = from > 0 ? from - 1 : 0;
+  const end = from > 0 ? to : Math.min(text.length, to + 1);
+  return start === end ? null : { from: start, to: end, insert: '', selStart: start, selEnd: start };
+}

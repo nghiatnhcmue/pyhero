@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Check, ClipboardList, Cloud, FastForward, RefreshCw } from 'lucide-react';
+import { Check, ChevronRight, ClipboardList, Cloud, FastForward, RefreshCw } from 'lucide-react';
 import {
   CURRICULUM_PARTS,
   CURRICULUM_UNITS,
@@ -8,12 +8,17 @@ import {
   isNodeUnlocked,
   isUnitUnlocked,
 } from '../data/curriculum/index.ts';
+import { PROJECT_LIST, type ProjectInfo } from '../data/projects/list.ts';
 import { getHeroRank } from '../lib/engine/grader.ts';
 import { toDateStr } from '../lib/engine/progress.ts';
+import { practiceInfo } from '../lib/practice/catalog.ts';
+import { COURSE_PARTS } from '../lib/practice/parts.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import type { CurriculumUnit, LessonNode } from '../types/curriculum.ts';
 import { AssignmentCard, useOrderedAssignments } from '../components/classroom/AssignmentCard.tsx';
 import { HandbookModal } from '../components/handbook/HandbookModal.tsx';
+import { PANEL } from '../components/games/GameFrame.tsx';
+import { Boss3DIcon, NavVideo3DIcon, Project3DIcon } from '../components/icons/GameIcons.tsx';
 import { RankCrestIcon } from '../components/icons/HeroAvatars.tsx';
 import {
   BoltGem3DIcon,
@@ -28,6 +33,8 @@ import {
   NodeStar3DIcon,
   QuestTarget3DIcon,
 } from '../components/icons/PyHeroIcons.tsx';
+import { PartReview } from '../components/progress/PartReview.tsx';
+import { TodayCard } from '../components/progress/TodayCard.tsx';
 import { BibiMascot, type BibiMood } from '../components/ui/BibiMascot.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
 
@@ -62,6 +69,42 @@ function renderNodeIcon(node: LessonNode, unlocked: boolean, done: boolean) {
   }
 }
 
+/** Cuối Unit: dự án dùng đúng những gì vừa học */
+const UnitProject: React.FC<{ project: ProjectInfo }> = ({ project }) => {
+  const navigate = useNavigate();
+  const { state } = useAppStore();
+  const work = state.activity.projects[project.id];
+  const done = (work?.best ?? 0) >= project.steps;
+  return (
+    <button
+      type="button"
+      onClick={() => navigate(`/practice/project?id=${project.id}`)}
+      className={`flex w-full items-center gap-3.5 p-3.5 sm:p-4 text-left cursor-pointer transition-transform hover:-translate-y-0.5 ${PANEL}`}
+    >
+      <span
+        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${practiceInfo('project').tile}`}
+      >
+        <Project3DIcon size={30} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm sm:text-base font-black">Dự án nhỏ: {project.title}</span>
+        <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+          {done
+            ? 'Bạn đã làm xong dự án này'
+            : work && work.step > 0
+              ? `Đang ở bước ${work.step + 1}/${project.steps}`
+              : `Tự làm trọn một chương trình qua ${project.steps} bước`}
+        </span>
+      </span>
+      {done ? (
+        <Check aria-hidden="true" className="h-6 w-6 shrink-0 stroke-[3.4] text-emerald-700 dark:text-emerald-400" />
+      ) : (
+        <ChevronRight aria-hidden="true" className="h-6 w-6 shrink-0 text-slate-400" />
+      )}
+    </button>
+  );
+};
+
 export const LearnMapPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -70,11 +113,13 @@ export const LearnMapPage: React.FC = () => {
   const [handbookUnit, setHandbookUnit] = useState<CurriculumUnit | null>(null);
   const [syncingNow, setSyncingNow] = useState(false);
 
+  const onMap = useRef(false);
   useEffect(() => {
     const id = location.hash.replace(/^#/, '');
-    if (!id) return;
     const timer = window.setTimeout(() => {
-      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Vừa từ trang khác sang thì tới thẳng nơi, đang ở bản đồ thì cuộn từ từ để thấy mình đi đâu
+      if (id) document.getElementById(id)?.scrollIntoView({ behavior: onMap.current ? 'smooth' : 'instant', block: 'start' });
+      onMap.current = true;
     }, 60);
     return () => window.clearTimeout(timer);
     // key đổi cả khi bấm lại đúng đường dẫn cũ, để nút "Học Unit" lần nào cũng cuộn tới nơi
@@ -88,15 +133,16 @@ export const LearnMapPage: React.FC = () => {
   const todayPerfectNodes = activeToday ? state.todayPerfectNodes : 0;
   const todayNodesDone = activeToday ? state.todayNodesDone : 0;
   const todayBossPassed = activeToday ? state.todayBossPassed : 0;
-  const dailyPct = Math.min(100, Math.round((todayXp / state.dailyGoalXp) * 100));
+  const { goalXp } = state.activity.plan;
+  const dailyPct = Math.min(100, Math.round((todayXp / goalXp) * 100));
 
   const dailyQuests = [
     {
       id: 'q1',
-      label: `Kiếm ${state.dailyGoalXp} XP hôm nay`,
-      current: Math.min(todayXp, state.dailyGoalXp),
-      target: state.dailyGoalXp,
-      done: todayXp >= state.dailyGoalXp,
+      label: `Kiếm ${goalXp} XP hôm nay`,
+      current: Math.min(todayXp, goalXp),
+      target: goalXp,
+      done: todayXp >= goalXp,
       Icon: BoltGem3DIcon,
     },
     {
@@ -142,7 +188,7 @@ export const LearnMapPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('/classroom')}
-                className="shrink-0 text-xs font-extrabold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
+                className="shrink-0 py-2 -my-2 text-xs font-extrabold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
               >
                 {assignments.length > MAP_ASSIGNMENTS ? `Xem cả ${assignments.length} bài →` : 'Vào lớp học →'}
               </button>
@@ -154,14 +200,24 @@ export const LearnMapPage: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="rounded-3xl border-2 border-emerald-200/90 dark:border-emerald-900/70 bg-white dark:bg-[#131F2E] p-4 sm:p-5 shadow-[0_4px_0_#DCFCE7] dark:shadow-[0_4px_0_#064E3B]">
-            <BibiMascot
-              mood="happy"
-              size={84}
-              bubbleText={`Chào mừng đến với PyHero! Hiệp sĩ Rắn Bibi sẽ đồng hành cùng bạn chinh phục ${CURRICULUM_UNITS.length} chuyên đề Python. Tiến độ hiện tại: ${completedCount}/${TOTAL_NODES_COUNT} chặng.`}
-            />
-          </div>
+          completedCount === 0 && (
+            <div className="rounded-3xl border-2 border-emerald-200/90 dark:border-emerald-900/70 bg-white dark:bg-[#131F2E] p-4 sm:p-5 shadow-[0_4px_0_#DCFCE7] dark:shadow-[0_4px_0_#064E3B]">
+              <BibiMascot
+                mood="happy"
+                size={84}
+                bubbleText={`Chào mừng đến với PyHero! Hiệp sĩ Rắn Bibi sẽ đồng hành cùng bạn chinh phục ${CURRICULUM_UNITS.length} chuyên đề Python. Bắt đầu từ chặng đầu tiên bên dưới nhé!`}
+              />
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span className="text-sm font-semibold text-slate-600 dark:text-slate-300">Đã học Python rồi?</span>
+                <DuoButton variant="outline" size="sm" onClick={() => navigate('/practice/start')}>
+                  Tìm chỗ bắt đầu
+                </DuoButton>
+              </div>
+            </div>
+          )
         )}
+
+        <TodayCard />
 
         {/* Thanh nhảy nhanh 3 Phần của lộ trình 23 Unit */}
         <div className="flex flex-wrap items-center gap-2">
@@ -193,12 +249,14 @@ export const LearnMapPage: React.FC = () => {
           const mascotMoods: BibiMood[] = ['happy', 'thinking', 'cheering', 'boss'];
           const stageMascotMood = mascotMoods[uIdx % mascotMoods.length];
           const mascotOnRight = uIdx % 2 === 0;
+          const project = PROJECT_LIST.find((p) => p.unit === unit.number);
+          const finishedPart = COURSE_PARTS.find((part) => part.units.at(-1)!.id === unit.id);
 
           return (
-            <section id={unit.id} key={unit.id} className="space-y-3">
+            <section id={unit.id} key={unit.id} className="scroll-mt-20 space-y-3">
               {partHeader && (
                 <div className="pt-2 pb-1 flex items-center gap-3">
-                  <span className="rounded-xl bg-slate-900 dark:bg-emerald-500 text-white dark:text-slate-950 px-3 py-1 text-xs font-black uppercase tracking-wider">
+                  <span className="shrink-0 whitespace-nowrap rounded-xl bg-slate-900 dark:bg-emerald-500 text-white dark:text-slate-950 px-3 py-1 text-xs font-black uppercase tracking-wider">
                     Phần {partIndex + 1}
                   </span>
                   <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">{partHeader.title}</h2>
@@ -218,28 +276,28 @@ export const LearnMapPage: React.FC = () => {
                   {'{py}'}
                 </div>
 
-                <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="relative space-y-4">
                   <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider opacity-95">
+                    <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider">
                       <span className="rounded-lg bg-black/20 px-2.5 py-0.5">UNIT {unit.number}</span>
                       <span>
                         {completedInUnit}/{unit.nodes.length} chặng
                       </span>
                       {!unitUnlocked && (
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-black/30 px-2 py-0.5 text-[11px]">
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-black/30 px-2 py-0.5 text-2xs">
                           <Lock3DIcon size={14} /> Đang khóa
                         </span>
                       )}
                     </div>
                     <h2 className="text-xl sm:text-2xl font-black tracking-tight">{unit.title}</h2>
-                    <p className="text-xs sm:text-sm font-bold opacity-95">{unit.subtitle}</p>
-                    <div className="inline-flex items-center gap-1.5 rounded-xl bg-black/20 px-2.5 py-1 text-[11px] font-extrabold">
+                    <p className="text-xs sm:text-sm font-bold">{unit.subtitle}</p>
+                    <div className="inline-flex items-center gap-1.5 rounded-xl bg-black/20 px-2.5 py-1 text-2xs font-extrabold">
                       <Book3DIcon size={15} />
                       <span>{unit.tinHoc10Ref}</span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+                  <div className="flex items-center gap-2.5 flex-wrap">
                     <button
                       type="button"
                       onClick={() => setHandbookUnit(unit)}
@@ -248,14 +306,21 @@ export const LearnMapPage: React.FC = () => {
                       <Book3DIcon size={18} />
                       <span>SỔ TAY</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/bank?unit=${unit.id}`)}
-                      className="inline-flex items-center gap-2 rounded-2xl bg-black/25 hover:bg-black/35 text-white border-2 border-white/30 px-3.5 py-2.5 text-xs font-black transition cursor-pointer"
-                    >
-                      <NavBank3DIcon size={18} />
-                      <span>KHO BÀI</span>
-                    </button>
+                    {[
+                      { label: 'KHO BÀI', to: '/bank', Icon: NavBank3DIcon },
+                      { label: 'VIDEO', to: '/videos', Icon: NavVideo3DIcon },
+                      ...(unitUnlocked ? [{ label: 'ĐẤU TRÙM', to: '/games/boss', Icon: Boss3DIcon }] : []),
+                    ].map(({ label, to, Icon }) => (
+                      <button
+                        key={to}
+                        type="button"
+                        onClick={() => navigate(`${to}?unit=${unit.id}`)}
+                        className="inline-flex items-center gap-2 rounded-2xl bg-black/25 hover:bg-black/35 text-white border-2 border-white/30 px-3.5 py-2.5 text-xs font-black transition cursor-pointer"
+                      >
+                        <Icon size={18} />
+                        <span>{label}</span>
+                      </button>
+                    ))}
                     {!unitUnlocked && (
                       <DuoButton
                         type="button"
@@ -352,7 +417,7 @@ export const LearnMapPage: React.FC = () => {
                         className="absolute flex flex-col items-center text-center"
                       >
                         {isCurrent && (
-                          <div className="absolute -top-11 z-10 whitespace-nowrap rounded-xl bg-white dark:bg-[#131F2E] border-2 border-[#58CC02] px-3 py-1 text-[11px] font-black text-[#58CC02] shadow-[0_3px_0_#A7F3D0] dark:shadow-[0_3px_0_#064E3B] animate-bounce">
+                          <div className="absolute -top-11 z-10 whitespace-nowrap rounded-xl bg-white dark:bg-[#131F2E] border-2 border-[#58CC02] px-3 py-1 text-2xs font-black text-lime-700 dark:text-[#58CC02] shadow-[0_3px_0_#A7F3D0] dark:shadow-[0_3px_0_#064E3B] animate-bounce">
                             BẮT ĐẦU!
                           </div>
                         )}
@@ -383,13 +448,13 @@ export const LearnMapPage: React.FC = () => {
 
                         <div className="mt-3 w-44 pointer-events-none">
                           <div
-                            className={`text-xs sm:text-[13px] font-black leading-tight ${
-                              unlocked ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'
+                            className={`text-xs sm:text-[0.8125rem] font-black leading-tight ${
+                              unlocked ? 'text-slate-800 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'
                             }`}
                           >
                             {node.title}
                           </div>
-                          <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                          <div className="text-2xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
                             {doneInfo
                               ? `Chính xác ${doneInfo.bestAccuracy}% • +${doneInfo.xpEarned} XP`
                               : `${isLab ? 'Thực hành • ' : isExtra ? 'Luyện thêm • ' : ''}+${node.xpReward} XP`}
@@ -400,6 +465,13 @@ export const LearnMapPage: React.FC = () => {
                   })}
                 </div>
               </div>
+
+              {project && <UnitProject project={project} />}
+              {finishedPart && (
+                <div className={`p-4 sm:p-5 ${PANEL}`}>
+                  <PartReview part={finishedPart} backTo="/" />
+                </div>
+              )}
             </section>
           );
         })}
@@ -431,8 +503,8 @@ export const LearnMapPage: React.FC = () => {
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
             <div className="space-y-1">
               <div className="text-xs font-black text-slate-700 dark:text-slate-200">Mục tiêu hôm nay</div>
-              <div className="text-sm font-black text-sky-600 dark:text-sky-400">
-                {todayXp} / {state.dailyGoalXp} XP
+              <div className="text-sm font-black text-sky-700 dark:text-sky-400">
+                {todayXp} / {goalXp} XP
               </div>
             </div>
             <div className="relative h-16 w-16 shrink-0 flex items-center justify-center">
@@ -477,10 +549,10 @@ export const LearnMapPage: React.FC = () => {
                   <QIcon size={24} className="shrink-0" />
                   <div className="flex-1 space-y-1.5">
                     <div className="flex items-center justify-between text-xs font-bold">
-                      <span className={q.done ? 'text-emerald-600 dark:text-emerald-400 line-through' : ''}>
+                      <span className={q.done ? 'text-emerald-700 dark:text-emerald-400 line-through' : ''}>
                         {q.label}
                       </span>
-                      <span className="text-slate-500 font-black">
+                      <span className="text-slate-500 dark:text-slate-400 font-black">
                         {q.current}/{q.target}
                       </span>
                     </div>
@@ -504,7 +576,7 @@ export const LearnMapPage: React.FC = () => {
               <Cloud className="h-4 w-4" /> Đồng bộ Đám mây
             </span>
             <span
-              className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+              className={`rounded-full px-2.5 py-0.5 text-2xs font-black ${
                 syncStatus === 'error' || syncStatus === 'expired'
                   ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                   : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'

@@ -1,4 +1,4 @@
-/** Tên tiếng Việt của từng khái niệm, hiển thị ở Kho lỗi sai và trang giáo viên */
+/** Tên tiếng Việt của từng khái niệm, hiển thị ở Sổ lỗi sai và trang giáo viên */
 export const CONCEPT_LABELS: Record<string, string> = {
   // Unit 1
   'u1-assignment': 'Lệnh gán =',

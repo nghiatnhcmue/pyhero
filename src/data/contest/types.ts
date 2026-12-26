@@ -1,4 +1,4 @@
-// Kiểu dữ liệu cho mục Đội tuyển: bộ đề thật (đề nằm trên VNOI) và bộ đề PyHero tự soạn.
+// Kiểu dữ liệu cho mục Đội tuyển: bộ đề thi thật và bộ đề PyHero tự soạn.
 import type { CodeBossExercise } from '../../types/curriculum.ts';
 
 /**
@@ -24,9 +24,9 @@ export interface ContestProblemRef {
   /** Nhãn trong bộ đề: "Bài 1", "A" */
   label: string;
   name: string;
-  /** Mã bài trên VNOI: đề đọc ở đó. Bài tự soạn thì không có. */
+  /** Mã bài trên VNOI, dùng để ghi nguồn và tìm bài. Bài tự soạn và đề thi không có trên VNOI thì không có. */
   vnoiCode?: string;
-  /** Mã bài chấm trong PyHero. Không có nghĩa là chỉ luyện trên VNOI. */
+  /** Mã bài chấm trong PyHero. Không có nghĩa là PyHero chưa có đề và test. */
   itemId?: string;
   /** Điểm tối đa của bài */
   points: number;
@@ -38,7 +38,7 @@ export interface ContestSet {
   title: string;
   kind: ContestKind;
   year?: number;
-  /** real: đề thật, đề đọc trên VNOI. original: PyHero tự soạn. teacher: giáo viên ghép, có thể lẫn hai loại trên */
+  /** real: đề thi thật. original: PyHero tự soạn. teacher: giáo viên ghép, có thể lẫn hai loại trên */
   origin: 'real' | 'original' | 'teacher';
   /** Thời gian làm bài gợi ý, tính bằng phút */
   durationMin: number;
@@ -49,11 +49,11 @@ export interface ContestSet {
   note?: string;
 }
 
-/** Bài chấm được trong mục Đội tuyển, gồm cả bài tự soạn và bài VNOI có test của PyHero */
+/** Bài chấm được trong mục Đội tuyển, gồm bài tự soạn và bài của đề thi thật có test của PyHero */
 export type ContestItem = CodeBossExercise;
 
-/** Mã bài của mục Đội tuyển: dt-<mã bộ đề>-<chữ cái> */
-export const CONTEST_ITEM_ID = /^dt-[a-z0-9]{2,12}-[a-h]$/;
+/** Mã bài của mục Đội tuyển: dt-<mã bộ đề>-<chữ cái>. Bộ đề nhiều bài nhất có 16 bài. */
+export const CONTEST_ITEM_ID = /^dt-[a-z0-9]{2,12}-[a-p]$/;
 
 export const CONTEST_KIND_LABEL: Record<ContestKind, string> = {
   tinh: 'Cấp tỉnh, thành phố',

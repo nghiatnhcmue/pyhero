@@ -1,4 +1,5 @@
 import type { BossTestCase, CodeBossExercise, RequiredConstruct } from '../../types/curriculum.ts';
+import type { Trace } from '../trace.ts';
 import { translateTracebackVi, type TranslatedTraceback } from './translateTracebackVi.ts';
 
 export type PyodideRuntimeStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -17,42 +18,6 @@ export interface PythonExecResult {
   brokenRules: number[];
   durationMs?: number;
   outputFiles?: Record<string, string>;
-  timedOut?: boolean;
-  translatedError?: TranslatedTraceback;
-}
-
-export interface TraceVarValue {
-  repr: string;
-  type: string;
-  kind?: 'seq' | 'set' | 'dict';
-  items?: string[] | Array<[string, string]>;
-  size?: number;
-}
-
-export interface TraceFrame {
-  name: string;
-  line: number;
-  locals: Record<string, TraceVarValue>;
-}
-
-export interface TraceStep {
-  line: number;
-  event: 'line' | 'call' | 'return' | 'exception';
-  func: string;
-  stdout: string;
-  frames: TraceFrame[];
-  returnRepr?: string;
-  exc?: string;
-}
-
-export interface PythonTraceResult {
-  ok: boolean;
-  steps: TraceStep[];
-  truncated: boolean;
-  stdout: string;
-  errorRaw: string;
-  errorLine: number | null;
-  durationMs?: number;
   timedOut?: boolean;
   translatedError?: TranslatedTraceback;
 }
@@ -80,9 +45,8 @@ export interface PythonRunOptions {
   timeoutMs?: number;
 }
 
-export type PythonTraceOptions = Pick<PythonRunOptions, 'stdin' | 'ioFile' | 'virtualFiles' | 'keepFiles' | 'timeoutMs'> & {
-  maxSteps?: number;
-};
+/** Vết chạy để xem lại từng bước. Có problem thì chưa có gì để xem: bộ chạy hỏng hoặc chương trình bị treo. */
+export type PythonSteps = Trace & { problem?: string };
 
 export interface BossTestResult {
   testCase: BossTestCase;
@@ -97,6 +61,17 @@ export interface BossTestResult {
   translatedError?: TranslatedTraceback;
 }
 
+/** Python đọc code không hiểu nên chưa chạy dòng nào */
+export const neverStarted = (error?: TranslatedTraceback): boolean =>
+  error?.exceptionType === 'SyntaxError' || error?.exceptionType === 'IndentationError';
+
+/** Lỗi chung khiến mọi test cùng dừng một chỗ, chỉ cần nói với học sinh một lần */
+export function sharedFailure(results: BossTestResult[]): BossTestResult | null {
+  const ran = results.filter((r) => !r.skipped);
+  const said = ({ tooSlow, translatedError: e }: BossTestResult) => !tooSlow && e && `${e.titleVi} ${e.lineNumber} ${e.suggestionVi}`;
+  return ran.length > 1 && said(ran[0]) && ran.every((r) => said(r) === said(ran[0])) ? ran[0] : null;
+}
+
 export interface BossGradeReport {
   allPassed: boolean;
   passedCount: number;
@@ -109,7 +84,7 @@ export interface BossGradeReport {
 }
 
 const TIMEOUT_MS = 3500;
-const TRACE_TIMEOUT_MS = 5000;
+const STEPS_TIMEOUT_MS = 5000;
 /** Máy phòng học yếu hơn nhiều so với máy soạn đề, nên test dữ liệu lớn được chờ lâu hơn */
 const LARGE_TEST_TIMEOUT_MS = 6000;
 /** Lần đầu phải tải khoảng 10 MB, nên chờ lâu hơn nhiều so với thời gian chạy code */
@@ -136,7 +111,8 @@ interface PendingJob {
   message: Record<string, unknown>;
   timerId: number;
   timeoutMs: number;
-  isTrace: boolean;
+  /** Kết quả trả về khi việc này không chạy được */
+  failure: (errorRaw: string, timedOut: boolean) => unknown;
   started: boolean;
 }
 
@@ -158,17 +134,9 @@ function failedResult(errorRaw: string, timedOut = false): PythonExecResult {
   };
 }
 
-function failedTraceResult(errorRaw: string, timedOut = false): PythonTraceResult {
-  return {
-    ok: false,
-    steps: [],
-    truncated: false,
-    stdout: '',
-    errorRaw,
-    errorLine: null,
-    timedOut,
-    translatedError: translateTracebackVi(errorRaw),
-  };
+function failedSteps(errorRaw: string, timedOut = false): PythonSteps {
+  const problem = timedOut ? 'Chương trình chạy quá lâu nên không xem từng dòng được.' : errorRaw.replace(/^EngineLoadError:\s*/, '');
+  return { steps: [], out: '', problem };
 }
 
 /** Lỗi do chưa tải được hoặc hỏng bộ chạy Python, không phải do code của học sinh */
@@ -186,8 +154,7 @@ function settleJob(requestId: string, result: unknown) {
 }
 
 function failJob(requestId: string, errorRaw: string, timedOut = false) {
-  const isTrace = pendingJobs.get(requestId)?.isTrace;
-  settleJob(requestId, isTrace ? failedTraceResult(errorRaw, timedOut) : failedResult(errorRaw, timedOut));
+  settleJob(requestId, pendingJobs.get(requestId)?.failure(errorRaw, timedOut));
 }
 
 function getWorker(): Worker {
@@ -261,7 +228,12 @@ function postJob(job: PendingJob) {
   getWorker().postMessage(job.message);
 }
 
-function submitJob<T>(type: 'exec' | 'trace', payload: Record<string, unknown>, timeoutMs: number): Promise<T> {
+function submitJob<T>(
+  type: 'exec' | 'steps' | 'tips',
+  payload: Record<string, unknown>,
+  timeoutMs: number,
+  failure: (errorRaw: string, timedOut: boolean) => T,
+): Promise<T> {
   const requestId = `${type}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   return new Promise<T>((resolve) => {
     const job: PendingJob = {
@@ -269,7 +241,7 @@ function submitJob<T>(type: 'exec' | 'trace', payload: Record<string, unknown>, 
       message: { type, requestId, ...payload },
       timerId: 0,
       timeoutMs,
-      isTrace: type === 'trace',
+      failure,
       started: false,
     };
     pendingJobs.set(requestId, job);
@@ -306,25 +278,50 @@ export function runPythonCode(code: string, options: PythonRunOptions = {}): Pro
       maxOutput: options.maxOutput,
     },
     options.timeoutMs ?? TIMEOUT_MS,
+    failedResult,
   );
 }
 
-export function runPythonTrace(code: string, options: PythonTraceOptions = {}): Promise<PythonTraceResult> {
-  if (typeof Worker === 'undefined') {
-    return Promise.resolve(failedTraceResult('EngineLoadError: Trình duyệt không hỗ trợ Web Worker.'));
-  }
-  return submitJob<PythonTraceResult>(
-    'trace',
+/** Chạy code và ghi lại biến, màn hình sau từng dòng */
+export async function runPythonSteps(
+  code: string,
+  options: Pick<PythonRunOptions, 'stdin' | 'ioFile' | 'given' | 'virtualFiles' | 'keepFiles'> & { maxSteps?: number } = {},
+): Promise<PythonSteps> {
+  if (typeof Worker === 'undefined') return failedSteps('Trình duyệt không hỗ trợ Web Worker.');
+  const result = await submitJob<PythonSteps & { errorRaw?: string }>(
+    'steps',
     {
       code,
       stdin: options.stdin || '',
-      maxSteps: options.maxSteps ?? 400,
       ioFile: options.ioFile || null,
+      given: options.given || null,
       virtualFiles: options.virtualFiles || null,
       keepFiles: Boolean(options.keepFiles),
+      maxSteps: options.maxSteps,
     },
-    options.timeoutMs ?? TRACE_TIMEOUT_MS,
+    STEPS_TIMEOUT_MS,
+    failedSteps,
   );
+  // Bộ chạy hỏng giữa chừng thì chỉ có lời báo lỗi, không có vết chạy
+  return result.errorRaw ? failedSteps(result.errorRaw) : result;
+}
+
+export interface CodeTip {
+  id: string;
+  line: number;
+  note: string;
+  /** Cách viết được gợi ý, có khi không cần */
+  better?: string;
+}
+
+/**
+ * Góp ý cách viết cho một bài đã chạy đúng, xem public/pyhero-tips.py.
+ * unit: đã học tới Unit mấy, để không khuyên dùng thứ chưa học. sample: lời giải mẫu, mẫu viết sao thì không bắt bẻ chỗ đó.
+ */
+export async function getCodeTips(code: string, unit: number, sample?: string): Promise<CodeTip[]> {
+  if (typeof Worker === 'undefined') return [];
+  const result = await submitJob<CodeTip[] | { errorRaw: string }>('tips', { code, unit, sample: sample || null }, TIMEOUT_MS, () => []);
+  return Array.isArray(result) ? result : [];
 }
 
 /** Dấu cách thừa ở cuối dòng và dòng trống ở cuối bài không làm sai kết quả */

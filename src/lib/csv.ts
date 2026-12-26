@@ -1,3 +1,5 @@
+import { downloadFile } from './download.ts';
+
 export type CsvValue = string | number;
 
 /**
@@ -19,11 +21,5 @@ export function toCsv(rows: CsvValue[][]): string {
 }
 
 export function downloadCsv(filename: string, rows: CsvValue[][]): void {
-  const url = URL.createObjectURL(new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  // Thu hồi ngay thì vài trình duyệt chưa kịp tải tệp
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadFile(filename, toCsv(rows), 'text/csv');
 }

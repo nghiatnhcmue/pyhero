@@ -52,7 +52,6 @@ declare global {
 /** Cấu hình đăng nhập kèm trạng thái đã hỏi được máy chủ hay chưa */
 export type AuthConfigState = AuthConfigData & { status: 'loading' | 'ready' | 'error' };
 
-/** Chưa biết máy chủ có mở tài khoản mẫu không thì chưa mời dùng */
 const EMPTY_AUTH_CONFIG: AuthConfigState = {
   googleClientId: null,
   firebaseApiKey: null,
@@ -81,7 +80,7 @@ function fetchAuthConfig(): Promise<AuthConfigState> {
         firebaseApiKey: res.firebaseApiKey || null,
         firebaseProjectId: res.firebaseProjectId || null,
         firebaseAuthDomain: res.firebaseAuthDomain || null,
-        demoAccountsEnabled: res.demoAccountsEnabled !== false,
+        demoAccountsEnabled: res.demoAccountsEnabled === true,
         requireTeacherInvite: Boolean(res.requireTeacherInvite),
         status: 'ready' as const,
       }))
@@ -346,7 +345,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
           className={`min-h-[44px] flex items-center justify-center rounded-2xl ${disabled ? 'pointer-events-none opacity-60' : ''}`}
         />
         {!gisReady && (
-          <div className="text-center text-xs font-bold text-slate-400">Đang tải nút Google Sign-In...</div>
+          <div className="text-center text-xs font-bold text-slate-500 dark:text-slate-400">Đang tải nút Google Sign-In...</div>
         )}
       </div>
     );
@@ -369,14 +368,14 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
       {config.status === 'error' && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 text-[11px] font-bold text-rose-800 dark:text-rose-200 leading-relaxed"
+          className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 text-2xs font-bold text-rose-800 dark:text-rose-200 leading-relaxed"
         >
           Chưa kết nối được máy chủ nên chưa đăng nhập được. Đang tự thử lại…
         </div>
       )}
 
       {config.status === 'ready' && !hasFirebase && !hasGisOnly && showSetupHint && (
-        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/90 dark:bg-amber-950/50 px-3 py-2 text-[11px] font-bold text-amber-800 dark:text-amber-200 leading-relaxed">
+        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/90 dark:bg-amber-950/50 px-3 py-2 text-2xs font-bold text-amber-800 dark:text-amber-200 leading-relaxed">
           Chưa gắn <code className="font-mono">GOOGLE_CLIENT_ID</code> hoặc Firebase Auth trên máy chủ. Admin có thể mở{' '}
           <strong>Quản trị (/admin) → Cấu hình Google & Hệ thống</strong> để dán nhanh cấu hình hoặc dùng tài khoản mẫu.
         </div>

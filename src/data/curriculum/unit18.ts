@@ -9,7 +9,7 @@ export const unit18: CurriculumUnit = {
   tinHoc10Ref: 'Chuyên đề nâng cao · Toán tổ hợp trong lập trình',
   theme: {
     accentHex: '#0284C7',
-    bgClass: 'from-sky-600 to-indigo-600',
+    bgClass: 'from-sky-700 to-indigo-600',
     borderClass: 'border-sky-700',
     badgeClass: 'bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-300',
   },

@@ -88,7 +88,10 @@ function pyheroLocalApiPlugin(envOverrides: Omit<Env, 'DB' | 'ASSETS'>): Plugin 
 
   return {
     name: 'pyhero-local-api',
-    configureServer: (server) => attachApi(server.middlewares),
+    configureServer: (server) => {
+      // Vitest cũng dựng máy chủ Vite nhưng test tự tạo cơ sở dữ liệu riêng, không được mở dữ liệu trên máy
+      if (!process.env.VITEST) attachApi(server.middlewares);
+    },
     // `npm run preview` cũng cần API, vì ứng dụng bắt đăng nhập
     configurePreviewServer: (server) => attachApi(server.middlewares),
   };
@@ -105,7 +108,8 @@ export default defineConfig(({ mode }) => {
       fileEnv.FIREBASE_AUTH_DOMAIN || process.env.FIREBASE_AUTH_DOMAIN || fileEnv.VITE_FIREBASE_AUTH_DOMAIN,
     ADMIN_EMAILS: fileEnv.ADMIN_EMAILS || process.env.ADMIN_EMAILS,
     TEACHER_INVITE_CODE: fileEnv.TEACHER_INVITE_CODE || process.env.TEACHER_INVITE_CODE,
-    DISABLE_DEMO_ACCOUNTS: fileEnv.DISABLE_DEMO_ACCOUNTS || process.env.DISABLE_DEMO_ACCOUNTS,
+    // Tài khoản mẫu chỉ có khi chạy thử trên máy. Đặt DEMO_ACCOUNTS=0 để thử đúng như trang thật.
+    DEMO_ACCOUNTS: fileEnv.DEMO_ACCOUNTS || process.env.DEMO_ACCOUNTS || '1',
   };
   return {
     build: {
@@ -117,11 +121,13 @@ export default defineConfig(({ mode }) => {
           manualChunks(id) {
             if (id.includes('node_modules')) return 'vendor';
             if (id.includes('/src/data/curriculum/') || id.includes('\\src\\data\\curriculum\\')) return 'curriculum';
-            const bankMatch = id.match(/[/\\]src[/\\]data[/\\]bank[/\\]bank(\d+)b?\.ts$/);
+            const bankMatch = id.match(/[/\\]src[/\\]data[/\\]bank[/\\]bank(\d+)[bc]?\.ts$/);
             if (bankMatch) return `bank-u${bankMatch[1]}`;
             if (/[/\\]src[/\\]data[/\\](?:contest[/\\](?:realGraded|originalSets\d*|originalBuild)|vnoi[/\\]graded)\.ts$/.test(id)) {
               return 'contest-items';
             }
+            const examMatch = id.match(/[/\\]src[/\\]data[/\\]contest[/\\]items[/\\](\w+)\.json$/);
+            if (examMatch) return `contest-${examMatch[1]}`;
             return undefined;
           },
         },
@@ -133,7 +139,7 @@ export default defineConfig(({ mode }) => {
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'pyodide-worker.js', 'pyhero-runtime.py', 'brand/*.png', 'mascot/*.png'],
+      includeAssets: ['favicon.svg', 'pyodide-worker.js', 'pyhero-runtime.py', 'pyhero-tips.py', 'brand/*.png', 'mascot/*.png'],
       manifest: {
         name: 'PyHero — Học Python từ Tân binh thành Anh hùng',
         short_name: 'PyHero',
@@ -156,7 +162,7 @@ export default defineConfig(({ mode }) => {
         navigateFallback: null,
         importScripts: ['/sw-guard.js'],
         globPatterns: ['**/*.{js,css,svg,woff2,png,py}'],
-        globIgnores: ['**/bank-u*.js', '**/contest-items-*.js'],
+        globIgnores: ['**/bank-u*.js', '**/contest-*.js'],
         runtimeCaching: [
           {
             urlPattern: ({ request }) => request.mode === 'navigate',
@@ -173,12 +179,12 @@ export default defineConfig(({ mode }) => {
             },
           },
           {
-            urlPattern: ({ url }) => /\/assets\/contest-items-.*\.js$/.test(url.pathname),
+            urlPattern: ({ url }) => /\/assets\/contest-.*\.js$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'pyhero-contest-chunks-v1',
               cacheableResponse: { statuses: [0, 200] },
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 60 },
+              expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 60 },
             },
           },
           {

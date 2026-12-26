@@ -1,4 +1,5 @@
 /** Kho bài tập: bài giáo viên soạn, duyệt bài, và kết quả từng bài của học sinh. */
+import { CONTEST_ITEM_ID } from '../src/data/contest/types.ts';
 import { SYSTEM_ITEM_ID, TEACHER_ITEM_ID, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
 import {
   ItemContentError,
@@ -178,6 +179,7 @@ export function deleteClassroomStatements(db: D1DatabaseLike, classId: string): 
   return [
     'DELETE FROM boss_submissions WHERE classroom_id = ?',
     `DELETE FROM item_results WHERE student_id IN ${inClass}`,
+    `DELETE FROM questions WHERE student_id IN ${inClass}`,
     `DELETE FROM student_progress WHERE student_id IN ${inClass}`,
     `DELETE FROM sessions WHERE subject_id IN ${inClass}`,
     'DELETE FROM students WHERE classroom_id = ?',
@@ -194,7 +196,10 @@ export function deleteAuthorStatements(db: D1DatabaseLike, teacherId: string): D
 const clampInt = (value: unknown, min: number, max: number) =>
   Math.max(min, Math.min(max, Math.floor(Number(value)) || min));
 
-/** Lưu kết quả từng bài. Gói cả lượt vào một câu lệnh để không vượt giới hạn số truy vấn của D1. */
+/**
+ * Lưu kết quả từng bài. Gói cả lượt vào một câu lệnh để không vượt giới hạn số truy vấn của D1.
+ * Code đã đạt thì không bị một bản chưa đạt ghi đè.
+ */
 export async function saveItemResults(
   db: D1DatabaseLike,
   student: { id: string; classroom_id: string },
@@ -204,7 +209,7 @@ export async function saveItemResults(
   const now = new Date().toISOString();
   const clean = list.slice(0, 200).flatMap((raw) => {
     const itemId = str(raw?.itemId, 40);
-    if (!SYSTEM_ITEM_ID.test(itemId) && !TEACHER_ITEM_ID.test(itemId)) return [];
+    if (![SYSTEM_ITEM_ID, TEACHER_ITEM_ID, CONTEST_ITEM_ID].some((id) => id.test(itemId))) return [];
     const totalTests = clampInt(raw.totalTests, 1, MAX_TESTS_PER_ITEM);
     return [
       {
@@ -232,7 +237,8 @@ export async function saveItemResults(
          attempts = MAX(item_results.attempts, excluded.attempts),
          passed_tests = MIN(excluded.total_tests, MAX(item_results.passed_tests, excluded.passed_tests)),
          total_tests = excluded.total_tests,
-         code = COALESCE(excluded.code, item_results.code),
+         code = CASE WHEN item_results.passed > excluded.passed THEN COALESCE(item_results.code, excluded.code)
+                ELSE COALESCE(excluded.code, item_results.code) END,
          passed_at = COALESCE(item_results.passed_at, CASE WHEN item_results.passed = 1 THEN item_results.updated_at END, excluded.passed_at),
          updated_at = excluded.updated_at`,
     )
@@ -558,6 +564,16 @@ export async function handleBankApi(
 
   if (path === '/api/bank/items' && method === 'GET') {
     return url.searchParams.has('ids') ? handleItemsByIds(db, request, url) : handlePublicItems(db, url);
+  }
+
+  if (path === '/api/student/item-code' && method === 'GET') {
+    const s = await requireRole(db, request, 'student');
+    const row = await db
+      .prepare('SELECT code FROM item_results WHERE student_id = ? AND item_id = ?')
+      .bind(s.subjectId, str(url.searchParams.get('item'), 40))
+      .first<{ code: string | null }>();
+    if (!row?.code) throw new HttpError(404, 'Chưa có code nào được lưu cho bài này.');
+    return json({ success: true, code: row.code });
   }
 
   if (path === '/api/teacher/bank' && method === 'GET') {

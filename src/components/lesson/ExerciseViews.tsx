@@ -13,8 +13,13 @@ import { MacCodeWindow } from '../ui/MacCodeWindow.tsx';
 
 const hasEdgeSpaces = (text: string) => /^ | $/m.test(text);
 
+/** Phím tắt để trả lời, màn hình cảm ứng không có bàn phím nên không hiện */
+const KeyHint: React.FC<{ count: number }> = ({ count }) => (
+  <span className="pointer-coarse:hidden"> (phím 1–{count})</span>
+);
+
 /** Khoảng trắng đầu/cuối là một phần của đáp án nên phải nhìn thấy được */
-const CodeOptionText: React.FC<{ text: string }> = ({ text }) => {
+export const CodeOptionText: React.FC<{ text: string }> = ({ text }) => {
   const dots = (n: number) =>
     n > 0 && (
       <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
@@ -41,7 +46,7 @@ const CodeOptionText: React.FC<{ text: string }> = ({ text }) => {
   );
 };
 
-const SpaceLegend: React.FC<{ options: string[] }> = ({ options }) =>
+export const SpaceLegend: React.FC<{ options: string[] }> = ({ options }) =>
   options.some(hasEdgeSpaces) ? (
     <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
       Mỗi dấu chấm mờ <span className="font-mono">·</span> là một dấu cách.
@@ -67,7 +72,10 @@ export const FillBlankView: React.FC<{
       />
 
       <div className="flex items-center justify-between text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-        <span>Chọn từ khóa bên dưới (hoặc bấm phím [1–{exercise.options.length}]) để điền vào ô trống</span>
+        <span>
+          Chọn từ khóa điền vào ô trống
+          <KeyHint count={exercise.options.length} />
+        </span>
         {exercise.blanksCount > 1 && (
           <span className="rounded-lg bg-sky-100 dark:bg-sky-950 px-2.5 py-0.5 text-sky-700 dark:text-sky-300">
             Đang chọn ô #{activeSlot + 1}
@@ -97,7 +105,7 @@ export const FillBlankView: React.FC<{
               <span
                 className={`h-8 w-8 shrink-0 rounded-xl border-2 flex items-center justify-center text-xs font-black ${
                   isPicked
-                    ? 'bg-sky-500 border-sky-600 text-white shadow-[0_2px_0_#0369A1]'
+                    ? 'bg-sky-700 border-sky-800 text-white shadow-[0_2px_0_#075985]'
                     : 'bg-slate-50 border-slate-300 text-slate-500 shadow-[0_2px_0_#CBD5E1] dark:bg-slate-800 dark:border-slate-600 dark:text-slate-300 dark:shadow-[0_2px_0_#090F1A]'
                 }`}
               >
@@ -125,7 +133,8 @@ export const ChoiceView: React.FC<{
       {exercise.code && <MacCodeWindow filename={exercise.codeFilename || 'main.py'} code={exercise.code} />}
 
       <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-        {isOutput ? 'Chọn kết quả màn hình Console sẽ in ra' : 'Chọn một đáp án'} (phím [1–{exercise.options.length}]):
+        {isOutput ? 'Chọn kết quả sẽ in ra màn hình' : 'Chọn một đáp án'}
+        <KeyHint count={exercise.options.length} />
       </div>
       {isOutput && <SpaceLegend options={exercise.options} />}
 
@@ -151,7 +160,7 @@ export const ChoiceView: React.FC<{
               <span
                 className={`h-8 w-8 shrink-0 rounded-xl border-2 flex items-center justify-center text-xs font-black ${
                   active
-                    ? 'bg-sky-500 border-sky-600 text-white shadow-[0_2px_0_#0369A1]'
+                    ? 'bg-sky-700 border-sky-800 text-white shadow-[0_2px_0_#075985]'
                     : 'bg-slate-50 border-slate-300 text-slate-500 shadow-[0_2px_0_#CBD5E1] dark:bg-slate-800 dark:border-slate-600 dark:text-slate-300 dark:shadow-[0_2px_0_#090F1A]'
                 }`}
               >
@@ -224,7 +233,7 @@ export const ParsonsView: React.FC<{
         </div>
 
         {lines.length === 0 && (
-          <div className="py-8 text-center text-sm font-semibold text-slate-500 border-2 border-dashed border-slate-700 rounded-xl">
+          <div className="py-8 text-center text-sm font-semibold text-slate-500 dark:text-slate-400 border-2 border-dashed border-slate-700 rounded-xl">
             Bấm các dòng code bên dưới theo đúng thứ tự chạy
           </div>
         )}
@@ -345,7 +354,8 @@ export const FixBugView: React.FC<{
       </div>
 
       <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-        Chọn phương án sửa đúng (phím [1–{exercise.fixOptions.length}]):
+        Chọn phương án sửa đúng
+        <KeyHint count={exercise.fixOptions.length} />
       </div>
       <SpaceLegend options={exercise.fixOptions} />
 
@@ -371,7 +381,7 @@ export const FixBugView: React.FC<{
               <span
                 className={`h-8 w-8 shrink-0 rounded-xl border-2 flex items-center justify-center text-xs font-black ${
                   active
-                    ? 'bg-sky-500 border-sky-600 text-white shadow-[0_2px_0_#0369A1]'
+                    ? 'bg-sky-700 border-sky-800 text-white shadow-[0_2px_0_#075985]'
                     : 'bg-slate-50 border-slate-300 text-slate-500 shadow-[0_2px_0_#CBD5E1] dark:bg-slate-800 dark:border-slate-600 dark:text-slate-300 dark:shadow-[0_2px_0_#090F1A]'
                 }`}
               >
@@ -398,7 +408,7 @@ export const TokenBuildView: React.FC<{
     <div className="space-y-5">
       <div className="min-h-[82px] rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131F2E] p-4 flex flex-wrap items-center gap-2.5 shadow-inner">
         {selectedIndices.length === 0 && (
-          <span className="text-sm font-semibold text-slate-400">
+          <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
             Bấm các thẻ từ khóa bên dưới để ghép thành lệnh Python hoàn chỉnh...
           </span>
         )}

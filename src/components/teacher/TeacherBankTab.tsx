@@ -223,16 +223,16 @@ export const TeacherBankTab: React.FC<{
       </div>
 
       {loading && items.length === 0 ? (
-        <div className="text-xs font-bold text-slate-500 py-4">Đang tải danh sách bài bạn soạn...</div>
+        <div className="text-xs font-bold text-slate-500 dark:text-slate-400 py-4">Đang tải danh sách bài bạn soạn...</div>
       ) : loadFailed ? (
-        <div className="flex flex-wrap items-center gap-3 py-4 text-sm font-bold text-slate-500">
+        <div className="flex flex-wrap items-center gap-3 py-4 text-sm font-bold text-slate-500 dark:text-slate-400">
           Chưa tải được kho bài của bạn.
           <DuoButton type="button" variant="blue" size="sm" onClick={() => void loadBank()}>
             Thử lại
           </DuoButton>
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 p-6 text-center text-sm font-semibold text-slate-500">
+        <div className="rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 p-6 text-center text-sm font-semibold text-slate-500 dark:text-slate-400">
           Bạn chưa tự soạn bài nào. Bấm <strong>Soạn bài mới</strong> để tạo bài viết code hoặc trắc nghiệm Python!
         </div>
       ) : (
@@ -249,16 +249,16 @@ export const TeacherBankTab: React.FC<{
                 className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap text-[11px] font-black">
+                  <div className="flex items-center gap-2 flex-wrap text-2xs font-black">
                     <span className={`rounded-lg px-2 py-0.5 ${st.cls}`}>{st.label}</span>
                     <span className="rounded-lg bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 px-2 py-0.5">
                       {item.unitId.replace('unit-', 'Unit ')} • Mức {item.level}
                     </span>
-                    <span className="text-slate-400">
+                    <span className="text-slate-500 dark:text-slate-400">
                       {item.exercise.type === 'code_boss' ? 'Viết code' : 'Trắc nghiệm'}
                     </span>
                     {item.isPublished && (
-                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                      <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
                         <CheckCircle2 className="h-3.5 w-3.5" /> Đang hiện ở Kho chung
                       </span>
                     )}
@@ -295,7 +295,7 @@ export const TeacherBankTab: React.FC<{
                       disabled={busy}
                       aria-label={`Xóa ${label}`}
                       onClick={() => setConfirmDeleteId(item.id)}
-                      className="inline-flex items-center gap-1 rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 px-2.5 py-1.5 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 px-2.5 py-1.5 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -330,7 +330,7 @@ export const TeacherBankTab: React.FC<{
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Loại bài</label>
+                <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Loại bài</label>
                 <select
                   value={kind}
                   onChange={(e) => setKind(e.target.value as typeof kind)}
@@ -341,7 +341,7 @@ export const TeacherBankTab: React.FC<{
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Chuyên đề</label>
+                <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Chuyên đề</label>
                 <select
                   value={unitId}
                   onChange={(e) => setUnitId(e.target.value)}
@@ -355,7 +355,7 @@ export const TeacherBankTab: React.FC<{
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Mức độ (1–5)</label>
+                <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Mức độ (1–5)</label>
                 <select
                   value={level}
                   onChange={(e) => setLevel(Number(e.target.value) as ExerciseLevel)}
@@ -372,7 +372,7 @@ export const TeacherBankTab: React.FC<{
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Chủ đề ngắn</label>
+                <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Chủ đề ngắn</label>
                 <input
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
@@ -382,7 +382,7 @@ export const TeacherBankTab: React.FC<{
               </div>
               {kind === 'code_boss' && (
                 <div>
-                  <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Tên bài</label>
+                  <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Tên bài</label>
                   <input
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
@@ -394,7 +394,7 @@ export const TeacherBankTab: React.FC<{
             </div>
 
             <div>
-              <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Đề bài</label>
+              <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Đề bài</label>
               <textarea
                 rows={3}
                 value={prompt}
@@ -408,7 +408,7 @@ export const TeacherBankTab: React.FC<{
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">
+                    <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Code khởi đầu (Starter)
                     </label>
                     <textarea
@@ -419,7 +419,7 @@ export const TeacherBankTab: React.FC<{
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">
+                    <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Lời giải mẫu (Solution)
                     </label>
                     <textarea
@@ -434,7 +434,7 @@ export const TeacherBankTab: React.FC<{
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-black uppercase text-slate-500">Test chấm tự động</label>
+                    <label className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400">Test chấm tự động</label>
                     <button
                       type="button"
                       onClick={() =>
@@ -443,7 +443,7 @@ export const TeacherBankTab: React.FC<{
                           { mode: 'io', inputOrCall: '', expected: '', isHidden: true, hintVi: '' },
                         ])
                       }
-                      className="text-xs font-black text-sky-600 hover:underline cursor-pointer"
+                      className="text-xs font-black text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
                     >
                       + Thêm test
                     </button>
@@ -453,7 +453,7 @@ export const TeacherBankTab: React.FC<{
                       key={idx}
                       className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0E1726] p-3 space-y-2"
                     >
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-black">
+                      <div className="flex items-center justify-between gap-2 text-2xs font-black">
                         <span>Test {idx + 1}</span>
                         <div className="flex items-center gap-3">
                           <label className="inline-flex items-center gap-1 cursor-pointer">
@@ -534,7 +534,7 @@ export const TeacherBankTab: React.FC<{
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">
+                  <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                     Gợi ý cho học sinh (mỗi dòng 1 gợi ý)
                   </label>
                   <textarea
@@ -549,7 +549,7 @@ export const TeacherBankTab: React.FC<{
             ) : (
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">
+                  <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                     Đoạn code minh họa (tùy chọn)
                   </label>
                   <textarea
@@ -560,7 +560,7 @@ export const TeacherBankTab: React.FC<{
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="block text-[11px] font-black uppercase text-slate-500">
+                  <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400">
                     Các phương án (chọn nút tròn bên trái để đánh dấu đáp án đúng)
                   </label>
                   {mcOptions.map((opt, idx) => (
@@ -586,7 +586,7 @@ export const TeacherBankTab: React.FC<{
             )}
 
             <div>
-              <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Giải thích đáp án</label>
+              <label className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">Giải thích đáp án</label>
               <textarea
                 rows={2}
                 value={explanationVi}

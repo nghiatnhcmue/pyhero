@@ -86,6 +86,18 @@ describe('Kết quả bài Kho', () => {
     expect(after.itemResults['b1-05']).toMatchObject({ passedTests: 3, totalTests: 3, attempts: 2, passed: false });
   });
 
+  it('code đã đạt không bị bản chưa đạt ghi đè, bản đạt khác thì thay được', () => {
+    const run = (s: LearningProgress, code: string, passed: boolean) => applyItemAttempt(s, { ...attempt, code, passed }, day(1));
+    let s = run(clearLearningProgress(), 'sai 1', false);
+    expect(s.itemResults['b1-05'].code).toBe('sai 1');
+    s = run(run(s, 'đúng', true), 'sai 2', false);
+    expect(s.itemResults['b1-05']).toMatchObject({ code: 'đúng', passed: true, attempts: 3 });
+    expect(run(s, 'đúng hơn', true).itemResults['b1-05'].code).toBe('đúng hơn');
+    // Code đạt nằm trên đám mây, máy này chưa có: không gửi bản sai lên thay
+    const { code: _, ...known } = s.itemResults['b1-05'];
+    expect(run({ ...s, itemResults: { 'b1-05': known } }, 'sai 3', false).itemResults['b1-05'].code).toBeUndefined();
+  });
+
   it('gộp kết quả hai máy: số test đạt và tổng số test lấy trọn cặp của bên làm tốt hơn', () => {
     const local = applyItemAttempt(clearLearningProgress(), { ...attempt, passedTests: 2, totalTests: 10 }, day(1)).itemResults;
     const other = { 'b1-05': { ...local['b1-05'], passedTests: 3, totalTests: 4, attempts: 5 } };

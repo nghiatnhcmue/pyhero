@@ -4,13 +4,13 @@ export type DuoVariant = 'green' | 'blue' | 'amber' | 'red' | 'purple' | 'slate'
 
 const VARIANT_CLASSES: Record<DuoVariant, string> = {
   green:
-    'bg-[#58CC02] hover:bg-[#61E002] text-white border-[#46A302] shadow-[0_4px_0_#46A302] hover:shadow-[0_5px_0_#46A302] active:shadow-[0_1px_0_#46A302]',
+    'bg-[#58CC02] hover:bg-[#61E002] text-white [text-shadow:0_1px_1px_#2F6B00] border-[#46A302] shadow-[0_4px_0_#46A302] hover:shadow-[0_5px_0_#46A302] active:shadow-[0_1px_0_#46A302]',
   blue:
-    'bg-[#1CB0F6] hover:bg-[#38BDF8] text-white border-[#0284C7] shadow-[0_4px_0_#0284C7] hover:shadow-[0_5px_0_#0284C7] active:shadow-[0_1px_0_#0284C7]',
+    'bg-[#1CB0F6] hover:bg-[#38BDF8] text-white [text-shadow:0_1px_1px_#075985] border-[#0284C7] shadow-[0_4px_0_#0284C7] hover:shadow-[0_5px_0_#0284C7] active:shadow-[0_1px_0_#0284C7]',
   amber:
-    'bg-[#FF9600] hover:bg-[#FFA929] text-white border-[#D97706] shadow-[0_4px_0_#D97706] hover:shadow-[0_5px_0_#D97706] active:shadow-[0_1px_0_#D97706]',
+    'bg-[#FF9600] hover:bg-[#FFA929] text-white [text-shadow:0_1px_1px_#92400E] border-[#D97706] shadow-[0_4px_0_#D97706] hover:shadow-[0_5px_0_#D97706] active:shadow-[0_1px_0_#D97706]',
   red:
-    'bg-[#FF4B4B] hover:bg-[#FF6464] text-white border-[#DC2626] shadow-[0_4px_0_#DC2626] hover:shadow-[0_5px_0_#DC2626] active:shadow-[0_1px_0_#DC2626]',
+    'bg-[#FF4B4B] hover:bg-[#FF6464] text-white [text-shadow:0_1px_1px_#991B1B] border-[#DC2626] shadow-[0_4px_0_#DC2626] hover:shadow-[0_5px_0_#DC2626] active:shadow-[0_1px_0_#DC2626]',
   purple:
     'bg-[#9333EA] hover:bg-[#A855F7] text-white border-[#7E22CE] shadow-[0_4px_0_#7E22CE] hover:shadow-[0_5px_0_#7E22CE] active:shadow-[0_1px_0_#7E22CE]',
   slate:
