@@ -36,10 +36,6 @@ export function formatPoints(points: number): string {
   return String(points).replace('.', ',');
 }
 
-export function formatDateTime(iso: string | number): string {
-  return new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
-}
-
 /** Tên hiện cho học sinh: "Bài 1. Rút tiền" hoặc "A. App Versioning"; bỏ phần lặp khi tên trùng nhãn */
 export function problemTitle(ref: ContestProblemRef): string {
   return ref.name && ref.name !== ref.label ? `${ref.label}. ${ref.name}` : ref.label;
@@ -69,15 +65,15 @@ export const VERDICT_LABEL: Record<TestVerdict, string> = {
 export const VerdictChip: React.FC<{ verdict: TestVerdict; n: number }> = ({ verdict, n }) => (
   <span
     title={`Test ${n}: ${VERDICT_LABEL[verdict]}`}
-    className={`inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-[11px] font-black tabular-nums ${VERDICT_STYLE[verdict]}`}
+    className={`inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-2xs font-black tabular-nums ${VERDICT_STYLE[verdict]}`}
   >
     {n}
-    <span className="opacity-80">{verdict}</span>
+    <span>{verdict}</span>
   </span>
 );
 
 export const VerdictLegend: React.FC = () => (
-  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+  <div className="flex flex-wrap gap-x-3 gap-y-1 text-2xs font-bold text-slate-500 dark:text-slate-400">
     {(Object.keys(VERDICT_LABEL) as TestVerdict[]).map((v) => (
       <span key={v}>
         <b>{v}</b>: {VERDICT_LABEL[v].toLowerCase()}
@@ -88,7 +84,7 @@ export const VerdictLegend: React.FC = () => (
 
 const IoBlock: React.FC<{ title: string; text: string }> = ({ title, text }) => (
   <div className="min-w-0">
-    <div className="text-[11px] font-black uppercase text-slate-500 dark:text-slate-400 mb-1">{title}</div>
+    <div className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">{title}</div>
     <pre className="font-mono text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 whitespace-pre-wrap break-words max-h-48 overflow-auto">
       {text.length > 1500 ? `${text.slice(0, 1500)}…` : text || '(trống)'}
     </pre>
@@ -140,7 +136,7 @@ export const ProblemStatement: React.FC<{ view: ProblemView }> = ({ view }) => {
 
       {examples.length > 0 && (
         <div className="space-y-2">
-          <div className="text-xs font-black uppercase text-slate-500">Ví dụ</div>
+          <div className="text-xs font-black uppercase text-slate-500 dark:text-slate-400">Ví dụ</div>
           {examples.map((t) => (
             <div key={t.id} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <IoBlock title={`Vào (${inName})`} text={t.stdin ?? ''} />

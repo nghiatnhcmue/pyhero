@@ -9,7 +9,7 @@ export const unit15: CurriculumUnit = {
   tinHoc10Ref: 'Chuyên đề Tin học 11: Kết nối tri thức (đệ quy, chia để trị, quay lui)',
   theme: {
     accentHex: '#8B5CF6',
-    bgClass: 'from-violet-500 to-purple-600',
+    bgClass: 'from-violet-600 to-purple-600',
     borderClass: 'border-violet-600',
     badgeClass: 'bg-violet-100 text-violet-800 dark:bg-violet-950/60 dark:text-violet-300',
   },

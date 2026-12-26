@@ -39,7 +39,7 @@ interface PlaygroundTestRunnerProps {
   currentStdin: string;
   tests: PlaygroundTestCase[];
   onTestsChange: React.Dispatch<React.SetStateAction<PlaygroundTestCase[]>>;
-  onLoadIntoConsole: (tc: PlaygroundTestCase) => void;
+  onTryInput: (tc: PlaygroundTestCase) => void;
 }
 
 function makeTestId() {
@@ -54,7 +54,7 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
   currentStdin,
   tests,
   onTestsChange,
-  onLoadIntoConsole,
+  onTryInput,
 }) => {
   const [runningAll, setRunningAll] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -80,7 +80,7 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
   const addTest = (input: string, expected: string) =>
     onTestsChange((prev) => [...prev, { id: makeTestId(), label: `Test #${prev.length + 1}`, input, expected }]);
 
-  // Chạy lại đúng như lúc chấm: màn hình Console có cả lời nhắc input() nên không dùng làm đáp án được
+  // Chạy lại đúng như lúc chấm: màn hình có cả lời nhắc của input() nên không dùng làm đáp án được
   const addFromCurrent = async () => {
     setCapturing(true);
     setNotice(null);
@@ -138,9 +138,9 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
             onClick={() => void addFromCurrent()}
             disabled={capturing || runningAll || !code.trim()}
             title="Chạy code với dữ liệu nhập hiện tại rồi lấy kết quả làm đáp án"
-            className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-2xs font-extrabold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
           >
-            <ClipboardPlus className="h-3.5 w-3.5 text-sky-500" /> {capturing ? 'Đang chạy...' : 'Lấy từ hiện tại'}
+            <ClipboardPlus className="h-3.5 w-3.5 text-sky-500" /> {capturing ? 'Đang chạy...' : 'Lấy kết quả hiện tại'}
           </button>
         </div>
 
@@ -157,14 +157,14 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
       </div>
 
       {notice && (
-        <p role="alert" className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-1.5 text-[11px] font-bold text-rose-800 dark:text-rose-200">
+        <p role="alert" className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-1.5 text-2xs font-bold text-rose-800 dark:text-rose-200">
           {notice}
         </p>
       )}
 
       {useFileMode && ioFile.trim() && (
-        <div className="text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-xl px-3 py-1.5">
-          Đang chấm chế độ tệp ảo: <code className="font-mono">{ioFile.trim()}.INP</code> →{' '}
+        <div className="text-2xs font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-xl px-3 py-1.5">
+          Đang chấm bằng tệp: <code className="font-mono">{ioFile.trim()}.INP</code> →{' '}
           <code className="font-mono">{ioFile.trim()}.OUT</code>
         </div>
       )}
@@ -180,17 +180,17 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
           <span>
             Kết quả: {passedCount} / {tests.length} ĐẠT
           </span>
-          <span className="font-mono text-[11px]">Tổng {totalMs} ms</span>
+          <span className="font-mono text-2xs">Tổng {totalMs} ms</span>
         </div>
       )}
 
       {tests.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-5 text-center space-y-1.5">
           <p className="text-xs font-black text-slate-700 dark:text-slate-200">
-            Chưa có test case nào
+            Chưa có test nào
           </p>
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            Thêm bộ dữ liệu riêng hoặc bấm <strong>Lấy từ hiện tại</strong> để lấy kết quả của code làm đáp án, rồi tự chấm và so diff từng dòng.
+          <p className="text-2xs font-semibold text-slate-500 dark:text-slate-400">
+            Tự nghĩ dữ liệu vào và kết quả đúng của nó, hoặc bấm <strong>Lấy kết quả hiện tại</strong>. Mỗi lần sửa code, chấm lại cả loạt để biết có làm hỏng chỗ nào không.
           </p>
         </div>
       ) : (
@@ -222,13 +222,14 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
                       )
                     ) : null}
                     <input
+                      aria-label="Tên test"
                       value={tc.label}
                       onChange={(e) => updateTest(tc.id, { label: e.target.value })}
                       className="min-w-0 flex-1 bg-transparent text-xs font-black text-slate-800 dark:text-slate-100 focus:outline-none border-b border-transparent focus:border-sky-400"
                     />
                     {rec && (
                       <span
-                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black ${
+                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-2xs font-black ${
                           rec.passed
                             ? 'bg-emerald-200/80 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-200'
                             : 'bg-rose-200/80 text-rose-900 dark:bg-rose-900 dark:text-rose-200'
@@ -242,9 +243,9 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
-                      onClick={() => onLoadIntoConsole(tc)}
-                      title="Nạp input này vào Console"
-                      className="rounded-lg p-1 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                      onClick={() => onTryInput(tc)}
+                      title="Đưa dữ liệu này sang khung Kết quả để chạy thử"
+                      className="rounded-lg p-2 -my-1 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
                     >
                       <Upload className="h-3.5 w-3.5" />
                     </button>
@@ -252,7 +253,7 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
                       type="button"
                       onClick={() => removeTest(tc.id)}
                       title="Xóa test"
-                      className="rounded-lg p-1 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
+                      className="rounded-lg p-2 -my-1 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -261,10 +262,11 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] font-black uppercase text-slate-400 mb-0.5">
-                      Input
+                    <label className="block text-2xs font-black text-slate-600 dark:text-slate-300 mb-0.5">
+                      Dữ liệu vào
                     </label>
                     <textarea
+                      aria-label={`Dữ liệu vào của ${tc.label}`}
                       rows={2}
                       value={tc.input}
                       onChange={(e) => updateTest(tc.id, { input: e.target.value })}
@@ -272,10 +274,11 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black uppercase text-slate-400 mb-0.5">
+                    <label className="block text-2xs font-black text-slate-600 dark:text-slate-300 mb-0.5">
                       Mong đợi
                     </label>
                     <textarea
+                      aria-label={`Kết quả mong đợi của ${tc.label}`}
                       rows={2}
                       value={tc.expected}
                       onChange={(e) => updateTest(tc.id, { expected: e.target.value })}
@@ -285,13 +288,13 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
                 </div>
 
                 {rec?.trailingDiff && (
-                  <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                    Lưu ý: Đã bỏ qua dấu cách/xuống dòng thừa ở cuối khi so khớp.
+                  <p className="text-2xs font-bold text-slate-500 dark:text-slate-400">
+                    Dấu cách và dòng trống thừa ở cuối không bị tính là sai.
                   </p>
                 )}
 
                 {rec && !rec.ok && (
-                  <div className="rounded-xl bg-[#0F172A] p-2.5 text-[11px] space-y-1">
+                  <div className="rounded-xl bg-[#0F172A] p-2.5 text-2xs space-y-1">
                     {rec.result.translatedError && (
                       <div className="font-bold text-rose-300">
                         {rec.result.translatedError.titleVi}
@@ -307,11 +310,11 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
 
                 {rec && rec.ok && !rec.passed && (
                   <div className="rounded-xl border border-rose-200 dark:border-rose-800 bg-[#0F172A] overflow-hidden">
-                    <div className="grid grid-cols-2 px-2.5 py-1 text-[10px] font-black uppercase bg-slate-900 border-b border-slate-800 text-slate-400">
+                    <div className="grid grid-cols-2 px-2.5 py-1 text-2xs font-black uppercase bg-slate-900 border-b border-slate-800 text-slate-400">
                       <span>Mong đợi</span>
                       <span>Thực tế</span>
                     </div>
-                    <div className="max-h-32 overflow-y-auto divide-y divide-slate-800/80 font-mono text-[11px]">
+                    <div className="max-h-32 overflow-y-auto divide-y divide-slate-800/80 font-mono text-2xs">
                       {Array.from({ length: maxLines }, (_, idx) => {
                         const eLine = expLines[idx] ?? '';
                         const aLine = actLines[idx] ?? '';
@@ -322,11 +325,11 @@ export const PlaygroundTestRunner: React.FC<PlaygroundTestRunnerProps> = ({
                             className={`grid grid-cols-2 ${same ? '' : 'bg-rose-950/50'}`}
                           >
                             <div className={`px-2 py-0.5 whitespace-pre-wrap break-words ${same ? 'text-slate-400' : 'text-emerald-300'}`}>
-                              <span className="text-slate-600 mr-1 select-none">{idx + 1}</span>
-                              {eLine || '∅'}
+                              <span className="text-slate-400 mr-1 select-none">{idx + 1}</span>
+                              {eLine || (idx < expLines.length ? '(dòng trống)' : '(không có)')}
                             </div>
                             <div className={`px-2 py-0.5 whitespace-pre-wrap break-words border-l border-slate-800 ${same ? 'text-slate-400' : 'text-rose-300'}`}>
-                              {aLine || '∅'}
+                              {aLine || (idx < actLines.length ? '(dòng trống)' : '(không có)')}
                             </div>
                           </div>
                         );

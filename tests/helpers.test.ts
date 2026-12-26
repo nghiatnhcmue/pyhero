@@ -6,11 +6,14 @@ import {
   applyTextEdit,
   backspaceIndent,
   dedent,
+  deleteLine,
   indent,
+  insertStatement,
   newLine,
   toggleComment,
   type TextEdit,
 } from '../src/lib/editor/editorCommands.ts';
+import { playgroundLink } from '../src/lib/playground/shareLink.ts';
 import { safeInternalPath } from '../src/lib/safePath.ts';
 
 describe('Đường dẫn quay về', () => {
@@ -90,5 +93,47 @@ describe('Phím tắt khung soạn code', () => {
     const commented = press(toggleComment, '|x = 1\n    y = 2|');
     expect(commented).toBe('# |x = 1\n    # y = 2|');
     expect(press(toggleComment, commented)).toBe('|x = 1\n    y = 2|');
+  });
+});
+
+describe('Bấm mẩu code để chèn', () => {
+  const insert = (statement: string, marked: string) => press((text, pos) => insertStatement(text, pos, statement), marked);
+
+  it('thêm thành dòng mới, thụt lề theo khối đang đứng', () => {
+    expect(insert('di()', '|')).toBe('di()|');
+    expect(insert('di()', 'trai()|')).toBe('trai()\ndi()|');
+    expect(insert('di()', 'for i in range(3):|')).toBe('for i in range(3):\n    di()|');
+    expect(insert('nhat()', 'for i in range(3):\n    d|i()\nphai()')).toBe('for i in range(3):\n    di()\n    nhat()|\nphai()');
+    expect(insert('di()', 'for i in range(3):\n    |')).toBe('for i in range(3):\n    di()|');
+    expect(insert('for i in range(4):\n    di()', 'while True:|')).toBe('while True:\n    for i in range(4):\n        di()|');
+  });
+
+  it('else về ngang với if của nó', () => {
+    expect(insert('else:', 'for i in range(3):\n    if co_sao():\n        nhat()|')).toBe(
+      'for i in range(3):\n    if co_sao():\n        nhat()\n    else:|',
+    );
+  });
+
+  it('xóa trọn dòng đang đứng', () => {
+    expect(press(deleteLine, 'di()\ntr|ai()\nphai()')).toBe('di()|\nphai()');
+    expect(press(deleteLine, 'd|i()\ntrai()')).toBe('|trai()');
+    expect(press(deleteLine, 'di|()')).toBe('|');
+    expect(deleteLine('', 0)).toBeNull();
+  });
+});
+
+describe('Mở code trong trang Viết code', () => {
+  it('đường dẫn mang đủ code, dữ liệu nhập và tên tệp, kể cả chữ có dấu', () => {
+    const read = (link: string) => {
+      const data = link.split('#share=')[1].replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0))));
+    };
+    expect(read(playgroundLink("print('Chào bạn')\n\n", '5\n7'))).toMatchObject({
+      files: [{ name: 'main.py', content: "print('Chào bạn')\n" }],
+      stdin: '5\n7',
+      useFileMode: false,
+    });
+    expect(read(playgroundLink('x = 1', '3', 'TONG'))).toMatchObject({ ioFile: 'TONG', useFileMode: true });
+    expect(playgroundLink("print('?>~ỳ')".repeat(20))).toMatch(/^\/playground#share=[\w-]+$/);
   });
 });

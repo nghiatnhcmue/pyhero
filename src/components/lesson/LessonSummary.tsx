@@ -8,6 +8,8 @@ import {
 import { BibiMascot } from '../ui/BibiMascot.tsx';
 import { DuoButton } from '../ui/DuoButton.tsx';
 import { MacCodeWindow } from '../ui/MacCodeWindow.tsx';
+import type { Exercise } from '../../types/curriculum.ts';
+import { WrongQuestions } from './WrongQuestions.tsx';
 
 export interface LessonSummaryData {
   title: string;
@@ -18,12 +20,18 @@ export interface LessonSummaryData {
   scoreLabel: string;
   score: string;
   solution: { code: string; explanationVi: string } | null;
+  /** Các câu hỏi nhanh trả lời sai ở lần đầu */
+  wrong: Exercise[];
 }
 
 interface LessonSummaryProps extends LessonSummaryData {
   streak: number;
-  continueLabel: string;
-  onContinue: () => void;
+  /** Chặng nên học tiếp, chỉ có khi vừa xong một chặng */
+  next: { title: string; onOpen: () => void } | null;
+  /** Trang quay về */
+  backTo: string;
+  backLabel: string;
+  onBack: () => void;
 }
 
 const Stat: React.FC<{ icon: React.ReactNode; label: string; value: string; colorClass: string }> = ({
@@ -34,7 +42,7 @@ const Stat: React.FC<{ icon: React.ReactNode; label: string; value: string; colo
 }) => (
   <div className={`rounded-2xl border-2 p-2.5 sm:p-3 space-y-1 ${colorClass}`}>
     <div className="flex justify-center">{icon}</div>
-    <div className="text-[10px] font-black opacity-80">{label}</div>
+    <div className="text-2xs font-black">{label}</div>
     <div className="text-xl font-black">{value}</div>
   </div>
 );
@@ -47,12 +55,15 @@ export const LessonSummary: React.FC<LessonSummaryProps> = ({
   scoreLabel,
   score,
   solution,
+  wrong,
   streak,
-  continueLabel,
-  onContinue,
+  next,
+  backTo,
+  backLabel,
+  onBack,
 }) => (
-  <div className="min-h-screen flex items-center justify-center p-4 bg-[#F7F9FC] dark:bg-[#0B1220]">
-    <div className="max-w-md w-full rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-6 sm:p-8 text-center space-y-5 my-6 shadow-[0_6px_0_#CBD5E1] dark:shadow-[0_6px_0_#090F1A] animate-pop">
+  <div className="min-h-screen flex flex-col items-center justify-center gap-5 p-4 py-10 bg-[#F7F9FC] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100">
+    <div className="max-w-md w-full rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-6 sm:p-8 text-center space-y-5 shadow-[0_6px_0_#CBD5E1] dark:shadow-[0_6px_0_#090F1A] animate-pop">
       <BibiMascot mood={failed ? 'encouraging' : 'cheering'} size={124} className="justify-center" />
       <div>
         <div className="inline-flex items-center gap-2 rounded-full bg-amber-100 dark:bg-amber-950/60 px-3.5 py-1 text-xs font-black text-amber-800 dark:text-amber-300 mb-2">
@@ -95,9 +106,32 @@ export const LessonSummary: React.FC<LessonSummaryProps> = ({
         </div>
       )}
 
-      <DuoButton variant="green" size="lg" fullWidth onClick={onContinue}>
-        {continueLabel}
-      </DuoButton>
+      <div className="space-y-3">
+        {next && (
+          <DuoButton variant="green" size="lg" fullWidth onClick={next.onOpen}>
+            <span className="min-w-0">
+              <span className="block text-xs">HỌC TIẾP</span>
+              {next.title}
+            </span>
+          </DuoButton>
+        )}
+        {wrong.length > 0 && (
+          <DuoButton
+            variant="outline"
+            fullWidth
+            onClick={() => {
+              document.getElementById('wrong')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+          >
+            Xem lại {wrong.length} câu vừa sai
+          </DuoButton>
+        )}
+        <DuoButton variant={next ? 'outline' : 'green'} size={next ? 'md' : 'lg'} fullWidth onClick={onBack}>
+          {backLabel}
+        </DuoButton>
+      </div>
     </div>
+
+    {wrong.length > 0 && <WrongQuestions exercises={wrong} backTo={backTo} />}
   </div>
 );

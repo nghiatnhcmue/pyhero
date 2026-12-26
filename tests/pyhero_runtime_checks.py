@@ -3,6 +3,7 @@
 chạy riêng: python tests/pyhero_runtime_checks.py
 """
 import importlib.util
+import json
 import os
 import sys
 import tempfile
@@ -16,7 +17,7 @@ spec = importlib.util.spec_from_file_location(
 runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
 run = runtime.pyhero_exec
-trace = runtime.pyhero_trace
+steps = runtime.pyhero_steps
 
 
 class RuntimeCase(unittest.TestCase):
@@ -105,9 +106,9 @@ class Loi(RuntimeCase):
     def test_moi_loai_ngoai_le_deu_thanh_ket_qua(self):
         for code, text in [('raise KeyboardInterrupt', 'KeyboardInterrupt'),
                            ('class Dung(BaseException):\n    pass\nraise Dung("x")', 'Dung: x')]:
-            for result in (run(code), trace(code)):
-                self.assertFalse(result['ok'])
-                self.assertIn(text, result['errorRaw'])
+            self.assertFalse(run(code)['ok'])
+            self.assertIn(text, run(code)['errorRaw'])
+            self.assertIn(text, steps(code)['error']['text'])
 
     def test_loi_nam_trong_tab_khac_thi_chi_dung_tab(self):
         r = run('import tinh\nprint(tinh.chia(0))', virtual_files={'tinh.py': 'def chia(x):\n    return 1 / x\n'})
@@ -198,21 +199,81 @@ class Tab(RuntimeCase):
         self.assertFalse(run('import js', virtual_files={'js.py': 'x = 1\n'})['ok'])
 
 
-class GhiVet(RuntimeCase):
-    """Chạy từng bước"""
+class XemTungDong(RuntimeCase):
+    """Vết chạy cho hộp thoại xem code chạy từng dòng"""
 
-    def test_bien_lon_va_bien_tu_chua_chinh_no(self):
-        t = trace('a = [[0] * 1000] * 1000\nb = []\nb.append(b)\ns = "a" * 500\nt = (1,)\nprint(len(a))')
-        self.assertTrue(t['ok'], t['errorRaw'])
-        values = t['steps'][-1]['frames'][-1]['locals']
-        self.assertEqual(values['t']['repr'], '(1,)')
-        self.assertEqual(values['a']['size'], 1000)
-        for name, value in values.items():
-            self.assertLessEqual(len(value['repr']), runtime.MAX_TRACE_REPR, name)
+    def lines(self, result):
+        return [step['l'] for step in result['steps']]
 
-    def test_vong_lap_vo_han_dung_o_gioi_han_buoc(self):
-        t = trace('while True:\n    pass', max_steps=50)
-        self.assertEqual((t['ok'], t['truncated'], len(t['steps'])), (True, True, 50))
+    def test_ghi_dung_thu_tu_dong_va_ket_qua(self):
+        r = steps('a = 1\nif a > 2:\n    a = 5\nelse:\n    a = 7\nprint(a)')
+        self.assertEqual((self.lines(r), r['out']), ([1, 2, 5, 6], '7\n'))
+        self.assertNotIn('error', r)
+        self.assertNotIn('truncated', r)
+
+    def test_vong_lap_vo_han_dung_lai_va_van_giu_cac_buoc_da_ghi(self):
+        r = steps('n = 0\nwhile True:\n    n += 1', max_steps=30)
+        self.assertTrue(r['truncated'])
+        self.assertGreaterEqual(len(r['steps']), 25)
+        self.assertLessEqual(len(r['steps']), 30)
+        # Lần chạy sau không bị ảnh hưởng
+        self.assertPrints('1\n', run('print(1)'))
+
+    def test_loi_khi_dang_chay_thi_chi_dung_dong(self):
+        r = steps('a = [1, 2]\nprint(a[0])\nprint(a[5])')
+        self.assertEqual(r['error']['line'], 3)
+        self.assertIn('IndexError', r['error']['text'])
+        self.assertEqual(r['out'], '1\n')
+        self.assertEqual(r['steps'][-1]['e'], 'IndexError')
+
+    def test_sai_cu_phap_thi_khong_co_buoc_nao(self):
+        r = steps('a = 1\nif a > 0\n    print(a)')
+        self.assertEqual((r['steps'], r['out'], r['error']['line']), ([], '', 2))
+        self.assertIn('SyntaxError', r['error']['text'])
+
+    def test_doc_ban_phim_va_tep(self):
+        # Màn hình hiện cả chữ vừa gõ vào, như khi chạy trên máy
+        self.assertEqual(steps('print(int(input()) + int(input()))', '3\n4')['out'], '3\n4\n7\n')
+        r = steps('with open("B.INP") as f:\n    n = int(f.read())\nwith open("B.OUT", "w") as f:\n    print(n * 2, file=f)', '21', io_file='B')
+        self.assertEqual((r['out'], r['file']), ('', '42\n'))
+
+    def test_doi_gia_tri_cho_san(self):
+        code = 'r = 3\nprint(r * r)'
+        self.assertEqual(steps(code)['out'], '9\n')
+        self.assertEqual(steps(code, given={'r': '5'})['out'], '25\n')
+
+    def test_danh_sach_qua_dai_bi_cat_bot(self):
+        r = steps('a = list(range(10000))\nb = [a] * 50')
+        self.assertLess(len(json.dumps(r)), 20_000)
+
+    def test_bien_tu_chua_chinh_no_va_chuoi_dai(self):
+        r = steps('b = []\nb.append(b)\ns = "a" * 5000\nt = (1,)\nprint(len(s))')
+        self.assertEqual((r['out'], r['steps'][3]['s']), ('5000\n', [[0, 't', {'tuple': ['1']}]]))
+        self.assertLess(len(json.dumps(r)), 5_000)
+
+    def test_tep_o_tab_khac_chay_mot_mach_nhu_thu_vien(self):
+        tabs = {'tinh.py': 'def nhan_doi(n):\n    return n * 2\n\ndef chia(n):\n    return 1 / n\n'}
+        r = steps('import tinh\nx = tinh.nhan_doi(4)\nprint(x)', virtual_files=tabs)
+        self.assertEqual((self.lines(r), r['out']), ([1, 2, 3], '8\n'))
+        self.assertIn('ModuleNotFoundError', steps('import tinh')['error']['text'])
+        # Lỗi xảy ra trong tab khác thì chỉ vào dòng gọi hàm ở tệp đang xem
+        r = steps('import tinh\nprint(tinh.chia(0))', virtual_files=tabs)
+        self.assertEqual((r['error']['line'], r['steps'][-1]['e']), (2, 'ZeroDivisionError'))
+
+    def test_doc_duoc_tep_cua_lan_chay_truoc_khi_duoc_giu_lai(self):
+        run('open("diem.txt", "w").write("9")', keep_files=True)
+        self.assertEqual(steps('print(open("diem.txt").read())', keep_files=True)['out'], '9\n')
+        self.assertIn('FileNotFoundError', steps('print(open("diem.txt").read())')['error']['text'])
+
+    def test_ham_goi_lai_chinh_no(self):
+        r = steps('def gt(n):\n    if n <= 1:\n        return 1\n    return n * gt(n - 1)\nprint(gt(3))')
+        self.assertEqual(r['out'], '6\n')
+        self.assertEqual([s['r'] for s in r['steps'] if 'r' in s], ['1', '2', '6'])
+
+    def test_khong_lam_ro_ri_gi_sang_bai_sau(self):
+        steps('open("nhap.txt", "w").write("x")')
+        self.assertIsNone(sys.gettrace())
+        self.assertIn('FileNotFoundError', run('open("nhap.txt")')['errorRaw'])
 
 
 if __name__ == '__main__':

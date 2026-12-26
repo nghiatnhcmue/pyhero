@@ -9,7 +9,7 @@ export const unit21: CurriculumUnit = {
   tinHoc10Ref: 'Chuyên đề nâng cao · Tối ưu hóa',
   theme: {
     accentHex: '#C026D3',
-    bgClass: 'from-fuchsia-600 to-purple-600',
+    bgClass: 'from-fuchsia-700 to-purple-700',
     borderClass: 'border-fuchsia-700',
     badgeClass: 'bg-fuchsia-100 text-fuchsia-900 dark:bg-fuchsia-950/60 dark:text-fuchsia-300',
   },

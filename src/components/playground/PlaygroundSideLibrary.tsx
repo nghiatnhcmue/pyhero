@@ -76,7 +76,7 @@ export const PlaygroundSideLibrary: React.FC<PlaygroundSideLibraryProps> = ({
           onClick={() => setTab('samples')}
           className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black cursor-pointer transition-all ${
             tab === 'samples'
-              ? 'bg-[#58CC02] text-white shadow-[0_2px_0_#46A302]'
+              ? 'bg-lime-700 text-white shadow-[0_2px_0_#3F6212]'
               : 'bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
           }`}
         >
@@ -87,7 +87,7 @@ export const PlaygroundSideLibrary: React.FC<PlaygroundSideLibraryProps> = ({
           onClick={() => setTab('cheat')}
           className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black cursor-pointer transition-all ${
             tab === 'cheat'
-              ? 'bg-sky-500 text-white shadow-[0_2px_0_#0284C7]'
+              ? 'bg-sky-700 text-white shadow-[0_2px_0_#075985]'
               : 'bg-white dark:bg-[#131F2E] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
           }`}
         >
@@ -115,10 +115,10 @@ export const PlaygroundSideLibrary: React.FC<PlaygroundSideLibraryProps> = ({
                   key={c}
                   type="button"
                   onClick={() => setCategory(c)}
-                  className={`rounded-lg px-2 py-1 text-[10px] font-black cursor-pointer ${
+                  className={`rounded-lg px-2 py-1 text-2xs font-black cursor-pointer ${
                     category === c
                       ? 'bg-slate-900 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:bg-slate-800 dark:text-slate-300'
                   }`}
                 >
                   {c}
@@ -147,24 +147,24 @@ export const PlaygroundSideLibrary: React.FC<PlaygroundSideLibraryProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase ${
+                        className={`rounded-md px-1.5 py-0.5 text-2xs font-black uppercase ${
                           active
-                            ? 'bg-[#58CC02] text-white'
+                            ? 'bg-lime-700 text-white'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                         }`}
                       >
                         {s.unitLabel}
                       </span>
                       {s.ioFile && (
-                        <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-100 dark:bg-amber-900/50 px-1.5 py-0.5 text-[10px] font-black text-amber-800 dark:text-amber-200">
+                        <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-100 dark:bg-amber-900/50 px-1.5 py-0.5 text-2xs font-black text-amber-800 dark:text-amber-200">
                           <FileText className="h-2.5 w-2.5" /> {s.ioFile}.INP/.OUT
                         </span>
                       )}
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400">{s.category}</span>
+                    <span className="text-2xs font-bold text-slate-500 dark:text-slate-400">{s.category}</span>
                   </div>
                   <div className="mt-1.5 text-sm font-black text-slate-900 dark:text-white">{s.title}</div>
-                  <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-2xs font-semibold text-slate-500 dark:text-slate-400">
                     {s.description}
                   </p>
                 </button>
@@ -172,7 +172,7 @@ export const PlaygroundSideLibrary: React.FC<PlaygroundSideLibraryProps> = ({
             })}
 
             {filteredSamples.length === 0 && (
-              <p className="py-10 text-center text-xs font-bold text-slate-400">
+              <p className="py-10 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
                 Không tìm thấy mẫu code nào khớp "{query}".
               </p>
             )}
@@ -182,7 +182,7 @@ export const PlaygroundSideLibrary: React.FC<PlaygroundSideLibraryProps> = ({
         <div className="flex-1 overflow-y-auto p-3 space-y-4">
           {PYTHON_CHEAT_SHEET.map((cat) => (
             <div key={cat.id} className="space-y-2">
-              <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-400 px-1">
+              <h3 className="text-2xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
                 {cat.label}
               </h3>
               {cat.items.map((item) => (
@@ -193,7 +193,7 @@ export const PlaygroundSideLibrary: React.FC<PlaygroundSideLibraryProps> = ({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="text-xs font-black text-slate-900 dark:text-white">{item.title}</div>
-                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      <div className="text-2xs font-semibold text-slate-500 dark:text-slate-400">
                         {item.desc}
                       </div>
                     </div>
@@ -203,12 +203,12 @@ export const PlaygroundSideLibrary: React.FC<PlaygroundSideLibraryProps> = ({
                         onInsertSnippet(item.code);
                         onClose();
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-white px-2.5 py-1 text-[10px] font-black shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg bg-sky-700 hover:bg-sky-600 text-white px-2.5 py-1 text-2xs font-black shrink-0 cursor-pointer"
                     >
                       <Plus className="h-3 w-3" /> Chèn
                     </button>
                   </div>
-                  <pre className="rounded-xl bg-slate-950 p-2 font-mono text-[11px] text-emerald-300 overflow-x-auto">
+                  <pre className="rounded-xl bg-slate-950 p-2 font-mono text-2xs text-emerald-300 overflow-x-auto">
                     {item.code.trimEnd()}
                   </pre>
                 </div>

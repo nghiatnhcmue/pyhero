@@ -9,7 +9,7 @@ export const unit13: CurriculumUnit = {
   tinHoc10Ref: 'Tin học 11: Kết nối tri thức Chủ đề 6 (có Bài 24 về độ phức tạp)',
   theme: {
     accentHex: '#F97316',
-    bgClass: 'from-orange-500 to-red-600',
+    bgClass: 'from-orange-700 to-red-600',
     borderClass: 'border-orange-600',
     badgeClass: 'bg-orange-100 text-orange-900 dark:bg-orange-950/60 dark:text-orange-300',
   },

@@ -20,7 +20,7 @@ export const PyHeroWordmark: React.FC<{ size?: 'sm' | 'lg'; className?: string }
   size = 'lg',
   className = '',
 }) => {
-  const sizeClass = size === 'sm' ? 'text-lg sm:text-xl' : 'text-[25px]';
+  const sizeClass = size === 'sm' ? 'text-lg sm:text-xl' : 'text-[1.5625rem]';
   return (
     <span className={`inline-flex items-baseline font-black tracking-tight leading-none select-none ${sizeClass} ${className}`}>
       <span className="text-slate-900 dark:text-white">Py</span>

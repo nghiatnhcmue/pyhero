@@ -1,6 +1,8 @@
 import { BOSS_NODE_IDS, UNIT_IDS } from '../src/data/curriculum/unitIds.ts';
+import { emptyActivity, mergeActivity, sanitizeActivity, type ActivityState } from '../src/lib/engine/activity.ts';
 import { assignmentProgress } from '../src/lib/engine/assignments.ts';
-import { PIN_FORMAT, STUDENT_USERNAME_FORMAT } from '../src/lib/roster.ts';
+import { mergeMistakes, sanitizeMistakes, sanitizeMistakeStats, type Mistakes } from '../src/lib/engine/mistakes.ts';
+import { PIN_FORMAT, SELF_STUDY_CODE, STUDENT_USERNAME_FORMAT } from '../src/lib/roster.ts';
 import {
   deleteAuthorStatements,
   deleteClassroomStatements,
@@ -37,10 +39,13 @@ import {
   requireAdmin,
   requireDb,
   requireRole,
+  requireTeacherClassroom,
   safeEqual,
   str,
   verifySecret,
+  type ClassroomRow,
 } from './lib.ts';
+import { countNewAnswers, handleQuestionApi, WAITING_QUESTIONS_SQL } from './questionRoutes.ts';
 import {
   DEMO_ACCOUNT_IDS,
   DEMO_ADMIN_ID,
@@ -55,8 +60,6 @@ const VALID_UNIT_IDS: ReadonlySet<string> = new Set(UNIT_IDS);
 const SYNC_BODY_LIMIT = 512 * 1024;
 const SAFE_AVATARS = new Set(['bibi']);
 const DEMO_ACCOUNT_SET = new Set(DEMO_ACCOUNT_IDS);
-/** Lớp tự học dùng chung cho mọi người chưa vào lớp thầy cô: không thuộc riêng giáo viên nào */
-const SELF_STUDY_CODE = 'TUHOC';
 
 interface TeacherRow {
   id: string;
@@ -68,16 +71,6 @@ interface TeacherRow {
   status?: string | null;
   pass_hash: string;
   salt: string;
-  created_at: string;
-}
-
-interface ClassroomRow {
-  id: string;
-  code: string;
-  name: string;
-  teacher_id: string;
-  allow_self_join: number;
-  unlocked_units_json: string;
   created_at: string;
 }
 
@@ -116,17 +109,6 @@ interface SavedNode {
   attempts?: number;
 }
 
-interface CloudMistakeRecord {
-  exerciseId: string;
-  unitId: string;
-  nodeId: string;
-  conceptTag: string;
-  wrongCount: number;
-  consecutiveCorrect: number;
-  lastWrongAt: string;
-  lastCorrectDate?: string | null;
-}
-
 interface CloudClientState {
   lastActiveDate?: string | null;
   todayXp?: number;
@@ -135,7 +117,9 @@ interface CloudClientState {
   todayBossPassed?: number;
   nextHeartAt?: number | null;
   unlockedUnitJumpIds?: string[];
-  mistakes?: Record<string, CloudMistakeRecord>;
+  mistakes?: Mistakes;
+  /** Trò chơi, thẻ ghi nhớ, thử thách mỗi ngày, video, lịch học */
+  activity?: ActivityState;
   theme?: 'light' | 'dark';
   soundEnabled?: boolean;
 }
@@ -354,20 +338,6 @@ async function removeClassroom(db: D1DatabaseLike, cls: { id: string; code: stri
   await db.batch([...deleteClassroomStatements(db, cls.id), ...contestCleanupStatements(db, { classroomId: cls.id })]);
 }
 
-async function requireTeacherClassroom(db: D1DatabaseLike, teacherId: string, classroomId: string): Promise<ClassroomRow> {
-  const cls = await db.prepare('SELECT * FROM classrooms WHERE id = ?').bind(classroomId).first<ClassroomRow>();
-  if (!cls) {
-    throw new HttpError(404, 'Không tìm thấy lớp học.');
-  }
-  if (cls.teacher_id !== teacherId) {
-    const t = await db.prepare('SELECT is_admin FROM teachers WHERE id = ?').bind(teacherId).first<{ is_admin?: number }>();
-    if (!t || Number(t.is_admin) !== 1) {
-      throw new HttpError(404, 'Không tìm thấy lớp học hoặc bạn không có quyền quản lý lớp này.');
-    }
-  }
-  return cls;
-}
-
 async function allocateUniqueClassCode(db: D1DatabaseLike, preferred?: string): Promise<string> {
   if (preferred) {
     const code = preferred.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -403,26 +373,8 @@ function sanitizeClientState(raw: unknown): CloudClientState {
   if (Array.isArray(obj.unlockedUnitJumpIds)) out.unlockedUnitJumpIds = sanitizeUnitIds(obj.unlockedUnitJumpIds);
   if (obj.theme === 'light' || obj.theme === 'dark') out.theme = obj.theme;
   if (typeof obj.soundEnabled === 'boolean') out.soundEnabled = obj.soundEnabled;
-  if (obj.mistakes && typeof obj.mistakes === 'object' && !Array.isArray(obj.mistakes)) {
-    const mistakes: Record<string, CloudMistakeRecord> = {};
-    for (const [k, v] of Object.entries(obj.mistakes as Record<string, unknown>).slice(0, 500)) {
-      if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
-      const rec = v as Record<string, unknown>;
-      const exId = str(rec.exerciseId || k, 50);
-      if (!exId) continue;
-      mistakes[exId] = {
-        exerciseId: exId,
-        unitId: str(rec.unitId, 30),
-        nodeId: str(rec.nodeId, 40),
-        conceptTag: str(rec.conceptTag, 80),
-        wrongCount: Math.max(1, Math.min(10_000, Math.floor(Number(rec.wrongCount) || 1))),
-        consecutiveCorrect: Math.max(0, Math.min(100, Math.floor(Number(rec.consecutiveCorrect) || 0))),
-        lastWrongAt: str(rec.lastWrongAt, 40) || new Date().toISOString(),
-        lastCorrectDate: typeof rec.lastCorrectDate === 'string' ? str(rec.lastCorrectDate, 20) : null,
-      };
-    }
-    out.mistakes = mistakes;
-  }
+  if (obj.mistakes !== undefined) out.mistakes = sanitizeMistakes(obj.mistakes);
+  if (obj.activity !== undefined) out.activity = sanitizeActivity(obj.activity);
   return out;
 }
 
@@ -452,20 +404,6 @@ function mergeClientState(prevRaw: CloudClientState, incomingRaw: unknown): Clou
     todayBossPassed = Math.max(todayBossPassed, inc.todayBossPassed ?? 0);
   }
 
-  const mistakes: Record<string, CloudMistakeRecord> = { ...(prev.mistakes || {}) };
-  for (const [id, m] of Object.entries(inc.mistakes || {})) {
-    const old = mistakes[id];
-    if (!old || m.wrongCount > old.wrongCount) {
-      mistakes[id] = m;
-    } else if (m.wrongCount === old.wrongCount) {
-      const mDate = m.lastCorrectDate || '';
-      const oDate = old.lastCorrectDate || '';
-      if (m.consecutiveCorrect > old.consecutiveCorrect || mDate > oDate) {
-        mistakes[id] = m;
-      }
-    }
-  }
-
   return {
     lastActiveDate,
     todayXp,
@@ -474,7 +412,8 @@ function mergeClientState(prevRaw: CloudClientState, incomingRaw: unknown): Clou
     todayBossPassed,
     nextHeartAt: inc.nextHeartAt !== undefined ? inc.nextHeartAt : (prev.nextHeartAt ?? null),
     unlockedUnitJumpIds: [...new Set([...(prev.unlockedUnitJumpIds || []), ...(inc.unlockedUnitJumpIds || [])])],
-    mistakes,
+    mistakes: mergeMistakes(prev.mistakes ?? {}, inc.mistakes ?? {}),
+    activity: mergeActivity(prev.activity ?? emptyActivity(), inc.activity ?? emptyActivity()),
     theme: inc.theme ?? prev.theme,
     soundEnabled: inc.soundEnabled !== undefined ? inc.soundEnabled : prev.soundEnabled,
   };
@@ -535,7 +474,8 @@ async function loadSavedProgress(db: D1DatabaseLike, studentId: string) {
 }
 
 async function buildStudentClassroomPayload(db: D1DatabaseLike, student: StudentRow, classroom: ClassroomRow) {
-  const [assignmentsRes, rosterRes] = await Promise.all([
+  const [newAnswers, assignmentsRes, rosterRes] = await Promise.all([
+    countNewAnswers(db, student.id),
     db.prepare('SELECT * FROM assignments WHERE classroom_id = ? ORDER BY created_at DESC').bind(classroom.id).all<AssignmentRow>(),
     db
       .prepare(
@@ -574,6 +514,7 @@ async function buildStudentClassroomPayload(db: D1DatabaseLike, student: Student
     classroom: serializeClassroom(classroom),
     assignments: assignmentsRes.results.map(serializeAssignment),
     leaderboard,
+    newAnswers,
   };
 }
 
@@ -846,7 +787,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           const initStreak = Math.max(0, Math.min(3650, Number(body.initialProgress?.streak || 0) || 0));
           const initHearts = boundedNumber(body.initialProgress?.hearts, 0, 5, 5);
           const initNodes = JSON.stringify(body.initialProgress?.completedNodes || {});
-          const initMistakes = JSON.stringify(body.initialProgress?.mistakeStats || {});
+          const initMistakes = JSON.stringify(sanitizeMistakeStats(body.initialProgress?.mistakeStats));
           const initClientState = JSON.stringify(sanitizeClientState(body.initialProgress?.clientState));
           await db.batch([
             db
@@ -1295,33 +1236,25 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         .bind(s.subjectId)
         .first<{ is_admin?: number }>();
       const isAdmin = Boolean(actor && Number(actor.is_admin) === 1);
-      const rows = isAdmin
-        ? await db
-            .prepare(
-              `SELECT c.*,
-                 (SELECT COUNT(*) FROM students st WHERE st.classroom_id = c.id) AS student_count,
-                 (SELECT COUNT(*) FROM assignments a WHERE a.classroom_id = c.id) AS assignment_count
-               FROM classrooms c
-               ORDER BY c.created_at DESC`,
-            )
-            .all<ClassroomRow & { student_count: number; assignment_count: number }>()
-        : await db
-            .prepare(
-              `SELECT c.*,
-                 (SELECT COUNT(*) FROM students st WHERE st.classroom_id = c.id) AS student_count,
-                 (SELECT COUNT(*) FROM assignments a WHERE a.classroom_id = c.id) AS assignment_count
-               FROM classrooms c
-               WHERE c.teacher_id = ?
-               ORDER BY c.created_at DESC`,
-            )
-            .bind(s.subjectId)
-            .all<ClassroomRow & { student_count: number; assignment_count: number }>();
+      const query = db.prepare(
+        `SELECT c.*,
+           (SELECT COUNT(*) FROM students st WHERE st.classroom_id = c.id) AS student_count,
+           (SELECT COUNT(*) FROM assignments a WHERE a.classroom_id = c.id) AS assignment_count,
+           ${WAITING_QUESTIONS_SQL} AS waiting_questions
+         FROM classrooms c
+         ${isAdmin ? '' : 'WHERE c.teacher_id = ?'}
+         ORDER BY c.created_at DESC`,
+      );
+      const rows = await (isAdmin ? query : query.bind(s.subjectId)).all<
+        ClassroomRow & { student_count: number; assignment_count: number; waiting_questions: number }
+      >();
       return json({
         success: true,
         classes: rows.results.map((c) => ({
           ...serializeClassroom(c),
           studentCount: Number(c.student_count || 0),
           assignmentCount: Number(c.assignment_count || 0),
+          waitingQuestions: Number(c.waiting_questions || 0),
         })),
       });
     }
@@ -1478,6 +1411,21 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       });
     }
 
+    const studentProgressMatch = path.match(/^\/api\/teacher\/students\/([^/]+)\/progress$/);
+    if (studentProgressMatch && method === 'GET') {
+      const s = await requireRole(db, request, 'teacher');
+      const st = await db.prepare('SELECT * FROM students WHERE id = ?').bind(studentProgressMatch[1]).first<StudentRow>();
+      if (!st) throw new HttpError(404, 'Không tìm thấy học sinh.');
+      await requireTeacherClassroom(db, s.subjectId, st.classroom_id);
+      const saved = await loadSavedProgress(db, st.id);
+      if (!saved) return json({ success: true, progress: null });
+      // Thầy cô chỉ cần số liệu học tập, không cần cài đặt giao diện của học sinh
+      // Ghi chú là của riêng học sinh, thầy cô không xem được
+      const { lastActiveDate, mistakes, activity } = saved.clientState;
+      const shared = { ...sanitizeActivity(activity), notes: {} };
+      return json({ success: true, progress: { ...saved, clientState: { lastActiveDate, mistakes, activity: shared } } });
+    }
+
     const studentMatch = path.match(/^\/api\/teacher\/students\/([^/]+)$/);
     if (studentMatch && method === 'PATCH') {
       const s = await requireRole(db, request, 'teacher');
@@ -1509,6 +1457,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       await db.batch([
         db.prepare('DELETE FROM boss_submissions WHERE student_id = ?').bind(st.id),
         db.prepare('DELETE FROM item_results WHERE student_id = ?').bind(st.id),
+        db.prepare('DELETE FROM questions WHERE student_id = ?').bind(st.id),
         ...contestCleanupStatements(db, { studentId: st.id }),
         db.prepare('DELETE FROM student_progress WHERE student_id = ?').bind(st.id),
         db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(st.id),
@@ -1743,7 +1692,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const initStreak = Math.max(0, Math.min(3650, Number(body.initialProgress?.streak || 0) || 0));
       const initHearts = boundedNumber(body.initialProgress?.hearts, 0, 5, 5);
       const initNodes = JSON.stringify(body.initialProgress?.completedNodes || {});
-      const initMistakes = JSON.stringify(body.initialProgress?.mistakeStats || {});
+      const initMistakes = JSON.stringify(sanitizeMistakeStats(body.initialProgress?.mistakeStats));
       const initClientState = JSON.stringify(sanitizeClientState(body.initialProgress?.clientState));
 
       await db.batch([
@@ -1904,10 +1853,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }
 
       const mergedMistakes = { ...prevMistakes };
-      if (body.mistakeStats && typeof body.mistakeStats === 'object') {
-        for (const [exId, cnt] of Object.entries(body.mistakeStats)) {
-          mergedMistakes[exId] = Math.max(Number(mergedMistakes[exId] || 0), Number(cnt || 0));
-        }
+      for (const [exId, cnt] of Object.entries(sanitizeMistakeStats(body.mistakeStats))) {
+        mergedMistakes[exId] = Math.max(Number(mergedMistakes[exId] || 0), cnt);
       }
       for (const [exId, rec] of Object.entries(mergedClientState.mistakes || {})) {
         mergedMistakes[exId] = Math.max(Number(mergedMistakes[exId] || 0), rec.wrongCount);
@@ -2000,6 +1947,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     return (
       (await handleBankApi(db, request, path, url)) ??
       (await handleContestApi(db, request, path, env)) ??
+      (await handleQuestionApi(db, request, path)) ??
       fail(404, 'Không tìm thấy API.')
     );
   } catch (err) {

@@ -39,6 +39,7 @@ async function seedDatabase(db: D1DatabaseLike, forceReset: boolean): Promise<vo
     await db.batch([
       db.prepare("DELETE FROM boss_submissions WHERE id = 'bs_demo_u1' OR student_id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
       db.prepare("DELETE FROM item_results WHERE student_id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
+      db.prepare("DELETE FROM questions WHERE student_id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
       db.prepare("DELETE FROM student_progress WHERE student_id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
       db.prepare("DELETE FROM sessions WHERE subject_id IN ('t_demo_admin', 't_demo_gv', 'st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),
       db.prepare("DELETE FROM students WHERE id IN ('st_demo_hs', 'st_demo_hs2', 'st_demo_hs3')"),

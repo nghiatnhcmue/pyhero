@@ -3,14 +3,17 @@ import { Navigate } from 'react-router-dom';
 import { ClipboardList, LogOut, RefreshCw } from 'lucide-react';
 import { apiClient } from '../lib/apiClient.ts';
 import { unitLabel } from '../lib/engine/assignments.ts';
+import { SELF_STUDY_CODE } from '../lib/roster.ts';
+import { useScrollToHash } from '../lib/useScrollToHash.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import { AssignmentCard, useOrderedAssignments } from '../components/classroom/AssignmentCard.tsx';
 import { StudentAvatarMedallion } from '../components/icons/HeroAvatars.tsx';
+import { StudentQuestions } from '../components/questions/StudentQuestions.tsx';
 import { BoltGem3DIcon, Flame3DIcon, TrophyPodium3DIcon, Unlock3DIcon } from '../components/icons/PyHeroIcons.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
 
 export const ClassroomPage: React.FC = () => {
-  const { state, setStudentSession, signOutStudent, syncClassroomNow } = useAppStore();
+  const { state, setStudentSession, updateClassroom, signOutStudent, syncClassroomNow } = useAppStore();
   const assignments = useOrderedAssignments();
   const [switchCode, setSwitchCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -21,18 +24,15 @@ export const ClassroomPage: React.FC = () => {
     if (state.studentSession) {
       void apiClient
         .studentClassroom(state.studentSession.token)
-        .then((res) => {
-          setStudentSession({
-            ...state.studentSession!,
-            classroom: res.classroom,
-            assignments: res.assignments,
-            leaderboard: res.leaderboard,
-          });
-        })
+        .then(({ classroom, assignments, leaderboard, newAnswers }) =>
+          updateClassroom({ classroom, assignments, leaderboard, newAnswers }),
+        )
         .catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useScrollToHash();
 
   const handleLogout = async () => {
     setBusy(true);
@@ -54,6 +54,7 @@ export const ClassroomPage: React.FC = () => {
         classroom: res.classroom,
         assignments: res.assignments,
         leaderboard: res.leaderboard,
+        newAnswers: res.newAnswers,
       });
       setSwitchCode('');
       setClassNotice(
@@ -73,24 +74,24 @@ export const ClassroomPage: React.FC = () => {
   if (!state.studentSession) return <Navigate to="/teacher" replace />;
 
   const { student, classroom, leaderboard } = state.studentSession;
-  const isSelfStudy = classroom.code === 'TUHOC';
+  const isSelfStudy = classroom.code === SELF_STUDY_CODE;
   const top3 = leaderboard.slice(0, 3);
   const podiumOrder = [top3[1], top3[0], top3[2]];
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Banner lớp học 3D */}
-      <div className="rounded-3xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white p-6 shadow-[0_6px_0_#1E40AF]">
+      <div className="rounded-3xl bg-gradient-to-r from-sky-700 to-indigo-600 text-white p-6 shadow-[0_6px_0_#1E40AF]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <StudentAvatarMedallion avatar={student.avatar} size={60} />
             <div>
-              <div className="text-xs font-black uppercase tracking-wider opacity-90">
+              <div className="text-xs font-black uppercase tracking-wider">
                 {isSelfStudy ? 'Tự học Đám mây' : 'Lớp học trực tuyến'} • Mã lớp:{' '}
                 <span className="font-mono bg-white/20 px-2.5 py-0.5 rounded-lg">{classroom.code}</span>
               </div>
               <h1 className="text-2xl font-black mt-1">{classroom.name}</h1>
-              <div className="text-sm font-bold opacity-95">
+              <div className="text-sm font-bold">
                 {student.displayName} (@{student.username})
               </div>
             </div>
@@ -132,7 +133,7 @@ export const ClassroomPage: React.FC = () => {
               {isSelfStudy ? 'Vào lớp học của Thầy/Cô' : 'Chuyển sang lớp học khác'}
             </h2>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Nhập Mã lớp thầy/cô đưa. XP, Streak, Kho lỗi sai và bài đã làm đều được giữ nguyên.
+              Nhập Mã lớp thầy/cô đưa. XP, Streak, Sổ lỗi sai và bài đã làm đều được giữ nguyên.
               {!isSelfStudy && ' Muốn quay lại tự học thì nhập TUHOC.'}
             </p>
           </div>
@@ -162,23 +163,27 @@ export const ClassroomPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Bài tập được giao */}
-        <div className="lg:col-span-5 rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-5 space-y-4 shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]">
-          <h2 className="text-lg font-black flex items-center gap-2">
-            <ClipboardList className="h-5 w-5 text-sky-500" /> Bài tập Thầy/Cô giao ({assignments.length})
-          </h2>
+        <div className="lg:col-span-5 space-y-6">
+          {/* Bài tập được giao */}
+          <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-5 space-y-4 shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]">
+            <h2 className="text-lg font-black flex items-center gap-2">
+              <ClipboardList className="h-5 w-5 text-sky-500" /> Bài tập Thầy/Cô giao ({assignments.length})
+            </h2>
 
-          {assignments.length === 0 ? (
-            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-              Hiện chưa có bài giao mới. Bạn cứ luyện tập trên Bản đồ học hoặc Kho bài tập nhé!
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {assignments.map((asg) => (
-                <AssignmentCard key={asg.id} assignment={asg} />
-              ))}
-            </div>
-          )}
+            {assignments.length === 0 ? (
+              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+                Hiện chưa có bài giao mới. Bạn cứ luyện tập trên Bản đồ học hoặc Kho bài tập nhé!
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {assignments.map((asg) => (
+                  <AssignmentCard key={asg.id} assignment={asg} />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {!isSelfStudy && <StudentQuestions token={state.studentSession.token} />}
         </div>
 
         {/* Bảng xếp hạng lớp có Bục Vinh Danh Top 3 */}
@@ -204,7 +209,7 @@ export const ClassroomPage: React.FC = () => {
                     <TrophyPodium3DIcon size={26} place={place} />
                     <StudentAvatarMedallion avatar={entry.avatar} size={46} />
                     <div className="text-xs font-black truncate max-w-full px-1">{entry.displayName}</div>
-                    <div className="inline-flex items-center gap-1 text-xs font-black text-sky-600 dark:text-sky-400">
+                    <div className="inline-flex items-center gap-1 text-xs font-black text-sky-700 dark:text-sky-400">
                       <BoltGem3DIcon size={14} />
                       <span>{entry.xp} XP</span>
                     </div>
@@ -225,13 +230,13 @@ export const ClassroomPage: React.FC = () => {
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <span className="w-7 text-center font-black text-sm text-slate-500">#{idx + 1}</span>
+                  <span className="w-7 text-center font-black text-sm text-slate-500 dark:text-slate-400">#{idx + 1}</span>
                   <StudentAvatarMedallion avatar={entry.avatar} size={36} />
                   <div>
                     <div className="text-sm font-black text-slate-900 dark:text-white">
                       {entry.displayName} {entry.isMe && '(Bạn)'}
                     </div>
-                    <div className="flex items-center gap-2 text-[11px] font-bold text-slate-500">
+                    <div className="flex items-center gap-2 text-2xs font-bold text-slate-500 dark:text-slate-400">
                       <span>{entry.completedCount} chặng</span>
                       <span className="inline-flex items-center gap-0.5">
                         <Flame3DIcon size={13} active={entry.streak > 0} /> {entry.streak} ngày
@@ -239,7 +244,7 @@ export const ClassroomPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                <div className="inline-flex items-center gap-1 font-black text-sm text-sky-600 dark:text-sky-400">
+                <div className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap pl-2 font-black text-sm text-sky-700 dark:text-sky-400">
                   <BoltGem3DIcon size={16} />
                   <span>{entry.xp} XP</span>
                 </div>

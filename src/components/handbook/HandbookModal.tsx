@@ -9,10 +9,22 @@ import { TheoryCard } from './TheoryCard.tsx';
 
 interface HandbookModalProps {
   unit: CurriculumUnit;
+  /** Các thẻ sát với câu đang làm, được đưa lên đầu */
+  firstCardIds?: string[];
+  closeLabel?: string;
   onClose: () => void;
 }
 
-export const HandbookModal: React.FC<HandbookModalProps> = ({ unit, onClose }) => {
+export const HandbookModal: React.FC<HandbookModalProps> = ({
+  unit,
+  firstCardIds = [],
+  closeLabel = 'ĐÃ HIỂU, QUAY LẠI BẢN ĐỒ HỌC!',
+  onClose,
+}) => {
+  const cards = [
+    ...unit.handbook.filter((card) => firstCardIds.includes(card.id)),
+    ...unit.handbook.filter((card) => !firstCardIds.includes(card.id)),
+  ];
   return (
     <Dialog
       label={`Sổ tay Unit ${unit.number}: ${unit.title}`}
@@ -27,7 +39,7 @@ export const HandbookModal: React.FC<HandbookModalProps> = ({ unit, onClose }) =
             <Book3DIcon size={26} />
           </div>
           <div>
-            <div className="text-[11px] font-black uppercase tracking-wider opacity-90">
+            <div className="text-2xs font-black uppercase tracking-wider">
               Sổ tay kiến thức nhanh
             </div>
             <h2 className="text-lg font-black">
@@ -58,7 +70,7 @@ export const HandbookModal: React.FC<HandbookModalProps> = ({ unit, onClose }) =
           bubbleText={`Xem nhanh ${unit.handbook.length} khái niệm cốt lõi của Unit ${unit.number} trước khi làm bài để ghi điểm 100% chính xác nhé! Bấm "Chạy thử ví dụ" ngay trên từng thẻ.`}
         />
 
-        {unit.handbook.map((card) => (
+        {cards.map((card) => (
           <TheoryCard key={card.id} card={card} badgeClass={unit.theme.badgeClass} />
         ))}
       </div>
@@ -66,7 +78,7 @@ export const HandbookModal: React.FC<HandbookModalProps> = ({ unit, onClose }) =
       {/* Footer sticky */}
       <div className="p-4 border-t-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E]">
         <DuoButton variant="green" size="lg" fullWidth onClick={onClose}>
-          ĐÃ HIỂU, QUAY LẠI BẢN ĐỒ HỌC!
+          {closeLabel}
         </DuoButton>
       </div>
     </Dialog>

@@ -5,6 +5,7 @@ import type {
   ServerItemResult,
 } from './engine/learningState.ts';
 import type { PublicBankItem, TeacherBankItem } from './bank/itemContent.ts';
+import type { ClassQuestion, Question } from './questions.ts';
 
 export interface ApiResult<T = Record<string, unknown>> {
   success: boolean;
@@ -62,6 +63,13 @@ export async function apiFetch<T = Record<string, unknown>>(
   }
   return data;
 }
+
+/** Trình duyệt chỉ cho gửi kiểu keepalive tối đa 64 KB một lần */
+const KEEPALIVE_BYTES = 60_000;
+
+/** Trang sắp đóng thì yêu cầu đang gửi bị hủy, trừ khi gửi kiểu keepalive */
+const outlivesPage = (body: string): boolean =>
+  document.visibilityState === 'hidden' && new TextEncoder().encode(body).length <= KEEPALIVE_BYTES;
 
 export interface AuthConfigData {
   googleClientId: string | null;
@@ -133,6 +141,14 @@ export interface ClassroomInfo {
   allowSelfJoin: boolean;
   unlockedUnits: string[];
   createdAt: string;
+}
+
+/** Một lớp trong danh sách lớp của giáo viên */
+export interface TeacherClassSummary extends ClassroomInfo {
+  studentCount: number;
+  assignmentCount: number;
+  /** Số câu hỏi học sinh đang chờ trả lời */
+  waitingQuestions: number;
 }
 
 export interface AssignmentInfo {
@@ -221,7 +237,16 @@ export interface LeaderboardEntry {
   isMe: boolean;
 }
 
-export interface StudentSessionPayload {
+/** Phần về lớp học trong trả lời của máy chủ cho học sinh */
+export interface ClassroomPayload {
+  classroom: ClassroomInfo;
+  assignments: AssignmentInfo[];
+  leaderboard: LeaderboardEntry[];
+  /** Số câu hỏi thầy cô đã trả lời mà học sinh chưa mở đọc */
+  newAnswers: number;
+}
+
+export interface StudentSessionPayload extends ClassroomPayload {
   token: string;
   student: {
     id: string;
@@ -232,9 +257,6 @@ export interface StudentSessionPayload {
     /** Có email nghĩa là tài khoản đăng nhập bằng Google */
     email?: string | null;
   };
-  classroom: ClassroomInfo;
-  assignments: AssignmentInfo[];
-  leaderboard: LeaderboardEntry[];
 }
 
 /** Trả về khi học sinh vào lớp hoặc đăng nhập: phiên làm việc kèm tiến độ đã lưu */
@@ -274,6 +296,7 @@ export const apiClient = {
       classroom?: ClassroomInfo;
       assignments?: AssignmentInfo[];
       leaderboard?: LeaderboardEntry[];
+      newAnswers?: number;
       progress?: CloudStudentProgress | null;
     }>('/api/auth/google', { method: 'POST', body: JSON.stringify(payload) }),
 
@@ -305,11 +328,7 @@ export const apiClient = {
     ),
 
   studentClassroom: (token: string) =>
-    apiFetch<{ classroom: ClassroomInfo; assignments: AssignmentInfo[]; leaderboard: LeaderboardEntry[] }>(
-      '/api/student/classroom',
-      { method: 'GET' },
-      token,
-    ),
+    apiFetch<ClassroomPayload>('/api/student/classroom', { method: 'GET' }, token),
 
   studentSync: (
     token: string,
@@ -325,18 +344,47 @@ export const apiClient = {
       /** Lấy về toàn bộ kết quả đã lưu, chỉ cần một lần mỗi khi mở app */
       pullItemResults?: boolean;
     },
-  ) =>
-    apiFetch<{
-      classroom: ClassroomInfo;
-      assignments: AssignmentInfo[];
-      leaderboard: LeaderboardEntry[];
-      progress: CloudStudentProgress;
-    }>('/api/student/sync', { method: 'POST', body: JSON.stringify(payload) }, token),
+  ) => {
+    const body = JSON.stringify(payload);
+    return apiFetch<ClassroomPayload & { progress: CloudStudentProgress }>(
+      '/api/student/sync',
+      { method: 'POST', body, keepalive: outlivesPage(body) },
+      token,
+    );
+  },
+
+  /** Code của chính học sinh ở lần nộp được giữ lại */
+  studentItemCode: (token: string, itemId: string) =>
+    apiFetch<{ code: string }>(`/api/student/item-code?item=${encodeURIComponent(itemId)}`, { method: 'GET' }, token),
 
   studentSubmitBoss: (
     token: string,
     payload: { nodeId: string; code: string; passedTests: number; totalTests: number; passed: boolean },
   ) => apiFetch('/api/student/boss-submit', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  studentQuestions: (token: string) =>
+    apiFetch<{ questions: Question[] }>('/api/student/questions', { method: 'GET' }, token),
+
+  studentAsk: (token: string, payload: { topic: string; itemId?: string; code?: string; text: string }) =>
+    apiFetch<{ question: Question }>('/api/student/questions', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  studentAskMore: (token: string, questionId: string, text: string) =>
+    apiFetch<{ question: Question; newAnswers: number }>(
+      `/api/student/questions/${questionId}/messages`,
+      { method: 'POST', body: JSON.stringify({ text }) },
+      token,
+    ),
+
+  /** Đánh dấu đã đọc, kèm done thì là đã hiểu */
+  studentMarkQuestion: (token: string, questionId: string, done = false) =>
+    apiFetch<{ question: Question; newAnswers: number }>(
+      `/api/student/questions/${questionId}`,
+      { method: 'PATCH', body: JSON.stringify({ done }) },
+      token,
+    ),
+
+  studentDeleteQuestion: (token: string, questionId: string) =>
+    apiFetch<{ newAnswers: number }>(`/api/student/questions/${questionId}`, { method: 'DELETE' }, token),
 
   // Teacher & Admin
   teacherRegister: (payload: { username: string; displayName: string; password: string; inviteCode?: string }) =>
@@ -399,11 +447,7 @@ export const apiClient = {
     ),
 
   teacherClasses: (token: string) =>
-    apiFetch<{ classes: Array<ClassroomInfo & { studentCount: number; assignmentCount: number }> }>(
-      '/api/teacher/classes',
-      { method: 'GET' },
-      token,
-    ),
+    apiFetch<{ classes: TeacherClassSummary[] }>('/api/teacher/classes', { method: 'GET' }, token),
 
   teacherCreateClass: (
     token: string,
@@ -452,6 +496,14 @@ export const apiClient = {
   teacherDeleteStudent: (token: string, studentId: string) =>
     apiFetch(`/api/teacher/students/${encodeURIComponent(studentId)}`, { method: 'DELETE' }, token),
 
+  /** Tiến độ đã lưu của một học sinh, null nếu em đó chưa học lần nào */
+  teacherStudentProgress: (token: string, studentId: string) =>
+    apiFetch<{ progress: CloudStudentProgress | null }>(
+      `/api/teacher/students/${encodeURIComponent(studentId)}/progress`,
+      { method: 'GET' },
+      token,
+    ),
+
   /** Mỗi Ải Boss một bài: bài đạt gần nhất, chưa đạt thì bài nộp gần nhất */
   teacherStudentBossCode: (token: string, studentId: string) =>
     apiFetch<{ submissions: BossSubmission[] }>(
@@ -459,6 +511,24 @@ export const apiClient = {
       { method: 'GET' },
       token,
     ),
+
+  teacherQuestions: (token: string, classId: string) =>
+    apiFetch<{ questions: ClassQuestion[] }>(
+      `/api/teacher/classes/${encodeURIComponent(classId)}/questions`,
+      { method: 'GET' },
+      token,
+    ),
+
+  teacherAnswer: (token: string, questionId: string, text: string) =>
+    apiFetch<{ question: Question }>(
+      `/api/teacher/questions/${questionId}/messages`,
+      { method: 'POST', body: JSON.stringify({ text }) },
+      token,
+    ),
+
+  /** Đóng câu hỏi đã trả lời trực tiếp trên lớp */
+  teacherCloseQuestion: (token: string, questionId: string) =>
+    apiFetch<{ question: Question }>(`/api/teacher/questions/${questionId}`, { method: 'PATCH', body: '{}' }, token),
 
   teacherCreateAssignment: (
     token: string,

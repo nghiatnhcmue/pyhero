@@ -1,41 +1,28 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Code2, Filter, Layers, Play } from 'lucide-react';
+import { LEVEL_BADGE, LEVEL_NAMES } from '../data/bank/levelNames.ts';
 import {
   getCachedSystemBankForUnit,
   loadSystemBankForUnit,
-  loadSystemItemsByIds,
   type ResolvedBankItem,
 } from '../data/bank/loader.ts';
 import { conceptLabel } from '../data/curriculum/conceptLabels.ts';
 import { CURRICULUM_UNITS } from '../data/curriculum/index.ts';
 import { apiClient } from '../lib/apiClient.ts';
 import type { PublicBankItem } from '../lib/bank/itemContent.ts';
+import { loadItems } from '../lib/bank/loadItems.ts';
 import { retryOrReload } from '../lib/chunks.ts';
 import { itemXp } from '../lib/engine/progress.ts';
 import { safeInternalPath } from '../lib/safePath.ts';
+import { itemsUnderExam } from '../lib/contest/examStore.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
-import type { Exercise, ExerciseLevel } from '../types/curriculum.ts';
+import type { ExerciseLevel } from '../types/curriculum.ts';
 import { BoltGem3DIcon, NavBank3DIcon } from '../components/icons/PyHeroIcons.tsx';
 import { BibiMascot } from '../components/ui/BibiMascot.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
+import { FullScreenLoading, FullScreenNotice } from '../components/ui/FullScreenNotice.tsx';
 import { LessonPage, type LessonSet } from './LessonPage.tsx';
-
-const LEVEL_NAMES: Record<ExerciseLevel, string> = {
-  1: 'Mức 1 • Nhận biết',
-  2: 'Mức 2 • Thông hiểu',
-  3: 'Mức 3 • Vận dụng',
-  4: 'Mức 4 • Nâng cao',
-  5: 'Mức 5 • Thử thách',
-};
-
-const LEVEL_BADGE: Record<ExerciseLevel, string> = {
-  1: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
-  2: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300',
-  3: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300',
-  4: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
-  5: 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300',
-};
 
 export const BankPage: React.FC = () => {
   const navigate = useNavigate();
@@ -143,18 +130,18 @@ export const BankPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-3xl bg-gradient-to-r from-sky-500 to-blue-600 text-white p-5 sm:p-6 shadow-[0_6px_0_#1D4ED8]">
+      <div className="rounded-3xl bg-gradient-to-r from-sky-700 to-blue-600 text-white p-5 sm:p-6 shadow-[0_6px_0_#1D4ED8]">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <NavBank3DIcon size={46} className="shrink-0" />
             <div>
-              <div className="text-xs font-black uppercase tracking-wider opacity-90">
+              <div className="text-xs font-black uppercase tracking-wider">
                 Kho bài tập PyHero • 23 Chuyên đề
               </div>
               <h1 className="text-2xl font-black mt-0.5">
                 Unit {unit.number}: {unit.title}
               </h1>
-              <p className="text-xs sm:text-sm font-bold opacity-90 mt-0.5">
+              <p className="text-xs sm:text-sm font-bold mt-0.5">
                 Đã vượt {solvedCount}/{allItems.length} bài trong chuyên đề này
                 {loadingSystem ? ' • Đang tải kho bài Unit...' : loadingPublic ? ' • Đang tải bài đóng góp...' : ''}
               </p>
@@ -179,8 +166,11 @@ export const BankPage: React.FC = () => {
       <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-4 sm:p-5 space-y-4 shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
           <div className="md:col-span-5">
-            <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Chuyên đề (Unit)</label>
+            <label htmlFor="bank-unit" className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
+              Chuyên đề (Unit)
+            </label>
             <select
+              id="bank-unit"
               value={selectedUnitId}
               onChange={(e) => setSearchParams({ unit: e.target.value })}
               className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1220] px-3 py-2 text-sm font-extrabold focus:outline-none focus:border-sky-500"
@@ -195,16 +185,17 @@ export const BankPage: React.FC = () => {
 
           <div className="md:col-span-7 flex flex-wrap gap-2 items-end">
             <div>
-              <div className="text-[11px] font-black uppercase text-slate-500 mb-1 flex items-center gap-1">
+              <div className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1">
                 <Layers className="h-3 w-3" /> Mức độ
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
+                  aria-pressed={levelFilter === 'all'}
                   onClick={() => setLevelFilter('all')}
                   className={`rounded-xl px-2.5 py-1.5 text-xs font-black border cursor-pointer ${
                     levelFilter === 'all'
-                      ? 'bg-sky-500 text-white border-sky-600'
+                      ? 'bg-sky-700 text-white border-sky-800'
                       : 'bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -214,10 +205,11 @@ export const BankPage: React.FC = () => {
                   <button
                     key={lv}
                     type="button"
+                    aria-pressed={levelFilter === lv}
                     onClick={() => setLevelFilter(lv)}
                     className={`rounded-xl px-2.5 py-1.5 text-xs font-black border cursor-pointer ${
                       levelFilter === lv
-                        ? 'bg-sky-500 text-white border-sky-600'
+                        ? 'bg-sky-700 text-white border-sky-800'
                         : 'bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
@@ -231,7 +223,7 @@ export const BankPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-2 text-xs font-black">
-            <span className="inline-flex items-center gap-1 text-slate-500">
+            <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
               <Filter className="h-3.5 w-3.5" /> Loại:
             </span>
             {(
@@ -244,6 +236,7 @@ export const BankPage: React.FC = () => {
               <button
                 key={val}
                 type="button"
+                aria-pressed={kindFilter === val}
                 onClick={() => setKindFilter(val)}
                 className={`rounded-xl px-2.5 py-1 border cursor-pointer ${
                   kindFilter === val
@@ -267,10 +260,11 @@ export const BankPage: React.FC = () => {
               <button
                 key={val}
                 type="button"
+                aria-pressed={statusFilter === val}
                 onClick={() => setStatusFilter(val)}
                 className={`rounded-xl px-2.5 py-1 border cursor-pointer ${
                   statusFilter === val
-                    ? 'bg-emerald-500 text-white border-emerald-600'
+                    ? 'bg-emerald-700 text-white border-emerald-800'
                     : 'bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
@@ -302,7 +296,7 @@ export const BankPage: React.FC = () => {
           <BibiMascot
             mood="thinking"
             size={84}
-            bubbleText={`Đang tải ${unit.title} (60 bài tập hệ thống)...`}
+            bubbleText={`Đang tải ${unit.title} (80 bài tập hệ thống)...`}
           />
         </div>
       ) : filteredItems.length === 0 ? (
@@ -336,10 +330,10 @@ export const BankPage: React.FC = () => {
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className={`rounded-lg px-2 py-0.5 text-[10px] font-black ${LEVEL_BADGE[item.level]}`}>
+                    <span className={`rounded-lg px-2 py-0.5 text-2xs font-black ${LEVEL_BADGE[item.level]}`}>
                       {LEVEL_NAMES[item.level]}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-black text-sky-600 dark:text-sky-400">
+                    <span className="inline-flex items-center gap-1 text-2xs font-black text-sky-700 dark:text-sky-400">
                       <BoltGem3DIcon size={14} /> +{xp} XP
                     </span>
                   </div>
@@ -349,10 +343,10 @@ export const BankPage: React.FC = () => {
                     <h3 className="text-sm font-black text-slate-900 dark:text-white leading-snug">{title}</h3>
                   </div>
 
-                  <div className="flex items-center gap-2 flex-wrap text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <div className="flex items-center gap-2 flex-wrap text-2xs font-bold text-slate-500 dark:text-slate-400">
                     <span>{conceptLabel(item.exercise.conceptTag)}</span>
                     {!item.isSystem && (
-                      <span className="rounded-md bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 px-1.5 py-0.5 text-[10px] font-black">
+                      <span className="rounded-md bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 px-1.5 py-0.5 text-2xs font-black">
                         GV {item.authorName}
                       </span>
                     )}
@@ -361,15 +355,15 @@ export const BankPage: React.FC = () => {
 
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                   {passed ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-black text-emerald-600 dark:text-emerald-400">
+                    <span className="inline-flex items-center gap-1 text-xs font-black text-emerald-700 dark:text-emerald-400">
                       <CheckCircle2 className="h-4 w-4" /> Đã đạt
                     </span>
                   ) : res ? (
-                    <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
+                    <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
                       Đã thử {res.attempts} lần
                     </span>
                   ) : (
-                    <span className="text-xs font-bold text-slate-400">{isCode ? 'Viết code Python' : 'Câu hỏi nhanh'}</span>
+                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{isCode ? 'Viết code Python' : 'Câu hỏi nhanh'}</span>
                   )}
 
                   <DuoButton
@@ -393,7 +387,7 @@ export const SetPlayPage: React.FC<{ assignmentMode?: boolean }> = ({ assignment
   const navigate = useNavigate();
   const { assignmentId } = useParams();
   const [searchParams] = useSearchParams();
-  const { state } = useAppStore();
+  const { state, accountId } = useAppStore();
   /** Bộ bài đã mở, kèm khóa để biết nó thuộc bài giao hay link nào */
   const [loaded, setLoaded] = useState<{ key: string; ids: string; set: LessonSet } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
@@ -422,23 +416,13 @@ export const SetPlayPage: React.FC<{ assignmentMode?: boolean }> = ({ assignment
     let cancelled = false;
     setFailedKey(null);
     void (async () => {
-      const rawIds = idsParam
+      const ids = idsParam
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      const teacherIds = rawIds.filter((id) => id.startsWith('tb_'));
-      const [teacherRes, systemMap] = await Promise.all([
-        teacherIds.length > 0
-          ? apiClient.bankItemsByIds(teacherIds, latest.current.token)
-          : Promise.resolve({ items: [] as PublicBankItem[] }),
-        loadSystemItemsByIds(rawIds),
-      ]);
+      const found = await loadItems(ids, latest.current.token);
       if (cancelled) return;
-      const teacherMap = new Map((teacherRes.items || []).map((it) => [it.id, it]));
-      const items: Array<{ exercise: Exercise; level: ExerciseLevel }> = rawIds.flatMap((id) => {
-        const found = systemMap.get(id) ?? teacherMap.get(id);
-        return found ? [{ exercise: found.exercise, level: found.level }] : [];
-      });
+      const items = ids.flatMap((id) => found.get(id) ?? []);
       setLoaded({
         key: setKey,
         ids: idsParam,
@@ -453,46 +437,44 @@ export const SetPlayPage: React.FC<{ assignmentMode?: boolean }> = ({ assignment
   }, [isLoaded, setKey, idsParam, assignmentMode, retry]);
 
   const set = isLoaded ? loaded.set : null;
+  const underExam = useMemo(() => itemsUnderExam(accountId), [accountId, setKey]);
+
+  if (!assignmentMode && idsParam.split(',').some((id) => underExam.has(id))) {
+    return (
+      <FullScreenNotice
+        mood="thinking"
+        title="Bài này đang có trong đề thầy cô giao"
+        note="Nộp bài thi xong thì bạn luyện riêng bài này được."
+      >
+        <DuoButton variant="green" onClick={() => navigate(backTo)}>
+          Quay lại
+        </DuoButton>
+      </FullScreenNotice>
+    );
+  }
 
   if (failedKey === setKey) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F9FC] dark:bg-[#0B1220]">
-        <div className="max-w-md w-full rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-7 text-center space-y-4">
-          <BibiMascot mood="thinking" size={104} className="justify-center" />
-          <h1 className="text-xl font-black text-slate-900 dark:text-white">Chưa tải được bộ bài tập</h1>
-          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Kiểm tra kết nối mạng rồi thử lại nhé.</p>
-          <div className="flex justify-center gap-2.5">
-            <DuoButton variant="green" onClick={() => retryOrReload(() => setRetry((n) => n + 1))}>
-              Thử lại
-            </DuoButton>
-            <DuoButton variant="outline" onClick={() => navigate(backTo)}>
-              Quay lại
-            </DuoButton>
-          </div>
-        </div>
-      </div>
+      <FullScreenNotice mood="thinking" title="Chưa tải được bộ bài tập" note="Kiểm tra kết nối mạng rồi thử lại nhé.">
+        <DuoButton variant="green" onClick={() => retryOrReload(() => setRetry((n) => n + 1))}>
+          Thử lại
+        </DuoButton>
+        <DuoButton variant="outline" onClick={() => navigate(backTo)}>
+          Quay lại
+        </DuoButton>
+      </FullScreenNotice>
     );
   }
 
-  if (!isLoaded) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F9FC] dark:bg-[#0B1220]">
-        <BibiMascot mood="thinking" size={100} bubbleText="Đang tải bộ bài tập từ đám mây..." />
-      </div>
-    );
-  }
+  if (!isLoaded) return <FullScreenLoading text="Đang tải bộ bài tập từ đám mây..." />;
 
   if (!set || set.items.length === 0) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F9FC] dark:bg-[#0B1220]">
-        <div className="max-w-md w-full rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-7 text-center space-y-4">
-          <BibiMascot mood="happy" size={104} className="justify-center" />
-          <h1 className="text-xl font-black text-slate-900 dark:text-white">Không tìm thấy bài tập</h1>
-          <DuoButton variant="green" onClick={() => navigate(backTo)}>
-            Quay lại
-          </DuoButton>
-        </div>
-      </div>
+      <FullScreenNotice mood="happy" title="Không tìm thấy bài tập">
+        <DuoButton variant="green" onClick={() => navigate(backTo)}>
+          Quay lại
+        </DuoButton>
+      </FullScreenNotice>
     );
   }
 

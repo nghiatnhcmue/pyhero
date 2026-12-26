@@ -9,7 +9,7 @@ export const unit19: CurriculumUnit = {
   tinHoc10Ref: 'Chuyên đề nâng cao · Hình học trong lập trình',
   theme: {
     accentHex: '#0D9488',
-    bgClass: 'from-teal-600 to-cyan-600',
+    bgClass: 'from-teal-700 to-cyan-700',
     borderClass: 'border-teal-700',
     badgeClass: 'bg-teal-100 text-teal-900 dark:bg-teal-950/60 dark:text-teal-300',
   },

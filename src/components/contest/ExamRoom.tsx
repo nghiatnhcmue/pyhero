@@ -38,13 +38,13 @@ import {
   type PyodideRuntimeStatus,
   type PythonExecResult,
 } from '../../lib/pyodide/pythonRunner.ts';
+import { formatDateTime } from '../../lib/dates.ts';
 import type { CodeBossExercise } from '../../types/curriculum.ts';
 import { CodeEditorBox } from '../ui/CodeEditorBox.tsx';
 import { DuoButton } from '../ui/DuoButton.tsx';
 import {
   buildProblemViews,
   exampleTests,
-  formatDateTime,
   formatPoints,
   ProblemStatement,
   problemTitle,
@@ -426,7 +426,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
               ['Cách tính điểm', set.scoring === 'oi' ? 'Theo test (OI)' : 'ICPC'],
             ].map(([k, v]) => (
               <div key={k} className="rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5">
-                <div className="text-[11px] font-black uppercase text-slate-500">{k}</div>
+                <div className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400">{k}</div>
                 <div className="text-base font-black mt-0.5">{v}</div>
               </div>
             ))}
@@ -456,7 +456,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-[11px] uppercase text-slate-500">
+                <tr className="text-left text-2xs uppercase text-slate-500 dark:text-slate-400">
                   <th className="py-1.5 pr-3">Bài</th>
                   <th className="py-1.5 pr-3">Tệp bài làm</th>
                   <th className="py-1.5 pr-3">Dữ liệu vào → kết quả</th>
@@ -489,7 +489,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
               <input type="checkbox" className="mt-1 h-4 w-4 accent-violet-600" checked={hideResults} onChange={(e) => setHideResults(e.target.checked)} />
               <span>
                 Ẩn kết quả chấm đến khi kết thúc, giống phòng thi thật
-                <span className="block text-xs font-semibold text-slate-500">Bỏ chọn nếu muốn biết đúng sai ngay sau mỗi lần nộp.</span>
+                <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400">Bỏ chọn nếu muốn biết đúng sai ngay sau mỗi lần nộp.</span>
               </span>
             </label>
           )}
@@ -526,10 +526,10 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
             </DuoButton>
           </div>
           {gradedViews.length === 0 && (
-            <p className="text-sm font-bold text-slate-500">Bộ đề này chưa có bài nào chấm được trong PyHero.</p>
+            <p className="text-sm font-bold text-slate-500 dark:text-slate-400">Bộ đề này chưa có bài nào chấm được trong PyHero.</p>
           )}
-          {notOpen && <p className="text-sm font-bold text-slate-500">Đề chưa đến giờ mở.</p>}
-          {closed && !resumeElsewhere && <p className="text-sm font-bold text-slate-500">Đề đã đóng.</p>}
+          {notOpen && <p className="text-sm font-bold text-slate-500 dark:text-slate-400">Đề chưa đến giờ mở.</p>}
+          {closed && !resumeElsewhere && <p className="text-sm font-bold text-slate-500 dark:text-slate-400">Đề đã đóng.</p>}
         </div>
       </div>
     );
@@ -546,21 +546,21 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
   const lowTime = remainingMs < 10 * 60_000;
 
   const statusOf = (v: ProblemView): { text: string; tone: string } => {
-    if (!v.item) return { text: 'chưa có test', tone: 'text-slate-400' };
-    if (grading?.index === v.index) return { text: `chấm ${grading.done}/${grading.total}`, tone: 'text-sky-600' };
-    if (queued.includes(v.index)) return { text: 'chờ chấm', tone: 'text-sky-600' };
+    if (!v.item) return { text: 'chưa có test', tone: 'text-slate-600 dark:text-slate-300' };
+    if (grading?.index === v.index) return { text: `chấm ${grading.done}/${grading.total}`, tone: 'text-sky-700 dark:text-sky-300' };
+    if (queued.includes(v.index)) return { text: 'chờ chấm', tone: 'text-sky-700 dark:text-sky-300' };
     const subs = problemState(v.index)?.submissions ?? [];
-    if (subs.length === 0) return { text: 'chưa nộp', tone: 'text-slate-400' };
+    if (subs.length === 0) return { text: 'chưa nộp', tone: 'text-slate-600 dark:text-slate-300' };
     if (!showResults) return { text: `đã nộp ×${subs.length}`, tone: 'text-slate-600 dark:text-slate-300' };
     const st = standings[v.index];
     if (set.scoring === 'oi') {
       const sc = problemOiScore(st);
-      return { text: `${formatPoints(sc)}/${formatPoints(v.ref.points)}`, tone: sc >= v.ref.points ? 'text-emerald-600' : sc > 0 ? 'text-amber-600' : 'text-rose-600' };
+      return { text: `${formatPoints(sc)}/${formatPoints(v.ref.points)}`, tone: sc >= v.ref.points ? 'text-emerald-700 dark:text-emerald-300' : sc > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-rose-700 dark:text-rose-300' };
     }
     const r = icpcProblemResult(st);
     return r.solved
-      ? { text: `✓ phút ${r.solvedAtMin}${r.wrong ? ` (+${r.wrong})` : ''}`, tone: 'text-emerald-600' }
-      : { text: `✗ ×${r.wrong}`, tone: 'text-rose-600' };
+      ? { text: `✓ phút ${r.solvedAtMin}${r.wrong ? ` (+${r.wrong})` : ''}`, tone: 'text-emerald-700 dark:text-emerald-300' }
+      : { text: `✗ ×${r.wrong}`, tone: 'text-rose-700 dark:text-rose-300' };
   };
 
   const firstFailedExample = (() => {
@@ -597,15 +597,15 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
       )}
 
       {/* Thanh trên cùng */}
-      <div className={`${PANEL} p-3 sm:p-4 sticky top-2 z-20`}>
-        <div className="flex flex-wrap items-center gap-2.5 justify-between">
+      <div className={`${PANEL} p-2.5 sm:p-4 sticky top-2 z-20`}>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 justify-between">
           <div className="min-w-0">
-            <div className="text-[11px] font-black uppercase text-violet-600 dark:text-violet-400">Đang thi</div>
-            <div className="font-black truncate">{set.title}</div>
+            <div className="hidden sm:block text-2xs font-black uppercase text-violet-700 dark:text-violet-400">Đang thi</div>
+            <div className="text-sm sm:text-base font-black truncate">{set.title}</div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <div
-              className={`inline-flex items-center gap-1.5 rounded-2xl px-3 py-1.5 font-black tabular-nums text-lg ${
+              className={`inline-flex items-center gap-1.5 rounded-2xl px-2.5 sm:px-3 py-1.5 font-black tabular-nums sm:text-lg ${
                 timeUp
                   ? 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                   : lowTime
@@ -617,12 +617,20 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
             >
               <Clock className="h-4 w-4" /> {timeUp ? 'Hết giờ' : formatClock(remainingMs)}
             </div>
-            <div className="rounded-2xl bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-sm font-black tabular-nums" title="Điểm hiện tại">
-              {showResults
-                ? set.scoring === 'oi'
-                  ? `${formatPoints(totals.score)}/${formatPoints(totals.maxScore)} điểm`
-                  : `${totals.solvedCount}/${totals.gradedCount} bài • ${totals.penaltyMin} phút`
-                : 'Kết quả ẩn'}
+            <div className="rounded-2xl bg-slate-100 dark:bg-slate-800 px-2.5 sm:px-3 py-1.5 text-sm font-black tabular-nums" title="Điểm hiện tại">
+              {!showResults ? (
+                'Kết quả ẩn'
+              ) : set.scoring === 'oi' ? (
+                <>
+                  {formatPoints(totals.score)}/{formatPoints(totals.maxScore)}
+                  <span className="sr-only sm:not-sr-only"> điểm</span>
+                </>
+              ) : (
+                <>
+                  {totals.solvedCount}/{totals.gradedCount} bài
+                  <span className="sr-only sm:not-sr-only"> • {totals.penaltyMin} phút</span>
+                </>
+              )}
             </div>
             <input
               ref={fileInputRef}
@@ -635,12 +643,20 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
                 e.target.value = '';
               }}
             />
-            <DuoButton variant="blue" size="sm" disabled={locked} onClick={() => fileInputRef.current?.click()}>
-              <Upload className="h-4 w-4" /> Nộp tệp .py
+            <DuoButton
+              variant="blue"
+              size="sm"
+              disabled={locked}
+              aria-label="Nộp tệp .py"
+              title="Nộp tệp .py"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="h-4 w-4" />
+              <span className="hidden sm:inline">Nộp tệp .py</span>
             </DuoButton>
             {!confirmEnd ? (
               <DuoButton variant="red" size="sm" disabled={locked} onClick={() => setConfirmEnd(true)}>
-                <Flag className="h-4 w-4" /> Kết thúc
+                <Flag className="hidden sm:block h-4 w-4" /> Kết thúc
               </DuoButton>
             ) : (
               <div className="flex flex-wrap items-center gap-1.5">
@@ -698,7 +714,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
                 <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang tải bộ chạy Python (lần đầu mất ít phút)…
               </>
             ) : (
-              <span className="text-rose-600">Bộ chạy Python chưa tải được. Kiểm tra mạng rồi bấm chạy thử lại.</span>
+              <span className="text-rose-700 dark:text-rose-300">Bộ chạy Python chưa tải được. Kiểm tra mạng rồi bấm chạy thử lại.</span>
             )}
           </div>
         )}
@@ -780,7 +796,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
                 >
                   <div className="font-black text-sm truncate max-w-[11rem] lg:max-w-none">{problemTitle(v.ref)}</div>
                   <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                    <span className="font-mono text-slate-500 truncate">{v.item ? v.fileName : ''}</span>
+                    <span className="font-mono text-slate-600 dark:text-slate-300 truncate">{v.item ? v.fileName : ''}</span>
                     <span className={`${st.tone} tabular-nums whitespace-nowrap`}>{st.text}</span>
                   </div>
                 </button>
@@ -833,10 +849,10 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
                 )}
               </div>
 
-              <div>
-                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">
+              <label className="block">
+                <span className="block text-2xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                   Dữ liệu chạy thử {view.ioFile ? `(nội dung tệp ${view.ioFile}.INP)` : '(nhập từ bàn phím)'}
-                </label>
+                </span>
                 <textarea
                   value={trialInput}
                   onChange={(e) => setTrialInputs((m) => ({ ...m, [current]: e.target.value }))}
@@ -844,7 +860,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
                   spellCheck={false}
                   className="w-full font-mono text-xs rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-2.5"
                 />
-              </div>
+              </label>
 
               {trialHere?.res && (
                 <div className="rounded-2xl border-2 border-slate-700 bg-[#0F172A] p-3 text-slate-100 space-y-1.5 text-xs" aria-live="polite">
@@ -909,7 +925,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({ set, items, owner, onExit, o
                       )}
                     </>
                   ) : (
-                    <div className="text-xs font-bold text-slate-500">Kết quả chấm sẽ hiện khi kết thúc bài thi.</div>
+                    <div className="text-xs font-bold text-slate-500 dark:text-slate-400">Kết quả chấm sẽ hiện khi kết thúc bài thi.</div>
                   )}
                 </div>
               )}

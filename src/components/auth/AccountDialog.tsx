@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { apiClient } from '../../lib/apiClient.ts';
+import { SELF_STUDY_CODE } from '../../lib/roster.ts';
 import { useAppStore } from '../../store/useAppStore.tsx';
 import { Dialog, DialogHeader } from '../ui/Dialog.tsx';
 import { DuoButton } from '../ui/DuoButton.tsx';
@@ -29,7 +30,7 @@ export const AccountDialog: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
   const secretName = student ? 'mã PIN' : 'mật khẩu';
   const isGoogleStudent = Boolean(student && account.email);
-  const canRename = !student || student.classroom.code === 'TUHOC';
+  const canRename = !student || student.classroom.code === SELF_STUDY_CODE;
 
   const save = async (payload: Parameters<typeof apiClient.updateAccount>[1], done: string) => {
     setBusy(true);

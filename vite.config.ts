@@ -121,7 +121,7 @@ export default defineConfig(({ mode }) => {
           manualChunks(id) {
             if (id.includes('node_modules')) return 'vendor';
             if (id.includes('/src/data/curriculum/') || id.includes('\\src\\data\\curriculum\\')) return 'curriculum';
-            const bankMatch = id.match(/[/\\]src[/\\]data[/\\]bank[/\\]bank(\d+)b?\.ts$/);
+            const bankMatch = id.match(/[/\\]src[/\\]data[/\\]bank[/\\]bank(\d+)[bc]?\.ts$/);
             if (bankMatch) return `bank-u${bankMatch[1]}`;
             if (/[/\\]src[/\\]data[/\\](?:contest[/\\](?:realGraded|originalSets\d*|originalBuild)|vnoi[/\\]graded)\.ts$/.test(id)) {
               return 'contest-items';
@@ -139,7 +139,7 @@ export default defineConfig(({ mode }) => {
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'pyodide-worker.js', 'pyhero-runtime.py', 'brand/*.png', 'mascot/*.png'],
+      includeAssets: ['favicon.svg', 'pyodide-worker.js', 'pyhero-runtime.py', 'pyhero-tips.py', 'brand/*.png', 'mascot/*.png'],
       manifest: {
         name: 'PyHero — Học Python từ Tân binh thành Anh hùng',
         short_name: 'PyHero',

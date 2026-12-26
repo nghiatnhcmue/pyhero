@@ -9,7 +9,7 @@ export const unit11: CurriculumUnit = {
   tinHoc10Ref: 'Mở rộng · Kiểu dữ liệu có sẵn của Python',
   theme: {
     accentHex: '#65A30D',
-    bgClass: 'from-lime-500 to-green-600',
+    bgClass: 'from-lime-700 to-green-700',
     borderClass: 'border-lime-600',
     badgeClass: 'bg-lime-100 text-lime-900 dark:bg-lime-950/60 dark:text-lime-300',
   },

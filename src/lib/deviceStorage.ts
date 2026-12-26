@@ -1,21 +1,28 @@
 /**
- * Những gì PyHero nhớ trên máy này: phiên đăng nhập, sáng/tối, âm thanh, mã lớp gần nhất. Tiến độ học nằm trên đám mây.
+ * Những gì PyHero nhớ trên máy này: phiên đăng nhập, sáng/tối, âm thanh, cỡ chữ, mã lớp gần nhất. Tiến độ học nằm trên đám mây.
  * Mọi thẻ trình duyệt dùng chung chỗ lưu này, nên mỗi thẻ chỉ được ghi đúng phần của mình.
  */
 const PREFS_KEY = 'pyhero_auth_v2';
 const LAST_CLASS_KEY = 'pyhero_last_class';
 const LEGACY_STORAGE_KEY = 'pyhero_state_v1';
 
+/** Cỡ chữ gốc của trang, mọi cỡ chữ và khoảng cách lớn lên theo */
+export const TEXT_SIZES = { normal: '100%', large: '112.5%', huge: '125%' };
+export type TextSize = keyof typeof TEXT_SIZES;
+const SIZE_IDS = Object.keys(TEXT_SIZES) as TextSize[];
+
 export interface DeviceLook {
   theme: 'light' | 'dark';
   soundEnabled: boolean;
+  /** Chỉ nhớ ở từng máy: màn hình to nhỏ khác nhau thì cỡ chữ vừa mắt cũng khác */
+  textSize: TextSize;
 }
 
 export interface DevicePrefs extends DeviceLook {
   token: string | null;
 }
 
-const DEFAULT_PREFS: DevicePrefs = { token: null, theme: 'light', soundEnabled: true };
+const DEFAULT_PREFS: DevicePrefs = { token: null, theme: 'light', soundEnabled: true, textSize: 'normal' };
 
 function write(key: string, value: string): void {
   try {
@@ -34,6 +41,7 @@ export function loadDevicePrefs(): DevicePrefs {
         token: typeof parsed.token === 'string' && parsed.token ? parsed.token : null,
         theme: parsed.theme === 'dark' ? 'dark' : 'light',
         soundEnabled: parsed.soundEnabled !== false,
+        textSize: SIZE_IDS.find((size) => size === parsed.textSize) ?? 'normal',
       };
     }
     const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
@@ -48,6 +56,7 @@ export function loadDevicePrefs(): DevicePrefs {
         token: legacy.studentSession?.token || legacy.teacherSession?.token || null,
         theme: legacy.theme === 'dark' ? 'dark' : 'light',
         soundEnabled: legacy.soundEnabled !== false,
+        textSize: 'normal',
       };
       window.localStorage.setItem(PREFS_KEY, JSON.stringify(migrated));
       window.localStorage.removeItem(LEGACY_STORAGE_KEY);
@@ -59,9 +68,9 @@ export function loadDevicePrefs(): DevicePrefs {
   return DEFAULT_PREFS;
 }
 
-/** Đổi sáng/tối, âm thanh. Giữ nguyên phiên đang lưu, vì có thể một thẻ khác vừa đăng nhập. */
-export function saveLook({ theme, soundEnabled }: DeviceLook): void {
-  write(PREFS_KEY, JSON.stringify({ token: loadDevicePrefs().token, theme, soundEnabled }));
+/** Đổi sáng/tối, âm thanh, cỡ chữ. Giữ nguyên phiên đang lưu, vì có thể một thẻ khác vừa đăng nhập. */
+export function saveLook({ theme, soundEnabled, textSize }: DeviceLook): void {
+  write(PREFS_KEY, JSON.stringify({ token: loadDevicePrefs().token, theme, soundEnabled, textSize }));
 }
 
 /** Người đăng nhập sau cùng là người được nhớ */

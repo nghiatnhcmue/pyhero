@@ -9,21 +9,24 @@ import {
   FileEdit,
   KeyRound,
   LogOut,
+  MessageCircleQuestion,
   Plus,
   ShieldCheck,
+  TrendingUp,
   Trophy,
   UserPlus,
   Users,
 } from 'lucide-react';
 import { conceptLabel } from '../data/curriculum/conceptLabels.ts';
-import { CURRICULUM_UNITS, TOTAL_NODES_COUNT, getExerciseById } from '../data/curriculum/index.ts';
+import { CURRICULUM_UNITS, TOTAL_NODES_COUNT, getUnitById } from '../data/curriculum/index.ts';
 import {
   ApiHttpError,
   apiClient,
   type ClassDashboard,
   type ClassDashboardStudent,
-  type ClassroomInfo,
+  type TeacherClassSummary,
 } from '../lib/apiClient.ts';
+import { useSystemItems } from '../lib/bank/useSystemItems.ts';
 import { copyText } from '../lib/clipboard.ts';
 import { csvText, downloadCsv } from '../lib/csv.ts';
 import { toDateStr } from '../lib/engine/progress.ts';
@@ -31,7 +34,9 @@ import { useAppStore } from '../store/useAppStore.tsx';
 import { AssignTab } from '../components/teacher/AssignTab.tsx';
 import { BossCodeDialog } from '../components/teacher/BossCodeDialog.tsx';
 import { ClassStudentsTab } from '../components/teacher/ClassStudentsTab.tsx';
+import { QuestionsTab } from '../components/teacher/QuestionsTab.tsx';
 import { ResetPinDialog } from '../components/teacher/ResetPinDialog.tsx';
+import { StudentProgressDialog } from '../components/teacher/StudentProgressDialog.tsx';
 import { TeacherBankTab } from '../components/teacher/TeacherBankTab.tsx';
 import { TeacherContestPanel } from '../components/teacher/TeacherContestPanel.tsx';
 import { StudentAvatarMedallion } from '../components/icons/HeroAvatars.tsx';
@@ -47,16 +52,22 @@ import { Dialog, DialogHeader } from '../components/ui/Dialog.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
 import { Toast, type ToastMessage } from '../components/ui/Toast.tsx';
 
-type TeacherClassSummary = ClassroomInfo & { studentCount: number; assignmentCount: number };
-
 const TABS = [
   { id: 'roster', label: 'Bảng điểm & Code Boss', icon: Users },
+  { id: 'questions', label: 'Câu hỏi', icon: MessageCircleQuestion },
   { id: 'assign', label: 'Giao bài & Mở Chuyên đề', icon: BookOpenCheck },
   { id: 'bank', label: 'Soạn bài & Kho GV', icon: FileEdit },
   { id: 'contest', label: 'Đội tuyển (Đề thi)', icon: Trophy },
   { id: 'mistakes', label: 'Phân tích Lỗi sai', icon: BarChart3 },
   { id: 'students', label: 'Quản lý Lớp & Học sinh', icon: UserPlus },
 ] as const;
+
+const WaitingBadge: React.FC<{ count: number }> = ({ count }) =>
+  count > 0 && (
+    <span aria-label={`${count} câu hỏi đang chờ`} className="rounded-full bg-rose-600 px-1.5 py-0.5 text-2xs font-black leading-none text-white">
+      {count}
+    </span>
+  );
 
 export const TeacherPage: React.FC = () => {
   const navigate = useNavigate();
@@ -70,6 +81,7 @@ export const TeacherPage: React.FC = () => {
   const [classes, setClasses] = useState<TeacherClassSummary[] | null>(null);
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
   const [dashboard, setDashboard] = useState<ClassDashboard | null>(null);
+  const { items: mistakeItems } = useSystemItems(dashboard?.commonMistakes.map((m) => m.exerciseId) ?? []);
   const [dashTab, setDashTab] = useState<(typeof TABS)[number]['id']>('roster');
   const [loadFailed, setLoadFailed] = useState(false);
   const [notice, setNotice] = useState<ToastMessage | null>(null);
@@ -78,6 +90,7 @@ export const TeacherPage: React.FC = () => {
   const [newClassName, setNewClassName] = useState('');
   const [newClassCode, setNewClassCode] = useState('');
   const [codeStudent, setCodeStudent] = useState<ClassDashboardStudent | null>(null);
+  const [progressStudent, setProgressStudent] = useState<ClassDashboardStudent | null>(null);
   const [pinStudent, setPinStudent] = useState<ClassDashboardStudent | null>(null);
 
   const notify = useCallback((text: string, ok = true) => setNotice({ text, ok }), []);
@@ -162,6 +175,14 @@ export const TeacherPage: React.FC = () => {
       setBusy(false);
     }
   };
+
+  const dashboardId = dashboard?.classroom.id;
+  const waitingQuestions = classes?.find((c) => c.id === dashboardId)?.waitingQuestions ?? 0;
+  const saveWaitingCount = useCallback(
+    (count: number) =>
+      setClasses((list) => list?.map((c) => (c.id === dashboardId ? { ...c, waitingQuestions: count } : c)) ?? null),
+    [dashboardId],
+  );
 
   const classSaves = useRef<Promise<unknown>>(Promise.resolve());
   /** Hiện thay đổi ngay rồi gửi lần lượt, để bấm nhanh nhiều Unit không mất lần bấm nào. Trả về false nếu chưa lưu được. */
@@ -293,7 +314,7 @@ export const TeacherPage: React.FC = () => {
         {/* Thanh chọn lớp nằm ngang */}
         {classes && classes.length > 0 && (
           <div className="flex flex-wrap items-center gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <span className="text-xs font-black uppercase text-slate-400 mr-1">Lớp của bạn:</span>
+            <span className="text-xs font-black uppercase text-slate-500 dark:text-slate-400 mr-1">Lớp của bạn:</span>
             {classes.map((c) => {
               const active = selectedClassId === c.id;
               return (
@@ -305,14 +326,15 @@ export const TeacherPage: React.FC = () => {
                   className={`inline-flex items-center gap-2 rounded-2xl border-2 px-3.5 py-2 text-xs font-black transition cursor-pointer ${
                     active
                       ? 'bg-purple-50 border-purple-500 text-purple-900 shadow-[0_3px_0_#A855F7] dark:bg-purple-950/60 dark:border-purple-500 dark:text-purple-100 dark:shadow-[0_3px_0_#581C87]'
-                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-[#0B1220] dark:border-slate-700 dark:text-slate-300'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 dark:bg-[#0B1220] dark:border-slate-700 dark:text-slate-300'
                   }`}
                 >
                   <span>{c.name}</span>
-                  <span className="font-mono rounded-lg bg-purple-100 dark:bg-purple-900/70 px-1.5 py-0.5 text-[11px] text-purple-800 dark:text-purple-200">
+                  <span className="font-mono rounded-lg bg-purple-100 dark:bg-purple-900/70 px-1.5 py-0.5 text-2xs text-purple-800 dark:text-purple-200">
                     {c.code}
                   </span>
-                  <span className="text-slate-400 font-bold">({c.studentCount})</span>
+                  <span className="text-slate-600 dark:text-slate-300 font-bold">({c.studentCount})</span>
+                  <WaitingBadge count={c.waitingQuestions} />
                 </button>
               );
             })}
@@ -324,7 +346,7 @@ export const TeacherPage: React.FC = () => {
 
       {!dashboard && (classes === null || classes.length > 0) ? (
         <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-8 text-center space-y-4">
-          <p className="text-sm font-bold text-slate-500">
+          <p className="text-sm font-bold text-slate-500 dark:text-slate-400">
             {loadFailed ? 'Chưa tải được dữ liệu lớp.' : 'Đang tải lớp học…'}
           </p>
           {loadFailed && (
@@ -362,29 +384,29 @@ export const TeacherPage: React.FC = () => {
             <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-4 flex items-center gap-3 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
               <NavClassroom3DIcon size={36} />
               <div>
-                <div className="text-[11px] font-black uppercase text-slate-400">Sĩ số lớp</div>
+                <div className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400">Sĩ số lớp</div>
                 <div className="text-2xl font-black">{dashboard.students.length}</div>
               </div>
             </div>
             <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-4 flex items-center gap-3 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
               <BoltGem3DIcon size={34} />
               <div>
-                <div className="text-[11px] font-black uppercase text-slate-400">XP Trung bình</div>
-                <div className="text-2xl font-black text-sky-600 dark:text-sky-400">{avgXp}</div>
+                <div className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400">XP Trung bình</div>
+                <div className="text-2xl font-black text-sky-700 dark:text-sky-400">{avgXp}</div>
               </div>
             </div>
             <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-4 flex items-center gap-3 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
               <NodeCrownSword3DIcon size={36} />
               <div>
-                <div className="text-[11px] font-black uppercase text-slate-400">Lượt đạt Boss</div>
+                <div className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400">Lượt đạt Boss</div>
                 <div className="text-2xl font-black text-purple-600 dark:text-purple-400">{totalBossClears}</div>
               </div>
             </div>
             <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-4 flex items-center gap-3 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
               <Unlock3DIcon size={34} />
               <div>
-                <div className="text-[11px] font-black uppercase text-slate-400">Unit mở sớm</div>
-                <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                <div className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400">Unit mở sớm</div>
+                <div className="text-2xl font-black text-emerald-700 dark:text-emerald-400">
                   {dashboard.classroom.unlockedUnits.length}/{CURRICULUM_UNITS.length}
                 </div>
               </div>
@@ -396,7 +418,7 @@ export const TeacherPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h2 className="text-xl font-black">{dashboard.classroom.name}</h2>
-                <div className="flex items-center gap-2 mt-1 text-xs font-bold text-slate-500">
+                <div className="flex items-center gap-2 mt-1 text-xs font-bold text-slate-500 dark:text-slate-400">
                   <span>
                     Mã tham gia lớp:{' '}
                     <strong className="font-mono text-sm text-purple-600 dark:text-purple-400">
@@ -410,9 +432,9 @@ export const TeacherPage: React.FC = () => {
                       const copied = await copyText(code);
                       notify(copied ? `Đã sao chép mã lớp ${code}` : `Trình duyệt không cho sao chép. Mã lớp là ${code}`, copied);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 hover:bg-slate-200 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
                   >
-                    <Copy className="h-3 w-3" /> Copy
+                    <Copy className="h-3 w-3" /> Chép
                   </button>
                 </div>
               </div>
@@ -422,7 +444,7 @@ export const TeacherPage: React.FC = () => {
             </div>
 
             {/* Tabs */}
-            <div className="flex flex-wrap gap-2.5">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2.5">
               {TABS.map((t) => {
                 const Icon = t.icon;
                 const active = dashTab === t.id;
@@ -432,13 +454,14 @@ export const TeacherPage: React.FC = () => {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setDashTab(t.id)}
-                    className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-black border-2 transition cursor-pointer ${
+                    className={`inline-flex items-center gap-2 rounded-2xl px-3 sm:px-4 py-2.5 text-left text-xs font-black border-2 transition cursor-pointer ${
                       active
                         ? 'bg-purple-50 border-purple-500 text-purple-900 shadow-[0_3px_0_#A855F7] dark:bg-purple-950/50 dark:text-purple-100 dark:shadow-[0_3px_0_#581C87]'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-[#0B1220] dark:border-slate-700 dark:text-slate-300'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 dark:bg-[#0B1220] dark:border-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <Icon className="h-4 w-4" /> {t.label}
+                    <Icon className="h-4 w-4 shrink-0" /> {t.label}
+                    {t.id === 'questions' && <WaitingBadge count={waitingQuestions} />}
                   </button>
                 );
               })}
@@ -447,14 +470,14 @@ export const TeacherPage: React.FC = () => {
             {dashTab === 'roster' && (
               <div className="overflow-x-auto">
                 {dashboard.students.length === 0 ? (
-                  <p className="text-sm font-semibold text-slate-500 py-4">
+                  <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 py-4">
                     Chưa có học sinh nào trong lớp. Gửi mã lớp <strong>{dashboard.classroom.code}</strong> để học sinh tự vào,
                     hoặc tạo tài khoản cho cả lớp ở thẻ "Quản lý Lớp &amp; Học sinh".
                   </p>
                 ) : (
                   <table className="w-full text-left text-xs sm:text-sm">
                     <thead>
-                      <tr className="border-b-2 border-slate-100 dark:border-slate-800 text-slate-500">
+                      <tr className="border-b-2 border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400">
                         <th className="py-2.5 pr-3 font-black">Học sinh</th>
                         <th className="py-2.5 px-3 font-black">XP</th>
                         <th className="hidden sm:table-cell py-2.5 px-3 font-black">Tiến độ Chặng</th>
@@ -469,18 +492,20 @@ export const TeacherPage: React.FC = () => {
                           <tr key={st.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/40">
                             <td className="py-3 pr-3">
                               <div className="flex items-center gap-2.5">
-                                <StudentAvatarMedallion avatar={st.avatar} size={36} />
+                                <span className="hidden sm:inline-flex shrink-0">
+                                  <StudentAvatarMedallion avatar={st.avatar} size={36} />
+                                </span>
                                 <div>
                                   <div className="font-black">{st.displayName}</div>
-                                  <div className="font-mono text-[11px] text-slate-500">@{st.username}</div>
+                                  <div className="font-mono text-2xs text-slate-500 dark:text-slate-400">@{st.username}</div>
                                   {/* Màn hẹp không đủ chỗ cho hai cột này nên gộp vào dưới tên */}
-                                  <div className="sm:hidden text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                  <div className="sm:hidden text-2xs font-bold text-slate-600 dark:text-slate-300">
                                     {st.completedCount}/{TOTAL_NODES_COUNT} chặng • {st.bossPassedCount}/{CURRICULUM_UNITS.length} Boss
                                   </div>
                                 </div>
                               </div>
                             </td>
-                            <td className="py-3 px-3 font-black text-sky-600 dark:text-sky-400">{st.xp}</td>
+                            <td className="py-3 px-3 font-black text-sky-700 dark:text-sky-400">{st.xp}</td>
                             <td className="hidden sm:table-cell py-3 px-3">
                               <div className="flex items-center gap-2 min-w-[120px]">
                                 <div className="flex-1 h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -499,6 +524,14 @@ export const TeacherPage: React.FC = () => {
                             <td className="py-3 pl-1 sm:pl-3 text-right space-x-1.5 sm:space-x-2 whitespace-nowrap">
                               <button
                                 type="button"
+                                onClick={() => setProgressStudent(st)}
+                                aria-label={`Xem tiến bộ của ${st.displayName}`}
+                                className="inline-flex items-center gap-1 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/60 px-2 sm:px-3 py-1.5 text-xs font-bold text-sky-800 dark:text-sky-200 cursor-pointer"
+                              >
+                                <TrendingUp className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Tiến bộ</span>
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => setCodeStudent(st)}
                                 aria-label={`Xem code Boss của ${st.displayName} (${st.bossSubmissionCount})`}
                                 className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 sm:px-3 py-1.5 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
@@ -511,7 +544,7 @@ export const TeacherPage: React.FC = () => {
                                 aria-label={`Đặt lại mã PIN của ${st.displayName}`}
                                 className="inline-flex items-center gap-1 rounded-xl bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 px-2 sm:px-2.5 py-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 cursor-pointer"
                               >
-                                <KeyRound className="h-3.5 w-3.5" /> PIN
+                                <KeyRound className="h-3.5 w-3.5" /> <span className="hidden sm:inline">PIN</span>
                               </button>
                             </td>
                           </tr>
@@ -554,14 +587,14 @@ export const TeacherPage: React.FC = () => {
             {/* Phân tích lỗi sai */}
             {dashTab === 'mistakes' && (
               <div className="space-y-3">
-                <p className="text-xs font-semibold text-slate-500">
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   Thống kê các câu hỏi học sinh trong lớp mắc lỗi nhiều nhất để thầy/cô ôn tập nhanh trên lớp:
                 </p>
                 {dashboard.commonMistakes.length === 0 ? (
-                  <div className="text-sm font-bold text-slate-500 py-4">Chưa ghi nhận lỗi sai nào từ học sinh.</div>
+                  <div className="text-sm font-bold text-slate-500 dark:text-slate-400 py-4">Chưa ghi nhận lỗi sai nào từ học sinh.</div>
                 ) : (
                   dashboard.commonMistakes.map((m) => {
-                    const info = getExerciseById(m.exerciseId);
+                    const info = mistakeItems.get(m.exerciseId);
                     return (
                       <div
                         key={m.exerciseId}
@@ -570,9 +603,9 @@ export const TeacherPage: React.FC = () => {
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 text-xs font-black">
                             <span className="shrink-0 whitespace-nowrap rounded-lg bg-amber-100 dark:bg-amber-950 px-2.5 py-0.5 text-amber-800 dark:text-amber-300">
-                              {info ? `Unit ${info.unit.number}` : 'Bài tập'}
+                              {info ? `Unit ${getUnitById(info.unitId)?.number}` : 'Bài tập'}
                             </span>
-                            <span className="text-slate-500">
+                            <span className="text-slate-500 dark:text-slate-400">
                               {info ? conceptLabel(info.exercise.conceptTag) : m.exerciseId}
                             </span>
                           </div>
@@ -588,6 +621,16 @@ export const TeacherPage: React.FC = () => {
               </div>
             )}
 
+            {dashTab === 'questions' && (
+              <QuestionsTab
+                key={dashboard.classroom.id}
+                token={token}
+                classId={dashboard.classroom.id}
+                notify={notify}
+                notifyError={notifyError}
+                onWaitingChange={saveWaitingCount}
+              />
+            )}
             {dashTab === 'bank' && <TeacherBankTab token={token} onNotice={notify} />}
             {dashTab === 'contest' && <TeacherContestPanel token={token} />}
           </div>
@@ -641,6 +684,14 @@ export const TeacherPage: React.FC = () => {
         />
       )}
       {codeStudent && <BossCodeDialog token={token} student={codeStudent} onClose={() => setCodeStudent(null)} />}
+      {progressStudent && dashboard && (
+        <StudentProgressDialog
+          token={token}
+          student={progressStudent}
+          className={dashboard.classroom.name}
+          onClose={() => setProgressStudent(null)}
+        />
+      )}
     </div>
   );
 };

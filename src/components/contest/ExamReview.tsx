@@ -4,6 +4,7 @@ import { Eye, EyeOff, Lightbulb, RotateCcw } from 'lucide-react';
 import type { ContestSet } from '../../data/contest/types.ts';
 import { standingsOf, type ExamAttempt } from '../../lib/contest/examStore.ts';
 import { examTotals, icpcProblemResult, problemOiScore } from '../../lib/contest/scoring.ts';
+import { formatDateTime } from '../../lib/dates.ts';
 import type { CodeBossExercise } from '../../types/curriculum.ts';
 import { DuoButton } from '../ui/DuoButton.tsx';
 import { FoldedList } from '../ui/FoldedList.tsx';
@@ -20,10 +21,6 @@ export interface ExamReviewProps {
 }
 
 const PANEL = 'rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] shadow-[0_4px_0_#E2E8F0] dark:shadow-[0_4px_0_#090F1A]';
-
-function formatDate(ms: number): string {
-  return new Date(ms).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
-}
 
 export const ExamReview: React.FC<ExamReviewProps> = ({ set, items, attempt, onRetry, onBack }) => {
   const views = useMemo(() => buildProblemViews(set, items), [set, items]);
@@ -46,30 +43,36 @@ export const ExamReview: React.FC<ExamReviewProps> = ({ set, items, attempt, onR
   return (
     <div className="space-y-5">
       <div className="rounded-3xl bg-gradient-to-r from-violet-600 to-indigo-600 text-white p-5 sm:p-6 shadow-[0_6px_0_#4338CA]">
-        <div className="text-xs font-black uppercase tracking-wider opacity-90">Kết quả bài thi</div>
+        <div className="text-xs font-black uppercase tracking-wider">Kết quả bài thi</div>
         <h1 className="text-2xl font-black mt-0.5">{set.title}</h1>
-        <p className="text-sm font-bold opacity-90 mt-0.5">
-          Bắt đầu {formatDate(attempt.startedAt)} • làm {usedMin}/{attempt.durationMin} phút
+        <p className="text-sm font-bold mt-0.5">
+          Bắt đầu {formatDateTime(attempt.startedAt)} • làm {usedMin}/{attempt.durationMin} phút
         </p>
         <div className="mt-3 flex flex-wrap gap-2.5">
           <div className="rounded-2xl bg-white/15 px-4 py-2">
-            <div className="text-[11px] font-black uppercase opacity-90">{set.scoring === 'oi' ? 'Tổng điểm' : 'Số bài đạt'}</div>
+            <div className="text-2xs font-black uppercase">{set.scoring === 'oi' ? 'Tổng điểm' : 'Số bài đạt'}</div>
             <div className="text-2xl font-black tabular-nums">
               {set.scoring === 'oi' ? `${formatPoints(totals.score)}/${formatPoints(totals.maxScore)}` : `${totals.solvedCount}/${totals.gradedCount}`}
             </div>
           </div>
           {set.scoring === 'icpc' && (
             <div className="rounded-2xl bg-white/15 px-4 py-2">
-              <div className="text-[11px] font-black uppercase opacity-90">Thời gian phạt</div>
+              <div className="text-2xs font-black uppercase">Thời gian phạt</div>
               <div className="text-2xl font-black tabular-nums">{totals.penaltyMin} phút</div>
             </div>
           )}
           <div className="rounded-2xl bg-white/15 px-4 py-2">
-            <div className="text-[11px] font-black uppercase opacity-90">Bài đúng hết test</div>
+            <div className="text-2xs font-black uppercase">Bài đúng hết test</div>
             <div className="text-2xl font-black tabular-nums">
               {totals.solvedCount}/{totals.gradedCount}
             </div>
           </div>
+          {Boolean(attempt.xp) && (
+            <div className="rounded-2xl bg-white/15 px-4 py-2">
+              <div className="text-2xs font-black uppercase">XP nhận được</div>
+              <div className="text-2xl font-black tabular-nums">+{attempt.xp}</div>
+            </div>
+          )}
         </div>
         <div className="mt-4 flex flex-wrap gap-2.5">
           {onRetry && (
@@ -86,7 +89,7 @@ export const ExamReview: React.FC<ExamReviewProps> = ({ set, items, attempt, onR
       <div className={`${PANEL} p-4 overflow-x-auto`}>
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-[11px] uppercase text-slate-500">
+            <tr className="text-left text-2xs uppercase text-slate-500 dark:text-slate-400">
               <th className="py-1.5 pr-3">Bài</th>
               <th className="py-1.5 pr-3">Số lần nộp</th>
               <th className="py-1.5 pr-3">Lần cuối</th>
@@ -130,7 +133,7 @@ export const ExamReview: React.FC<ExamReviewProps> = ({ set, items, attempt, onR
         <div className={`${PANEL} p-4 sm:p-5 space-y-4`}>
           <h2 className="text-lg font-black">{problemTitle(view.ref)}</h2>
 
-          {!view.item && <p className="text-sm font-bold text-slate-500">PyHero chưa có bộ test cho bài này nên bài không được chấm.</p>}
+          {!view.item && <p className="text-sm font-bold text-slate-500 dark:text-slate-400">PyHero chưa có bộ test cho bài này nên bài không được chấm.</p>}
 
           {view.item && last?.results && (
             <div className="space-y-2">
@@ -190,6 +193,12 @@ export const ExamReview: React.FC<ExamReviewProps> = ({ set, items, attempt, onR
                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Code này đã sửa sau lần nộp cuối và chưa được chấm.</p>
               )}
               <MacCodeWindow filename={view.fileName} code={code} />
+              {problem?.passedCode && problem.passedCode.trim() !== code.trim() && (
+                <>
+                  <div className="text-sm font-black pt-2">Bản đã đạt hết test</div>
+                  <MacCodeWindow filename={view.fileName} code={problem.passedCode} />
+                </>
+              )}
             </div>
           )}
 

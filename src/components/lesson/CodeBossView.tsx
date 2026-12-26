@@ -1,34 +1,31 @@
-import React, { useEffect, useState } from 'react';
-import {
-  CheckCircle2,
-  Code2,
-  Eye,
-  EyeOff,
-  FileText,
-  HelpCircle,
-  Lightbulb,
-  Play,
-  RotateCcw,
-  Send,
-  Swords,
-  XCircle,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Code2, Eye, EyeOff, FileText, HelpCircle, Lightbulb, Play, Puzzle, RotateCcw, Send, Swords } from 'lucide-react';
+import { itemPlace } from '../../data/curriculum/unitIds.ts';
 import type { BossTestCase, CodeBossExercise, RequiredConstruct } from '../../types/curriculum.ts';
+import { testProgram, type LabeledProgram } from '../../lib/engine/programs.ts';
+import { puzzleOf } from '../../lib/practice/puzzle.ts';
 import {
   gradeBossCode,
+  neverStarted,
   runPythonCode,
   subscribePyodideStatus,
   warmupPyodide,
   type BossGradeReport,
-  type BossTestResult,
   type PyodideRuntimeStatus,
   type PythonExecResult,
 } from '../../lib/pyodide/pythonRunner.ts';
 import { NodeCrownSword3DIcon } from '../icons/PyHeroIcons.tsx';
 import { CodeEditorBox } from '../ui/CodeEditorBox.tsx';
+import { ConfirmDialog } from '../ui/Dialog.tsx';
 import { DuoButton } from '../ui/DuoButton.tsx';
-import { FoldedList } from '../ui/FoldedList.tsx';
 import { MacCodeWindow } from '../ui/MacCodeWindow.tsx';
+import { AskTeacherButton } from '../questions/AskTeacher.tsx';
+import { StepDialog } from '../trace/StepDialog.tsx';
+import { CodePuzzle } from './CodePuzzle.tsx';
+import { CodeTips } from './CodeTips.tsx';
+import { GradeResults, WatchButton } from './GradeResults.tsx';
+import { SubmittedCodeButton } from './SubmittedCodeButton.tsx';
 
 const CONSTRUCT_LABEL: Record<RequiredConstruct, string> = {
   for: 'vòng lặp for',
@@ -39,8 +36,14 @@ const CONSTRUCT_LABEL: Record<RequiredConstruct, string> = {
   import: 'lệnh import',
 };
 
-/** Nộp chưa đạt đủ số lần này thì được xem lời giải (ở nơi cho phép) */
-const FAILS_TO_SHOW_SOLUTION = 3;
+/** Bài thầy cô soạn không rõ thuộc Unit nào thì chỉ góp ý những gì học trong phần đầu */
+const unitNumberOf = (itemId: string): number => Number(itemPlace(itemId)?.unitId.replace('unit-', '') ?? 8);
+
+/**
+ * Nộp chưa đạt đủ số lần này thì được xem lời giải (ở nơi cho phép).
+ * Bài có phần xếp code thì xếp trước đã, xếp xong được xem ngay.
+ */
+const FAILS_TO_SHOW_SOLUTION = { withPuzzle: 5, withoutPuzzle: 3 };
 
 const STATUS_META: Record<PyodideRuntimeStatus, { dot: string; label: string }> = {
   ready: { dot: 'bg-emerald-500', label: 'Python sẵn sàng' },
@@ -57,16 +60,33 @@ export interface CodeSubmission {
 
 interface CodeBossViewProps {
   exercise: CodeBossExercise;
-  /** boss: giao diện Ải Boss. task: bài viết code ở chặng Thực hành, Kho và bài giao */
-  variant: 'boss' | 'task';
+  /** boss: giao diện Ải Boss. task: bài viết code ở chặng Thực hành, Kho và bài giao. exam: thi thử, chấm khi nộp cả đề */
+  variant: 'boss' | 'task' | 'exam';
   filename: string;
-  /** Code của lần nộp trước, để làm tiếp thay vì bắt đầu lại */
+  /** Code mở sẵn trong khung. Bỏ trống thì là code mẫu của đề. */
   initialCode?: string;
+  /** initialCode là bản viết dở của lần trước */
+  isDraft?: boolean;
+  /** Lấy code của lần nộp trước. Bỏ trống thì không có nút này. */
+  loadSubmitted?: () => Promise<string>;
+  /** Code của lần nộp trước nếu đã có sẵn trên máy: giống hệt code trong khung thì khỏi hiện nút */
+  submittedCode?: string;
   /** Đã đạt: khóa nút nộp */
   solved: boolean;
   allowSolution: boolean;
-  onPassed: (submission: CodeSubmission) => void;
-  onFailed: (submission: CodeSubmission) => void;
+  /** Nộp chưa đạt đủ số lần này thì được xếp lại lời giải từ các mảnh. Bỏ trống thì không có phần này. */
+  puzzleAfter?: number;
+  /** Số lần nộp chưa đạt từ những lần mở bài trước */
+  earlierFails?: number;
+  /** Góp ý theo những gì đã học tới Unit này. Bỏ trống thì suy ra từ mã bài. */
+  unit?: number;
+  /** Chữ trên nút lấy lại code ban đầu */
+  resetLabel?: string;
+  /** Cách gọi bài này khi hỏi thầy cô. Bỏ trống thì dùng tên bài. */
+  askTopic?: string;
+  onPassed?: (submission: CodeSubmission) => void;
+  onFailed?: (submission: CodeSubmission) => void;
+  onCodeChange?: (code: string) => void;
 }
 
 const Pre: React.FC<{ text: string; className?: string }> = ({ text, className = '' }) => (
@@ -96,14 +116,14 @@ const ExampleTests: React.FC<{ tests: BossTestCase[]; ioFile?: string }> = ({ te
         <div key={t.id} className={`grid gap-2 ${hasInput ? 'sm:grid-cols-2' : ''}`}>
           {hasInput && (
             <div className="min-w-0 rounded-xl bg-slate-900 p-3 text-slate-100">
-              <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+              <div className="text-2xs font-black uppercase tracking-wider text-slate-400 mb-1">
                 {ioFile ? `${ioFile}.INP` : 'Dữ liệu vào'} {programs.length > 1 && `(ví dụ ${i + 1})`}
               </div>
               <Pre text={t.stdin ?? ''} />
             </div>
           )}
           <div className="min-w-0 rounded-xl bg-slate-900 p-3 text-emerald-300">
-            <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+            <div className="text-2xs font-black uppercase tracking-wider text-slate-400 mb-1">
               {ioFile ? `${ioFile}.OUT` : 'Kết quả in ra'}
             </div>
             <Pre text={t.expectedStdout ?? ''} />
@@ -114,116 +134,28 @@ const ExampleTests: React.FC<{ tests: BossTestCase[]; ioFile?: string }> = ({ te
   );
 };
 
-const TestFailure: React.FC<{ result: BossTestResult; ioFile?: string }> = ({ result: r, ioFile }) => {
-  const { testCase: tc } = r;
-  if (r.tooSlow) {
-    return (
-      <p className="font-bold">
-        Chương trình chưa xử lí kịp dữ liệu lớn. Kết quả ở các trường hợp nhỏ có thể đã đúng, hãy tìm cách tính ít bước
-        hơn. {tc.hintVi}
-      </p>
-    );
-  }
-  if (r.translatedError) {
-    return (
-      <p className="font-bold">
-        {r.translatedError.titleVi}
-        {r.translatedError.lineNumber !== null && ` • Dòng ${r.translatedError.lineNumber}`}.{' '}
-        {r.translatedError.suggestionVi}
-      </p>
-    );
-  }
-  if (tc.isHidden) {
-    return <p className="font-bold">Kết quả chưa đúng. {tc.hintVi ?? 'Hãy tự thử thêm các giá trị đặc biệt.'}</p>;
-  }
-  return (
-    <>
-      {tc.expectedStdout !== undefined && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          <div className="min-w-0">
-            <div className="font-bold">Mong đợi:</div>
-            <Pre text={tc.expectedStdout} />
-          </div>
-          <div className="min-w-0">
-            <div className="font-bold">{ioFile ? `Trong tệp ${ioFile}.OUT:` : 'Bài làm in ra:'}</div>
-            <Pre text={r.actualStdout} />
-          </div>
-        </div>
-      )}
-      {tc.expectedReturnRepr !== undefined && (
-        <div className="break-words">
-          Mong đợi trả về <span className="font-mono font-bold">{tc.expectedReturnRepr}</span>, bài làm trả về{' '}
-          <span className="font-mono font-bold">{r.actualReturnRepr ?? 'None'}</span>
-        </div>
-      )}
-    </>
-  );
-};
-
-const FailedTest: React.FC<{ result: BossTestResult; n: number; ioFile?: string }> = ({ result, n, ioFile }) => (
-  <div className="rounded-xl border-2 p-3 text-xs sm:text-sm bg-rose-50 border-rose-300 text-rose-900 dark:bg-rose-950/40 dark:border-rose-700 dark:text-rose-200">
-    <div className="flex items-center gap-2 font-extrabold">
-      <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
-      <span className="min-w-0 break-words">
-        {result.testCase.isHidden ? `Trường hợp ẩn ${n}` : result.testCase.label}
-        {result.testCase.isLarge && ' (dữ liệu lớn)'}
-      </span>
-    </div>
-    <div className="mt-2 sm:pl-6 text-xs">
-      <TestFailure result={result} ioFile={ioFile} />
-    </div>
-  </div>
-);
-
-/** Một bài có thể có vài chục test: chỗ chưa đạt hiện đầy đủ và nằm trên cùng, chỗ đã đạt chỉ cần số thứ tự */
-const GradeResults: React.FC<{ results: BossTestResult[]; ioFile?: string }> = ({ results, ioFile }) => {
-  const passed = results.flatMap((r, i) => (r.passed ? [i + 1] : []));
-  const failed = results.flatMap((r, i) =>
-    r.passed || r.skipped ? [] : [<FailedTest key={r.testCase.id} result={r} n={i + 1} ioFile={ioFile} />],
-  );
-  const skipped = results.length - passed.length - failed.length;
-  return (
-    <div className="space-y-2">
-      <FoldedList items={failed} open={3} more={(n) => `Xem thêm ${n} trường hợp chưa đạt`} />
-      {skipped > 0 && (
-        <p className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
-          Chưa chạy {skipped} trường hợp còn lại vì chương trình đã bị dừng ở trường hợp trước.
-        </p>
-      )}
-      {passed.length > 0 && (
-        <div className="rounded-xl border-2 p-3 text-xs sm:text-sm bg-emerald-50 border-emerald-300 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-700 dark:text-emerald-200">
-          <div className="flex items-center gap-2 font-extrabold">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-            {passed.length === results.length ? 'Đạt mọi trường hợp' : 'Các trường hợp đã đạt'}
-          </div>
-          <ul className="mt-2 sm:pl-6 flex flex-wrap gap-1.5">
-            {passed.map((n) => (
-              <li
-                key={n}
-                className="min-w-7 rounded-lg px-1.5 py-0.5 text-center text-xs font-black tabular-nums bg-emerald-200/70 dark:bg-emerald-800/70"
-              >
-                {n}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-};
-
 /** Viết code, chạy thử với dữ liệu tự chọn và nộp để chấm bằng bộ test */
 export const CodeBossView: React.FC<CodeBossViewProps> = ({
   exercise,
   variant,
   filename,
   initialCode,
+  isDraft = false,
+  loadSubmitted,
+  submittedCode,
   solved,
   allowSolution,
+  puzzleAfter,
+  earlierFails = 0,
+  unit = unitNumberOf(exercise.id),
+  resetLabel = 'Khôi phục mẫu',
+  askTopic = exercise.title,
   onPassed,
   onFailed,
+  onCodeChange,
 }) => {
   const isBoss = variant === 'boss';
+  const isExam = variant === 'exam';
   const examples = exercise.testCases.filter((tc) => !tc.isHidden);
   const firstTest = examples[0] ?? exercise.testCases[0];
   const isFunction = Boolean(firstTest?.callExpr);
@@ -233,11 +165,28 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
   const [trialInput, setTrialInput] = useState((isFunction ? firstTest?.callExpr : firstTest?.stdin) ?? '');
   const [pyStatus, setPyStatus] = useState<PyodideRuntimeStatus>('idle');
   const [running, setRunning] = useState(false);
-  const [fails, setFails] = useState(0);
+  const [fails, setFails] = useState(earlierFails);
   const [revealedHints, setRevealedHints] = useState(0);
   const [showSolution, setShowSolution] = useState(false);
   const [trialResult, setTrialResult] = useState<PythonExecResult | null>(null);
   const [gradeReport, setGradeReport] = useState<BossGradeReport | null>(null);
+  /** Bài làm ở lần chạy gần nhất: xem từng dòng phải đúng bản vừa chạy, dù đã sửa thêm trong khung code */
+  const [lastRun, setLastRun] = useState({ code: '', trial: {} as Partial<BossTestCase> });
+  const [watching, setWatching] = useState<LabeledProgram[] | null>(null);
+  const [askReset, setAskReset] = useState(false);
+  /** Đang xếp code: khung viết code được cất tạm. round tăng lên mỗi lần xếp lại từ đầu. */
+  const [puzzle, setPuzzle] = useState({ open: false, round: 0, solved: false });
+  const workspace = useRef<HTMLDivElement>(null);
+
+  const pieces = useMemo(
+    () => (puzzleAfter === undefined ? null : puzzleOf(exercise.solutionCode)),
+    [puzzleAfter, exercise.solutionCode],
+  );
+  const canPuzzle = pieces !== null && !solved && fails >= (puzzleAfter ?? Infinity);
+  const canSeeSolution =
+    allowSolution &&
+    !solved &&
+    (puzzle.solved || fails >= (pieces ? FAILS_TO_SHOW_SOLUTION.withPuzzle : FAILS_TO_SHOW_SOLUTION.withoutPuzzle));
 
   useEffect(() => {
     const unsub = subscribePyodideStatus(setPyStatus);
@@ -245,22 +194,35 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
     return unsub;
   }, []);
 
+  const changeCode = (next: string) => {
+    setCode(next);
+    onCodeChange?.(next);
+  };
+
+  const reset = () => {
+    setAskReset(false);
+    changeCode(exercise.starterCode);
+  };
+
   const handleTrial = async () => {
+    const trial = {
+      stdin: isFunction ? firstTest?.stdin : trialInput,
+      callExpr: isFunction ? trialInput.trim() || undefined : undefined,
+    };
     setRunning(true);
     setGradeReport(null);
-    setTrialResult(
-      await runPythonCode(code, {
-        stdin: isFunction ? firstTest?.stdin : trialInput,
-        callExpr: isFunction ? trialInput.trim() || undefined : undefined,
-        ioFile: exercise.ioFile,
-      }),
-    );
+    setLastRun({ code, trial });
+    setTrialResult(await runPythonCode(code, { ...trial, ioFile: exercise.ioFile }));
     setRunning(false);
   };
+
+  const watch = (test: Partial<BossTestCase>) =>
+    setWatching([{ label: 'Bài làm', ...testProgram(exercise, lastRun.code, test) }]);
 
   const handleSubmit = async () => {
     setRunning(true);
     setTrialResult(null);
+    setLastRun({ code, trial: {} });
     const report = await gradeBossCode(code, exercise);
     setGradeReport(report);
     setRunning(false);
@@ -268,11 +230,18 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
     if (report.systemError) return;
     const submission = { code, passedTests: report.passedCount, totalTests: exercise.testCases.length };
     if (report.allPassed) {
-      onPassed(submission);
+      onPassed?.(submission);
     } else {
       setFails((n) => n + 1);
-      onFailed(submission);
+      onFailed?.(submission);
     }
+  };
+
+  const closePuzzle = (finished: boolean) => {
+    // Khung viết code phải hiện lại rồi mới cuộn tới được
+    flushSync(() => setPuzzle((p) => ({ ...p, open: false, round: p.round + (finished ? 1 : 0) })));
+    workspace.current?.scrollIntoView({ block: 'start' });
+    workspace.current?.focus({ preventScroll: true });
   };
 
   return (
@@ -291,7 +260,7 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
               <span>ẢI BOSS PYTHON THẬT</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-3 py-1 text-xs font-black text-white">
+            <span className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-3 py-1 text-xs font-black text-white">
               <Code2 className="h-4 w-4" /> VIẾT CODE
             </span>
           )}
@@ -333,161 +302,211 @@ export const CodeBossView: React.FC<CodeBossViewProps> = ({
         )}
       </div>
 
-      <CodeEditorBox value={code} onChange={setCode} filename={filename} minHeightClass="min-h-[220px]" />
-
-      {(isFunction || needsInput) && (
-        <label className="block space-y-1.5">
-          <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
-            {isFunction
-              ? 'Lời gọi hàm để chạy thử (sửa được):'
-              : exercise.ioFile
-                ? `Nội dung ${exercise.ioFile}.INP để chạy thử (sửa được):`
-                : 'Dữ liệu nhập để chạy thử (sửa được, mỗi dòng ứng với một lần input()):'}
-          </span>
-          <textarea
-            value={trialInput}
-            onChange={(e) => setTrialInput(e.target.value)}
-            rows={isFunction ? 1 : Math.min(5, Math.max(2, trialInput.split('\n').length))}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F172A] px-3 py-2 font-mono text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-400"
-          />
-        </label>
+      {pieces && (
+        <CodePuzzle
+          key={puzzle.round}
+          exercise={exercise}
+          pieces={pieces}
+          open={puzzle.open}
+          onSolved={() => setPuzzle((p) => ({ ...p, solved: true }))}
+          onClose={closePuzzle}
+        />
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 flex-wrap">
-          <DuoButton
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setCode(exercise.starterCode)}
-            disabled={running}
-          >
-            <RotateCcw className="h-4 w-4" /> Khôi phục mẫu
-          </DuoButton>
-          {revealedHints < exercise.hints.length && (
-            <DuoButton type="button" variant="amber" size="sm" onClick={() => setRevealedHints((h) => h + 1)}>
-              <HelpCircle className="h-4 w-4" /> Gợi ý ({revealedHints}/{exercise.hints.length})
-            </DuoButton>
+      <div ref={workspace} tabIndex={-1} className={`space-y-4 scroll-mt-20 outline-none ${puzzle.open ? 'hidden' : ''}`}>
+        <div className="space-y-2">
+          {isDraft && code === initialCode && (
+            <p className="text-xs font-bold text-slate-600 dark:text-slate-300">Đây là code bạn viết dở lần trước.</p>
           )}
-          {allowSolution && !solved && fails >= FAILS_TO_SHOW_SOLUTION && (
-            <DuoButton type="button" variant="outline" size="sm" onClick={() => setShowSolution((s) => !s)}>
-              {showSolution ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              {showSolution ? 'Ẩn lời giải' : 'Xem lời giải'}
-            </DuoButton>
-          )}
+          <CodeEditorBox value={code} onChange={changeCode} filename={filename} minHeightClass="min-h-[220px]" />
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <DuoButton type="button" variant="blue" disabled={running} onClick={handleTrial}>
-            <Play className="h-4 w-4 fill-current" />
-            {running ? 'Đang chạy...' : 'Chạy thử'}
-          </DuoButton>
-          <DuoButton
-            type="button"
-            variant={isBoss ? 'purple' : 'green'}
-            disabled={running || solved}
-            onClick={handleSubmit}
-          >
-            {isBoss ? <Swords className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-            {running ? 'Đang chấm...' : isBoss ? 'NỘP BÀI ĐẤU BOSS' : 'NỘP BÀI'}
-          </DuoButton>
+        {(isFunction || needsInput) && (
+          <label className="block space-y-1.5">
+            <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
+              {isFunction
+                ? 'Lời gọi hàm để chạy thử (sửa được):'
+                : exercise.ioFile
+                  ? `Nội dung ${exercise.ioFile}.INP để chạy thử (sửa được):`
+                  : 'Dữ liệu nhập để chạy thử (sửa được, mỗi dòng ứng với một lần input()):'}
+            </span>
+            <textarea
+              value={trialInput}
+              onChange={(e) => setTrialInput(e.target.value)}
+              rows={isFunction ? 1 : Math.min(5, Math.max(2, trialInput.split('\n').length))}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F172A] px-3 py-2 font-mono text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-400"
+            />
+          </label>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <DuoButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => (code.trim() ? setAskReset(true) : reset())}
+              disabled={running || code === exercise.starterCode}
+            >
+              <RotateCcw className="h-4 w-4" /> {resetLabel}
+            </DuoButton>
+            {loadSubmitted && !solved && code !== submittedCode && (
+              <SubmittedCodeButton
+                load={loadSubmitted}
+                wouldLose={Boolean(code.trim()) && code !== exercise.starterCode}
+                disabled={running}
+                onLoaded={changeCode}
+              />
+            )}
+            {!isExam && revealedHints < exercise.hints.length && (
+              <DuoButton type="button" variant="amber" size="sm" onClick={() => setRevealedHints((h) => h + 1)}>
+                <HelpCircle className="h-4 w-4" /> Gợi ý ({revealedHints}/{exercise.hints.length})
+              </DuoButton>
+            )}
+            {canPuzzle && (
+              <DuoButton type="button" variant="blue" size="sm" onClick={() => setPuzzle((p) => ({ ...p, open: true }))}>
+                <Puzzle className="h-4 w-4" /> Xếp code
+              </DuoButton>
+            )}
+            {canSeeSolution && (
+              <DuoButton type="button" variant="outline" size="sm" onClick={() => setShowSolution((s) => !s)}>
+                {showSolution ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {showSolution ? 'Ẩn lời giải' : 'Xem lời giải'}
+              </DuoButton>
+            )}
+            {/* Tự thử một lần hoặc xem hết gợi ý đã, còn vướng thì hỏi */}
+            {!isExam && !solved && (fails > 0 || revealedHints === exercise.hints.length) && (
+              <AskTeacherButton look="button" item={{ id: exercise.id, title: askTopic }} code={code} />
+            )}
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <DuoButton type="button" variant="blue" disabled={running} onClick={handleTrial}>
+              <Play className="h-4 w-4 fill-current" />
+              {running ? 'Đang chạy...' : 'Chạy thử'}
+            </DuoButton>
+            {!isExam && (
+              <DuoButton
+                type="button"
+                variant={isBoss ? 'purple' : 'green'}
+                disabled={running || solved}
+                onClick={handleSubmit}
+              >
+                {isBoss ? <Swords className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+                {running ? 'Đang chấm...' : isBoss ? 'NỘP BÀI ĐẤU BOSS' : 'NỘP BÀI'}
+              </DuoButton>
+            )}
+          </div>
         </div>
+
+        {revealedHints > 0 && (
+          <div className="rounded-2xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-2">
+            {exercise.hints.slice(0, revealedHints).map((hint, i) => (
+              <div key={i} className="flex items-start gap-2 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
+                <Lightbulb className="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
+                <span className="min-w-0 break-words">
+                  Gợi ý {i + 1}: {hint}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {showSolution && canSeeSolution && (
+          <div className="space-y-2">
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{exercise.explanationVi}</p>
+            <MacCodeWindow filename="loi_giai.py" code={exercise.solutionCode} />
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Đọc hiểu rồi tự gõ lại vào khung code phía trên, bạn sẽ nhớ lâu hơn nhiều.
+            </p>
+          </div>
+        )}
+
+        {trialResult && (
+          <div className="rounded-2xl border-2 border-slate-700 bg-[#0F172A] p-4 text-slate-100 space-y-2">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-slate-400">Kết quả chạy thử</div>
+            {trialResult.ok ? (
+              <div className="font-mono text-sm text-emerald-300 space-y-1">
+                {trialResult.stdout && <Pre text={trialResult.stdout.trimEnd()} className="!text-sm" />}
+                {trialResult.returnRepr !== null && (
+                  <div className="break-words">Giá trị trả về: {trialResult.returnRepr}</div>
+                )}
+                {!trialResult.stdout && trialResult.returnRepr === null && (
+                  <div className="text-slate-400">(Chạy xong, không in ra gì)</div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {trialResult.translatedError && (
+                  <div className="rounded-xl bg-rose-950/70 border border-rose-700 p-3 text-xs sm:text-sm">
+                    <div className="font-black text-rose-300">
+                      {trialResult.translatedError.titleVi}
+                      {trialResult.translatedError.lineNumber !== null &&
+                        ` • Dòng ${trialResult.translatedError.lineNumber}`}
+                    </div>
+                    <div className="text-rose-100 mt-1">{trialResult.translatedError.explanationVi}</div>
+                    <div className="text-amber-300 font-bold mt-1">
+                      Cách sửa: {trialResult.translatedError.suggestionVi}
+                    </div>
+                  </div>
+                )}
+                <pre className="font-mono text-xs text-rose-300 whitespace-pre-wrap break-words">
+                  {trialResult.errorRaw}
+                </pre>
+              </div>
+            )}
+            {!neverStarted(trialResult.translatedError) && (
+              <WatchButton label="Xem chạy từng dòng" onClick={() => watch(lastRun.trial)} />
+            )}
+          </div>
+        )}
+
+        {gradeReport?.systemError && (
+          <div
+            role="alert"
+            className="rounded-xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200"
+          >
+            Chưa chấm được bài: {gradeReport.systemError} Lần nộp này không bị tính, bạn kiểm tra mạng rồi bấm nộp lại nhé.
+          </div>
+        )}
+
+        {gradeReport && !gradeReport.systemError && (
+          <div className="space-y-2.5" aria-live="polite">
+            <div className="text-sm font-black">
+              Kết quả chấm: {gradeReport.passedCount}/{gradeReport.results.length} trường hợp đạt
+            </div>
+            {gradeReport.allPassed && (
+              <CodeTips code={lastRun.code} unit={unit} sample={exercise.solutionCode} />
+            )}
+            {gradeReport.missingConstructs.length > 0 && (
+              <div className="rounded-xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
+                Bài này yêu cầu dùng {gradeReport.missingConstructs.map((c) => CONSTRUCT_LABEL[c]).join(', ')}. Code của
+                bạn chưa có phần đó.
+              </div>
+            )}
+            {gradeReport.brokenRules.length > 0 && (
+              <div className="rounded-xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
+                Code chưa đúng yêu cầu của đề:
+                <ul className="mt-1 list-disc pl-5 space-y-0.5">
+                  {gradeReport.brokenRules.map((message) => (
+                    <li key={message}>{message}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <GradeResults results={gradeReport.results} ioFile={exercise.ioFile} onWatch={watch} />
+          </div>
+        )}
       </div>
 
-      {revealedHints > 0 && (
-        <div className="rounded-2xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-2">
-          {exercise.hints.slice(0, revealedHints).map((hint, i) => (
-            <div key={i} className="flex items-start gap-2 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
-              <Lightbulb className="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
-              <span className="min-w-0 break-words">
-                Gợi ý {i + 1}: {hint}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {showSolution && !solved && (
-        <div className="space-y-2">
-          <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{exercise.explanationVi}</p>
-          <MacCodeWindow filename="loi_giai.py" code={exercise.solutionCode} />
-          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Đọc hiểu rồi tự gõ lại vào khung code phía trên, bạn sẽ nhớ lâu hơn nhiều.
-          </p>
-        </div>
-      )}
-
-      {trialResult && (
-        <div className="rounded-2xl border-2 border-slate-700 bg-[#0F172A] p-4 text-slate-100 space-y-2">
-          <div className="text-xs font-extrabold uppercase tracking-wider text-slate-400">Kết quả chạy thử</div>
-          {trialResult.ok ? (
-            <div className="font-mono text-sm text-emerald-300 space-y-1">
-              {trialResult.stdout && <Pre text={trialResult.stdout.trimEnd()} className="!text-sm" />}
-              {trialResult.returnRepr !== null && (
-                <div className="break-words">Giá trị trả về: {trialResult.returnRepr}</div>
-              )}
-              {!trialResult.stdout && trialResult.returnRepr === null && (
-                <div className="text-slate-400">(Chạy xong, không in ra gì)</div>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {trialResult.translatedError && (
-                <div className="rounded-xl bg-rose-950/70 border border-rose-700 p-3 text-xs sm:text-sm">
-                  <div className="font-black text-rose-300">
-                    {trialResult.translatedError.titleVi}
-                    {trialResult.translatedError.lineNumber !== null &&
-                      ` • Dòng ${trialResult.translatedError.lineNumber}`}
-                  </div>
-                  <div className="text-rose-100 mt-1">{trialResult.translatedError.explanationVi}</div>
-                  <div className="text-amber-300 font-bold mt-1">
-                    Cách sửa: {trialResult.translatedError.suggestionVi}
-                  </div>
-                </div>
-              )}
-              <pre className="font-mono text-xs text-rose-300 whitespace-pre-wrap break-words">
-                {trialResult.errorRaw}
-              </pre>
-            </div>
-          )}
-        </div>
-      )}
-
-      {gradeReport?.systemError && (
-        <div
-          role="alert"
-          className="rounded-xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200"
-        >
-          Chưa chấm được bài: {gradeReport.systemError} Lần nộp này không bị tính, bạn kiểm tra mạng rồi bấm nộp lại nhé.
-        </div>
-      )}
-
-      {gradeReport && !gradeReport.systemError && (
-        <div className="space-y-2.5" aria-live="polite">
-          <div className="text-sm font-black">
-            Kết quả chấm: {gradeReport.passedCount}/{gradeReport.results.length} trường hợp đạt
-          </div>
-          {gradeReport.missingConstructs.length > 0 && (
-            <div className="rounded-xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
-              Bài này yêu cầu dùng {gradeReport.missingConstructs.map((c) => CONSTRUCT_LABEL[c]).join(', ')}. Code của
-              bạn chưa có phần đó.
-            </div>
-          )}
-          {gradeReport.brokenRules.length > 0 && (
-            <div className="rounded-xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
-              Code chưa đúng yêu cầu của đề:
-              <ul className="mt-1 list-disc pl-5 space-y-0.5">
-                {gradeReport.brokenRules.map((message) => (
-                  <li key={message}>{message}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <GradeResults results={gradeReport.results} ioFile={exercise.ioFile} />
-        </div>
+      {watching && <StepDialog programs={watching} onClose={() => setWatching(null)} />}
+      {askReset && (
+        <ConfirmDialog title={`${resetLabel}?`} confirmLabel="Thay code" onConfirm={reset} onClose={() => setAskReset(false)}>
+          Code đang có trong khung sẽ bị thay hết và không lấy lại được.
+        </ConfirmDialog>
       )}
     </div>
   );

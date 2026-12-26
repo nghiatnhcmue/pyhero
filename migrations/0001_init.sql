@@ -141,6 +141,23 @@ CREATE TABLE IF NOT EXISTS app_settings (
   updated_at TEXT NOT NULL
 );
 
+-- Hỏi đáp giữa học sinh và thầy cô
+
+CREATE TABLE IF NOT EXISTS questions (
+  id TEXT PRIMARY KEY,
+  student_id TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  item_id TEXT,
+  code TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL,
+  seen INTEGER NOT NULL DEFAULT 1,
+  messages_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_questions_student ON questions(student_id, status);
+
 -- Đội tuyển: đề giáo viên ghép, đề giao cho lớp, kết quả thi
 
 CREATE TABLE IF NOT EXISTS contest_sets (

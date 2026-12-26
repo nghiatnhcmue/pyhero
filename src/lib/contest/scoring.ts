@@ -1,5 +1,6 @@
 // Tính điểm và khớp tệp nộp cho mục Đội tuyển. Hàm thuần, không gọi Pyodide, để test được bằng vitest.
 import type { ContestProblemRef, ContestScoring } from '../../data/contest/types.ts';
+import { withoutMarks } from '../text.ts';
 
 /** AC đúng, WA sai kết quả, TLE quá giờ, RE lỗi khi chạy, SKIP không chấm vì đã quá giờ nhiều lần */
 export type TestVerdict = 'AC' | 'WA' | 'TLE' | 'RE' | 'SKIP';
@@ -100,10 +101,7 @@ export function examTotals(scoring: ContestScoring, problems: ProblemStanding[])
 
 /** Bỏ dấu tiếng Việt, đổi đ thành d, chỉ giữ chữ và số, viết hoa: "Bài 1" thành "BAI1" */
 export function fileKey(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
+  return withoutMarks(text)
     .replace(/[^A-Za-z0-9]/g, '')
     .toUpperCase();
 }

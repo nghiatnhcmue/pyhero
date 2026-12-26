@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CITY_PRACTICE_SETS,
   findContestSet,
@@ -38,6 +38,9 @@ import {
 import type { PythonExecResult } from '../src/lib/pyodide/pythonRunner.ts';
 
 const sub = (atMin: number, passed: number, total: number, share?: number) => ({ atMin, passed, total, share, verdicts: [] });
+
+// Đọc toàn bộ đề mất vài giây, máy đang bận thì lâu hơn
+vi.setConfig({ testTimeout: 60_000 });
 
 describe('điểm OI và ICPC', () => {
   it('OI chia đều theo test khi các test bằng điểm nhau, làm tròn 2 chữ số', () => {

@@ -26,6 +26,7 @@ import {
   type AdminOverviewData,
   type AdminSettingsData,
 } from '../lib/apiClient.ts';
+import { SELF_STUDY_CODE } from '../lib/roster.ts';
 import { useAppStore } from '../store/useAppStore.tsx';
 import { invalidateAuthConfigCache } from '../components/auth/GoogleSignInButton.tsx';
 import {
@@ -39,9 +40,6 @@ import { CreateTeacherDialog, ResetPasswordDialog } from '../components/admin/Ad
 import { ConfirmDialog } from '../components/ui/Dialog.tsx';
 import { DuoButton } from '../components/ui/DuoButton.tsx';
 import { Toast, type ToastMessage } from '../components/ui/Toast.tsx';
-
-/** Lớp chung của người tự học, máy chủ không cho xóa */
-const SELF_STUDY_CODE = 'TUHOC';
 
 export const AdminPage: React.FC = () => {
   const navigate = useNavigate();
@@ -288,7 +286,7 @@ export const AdminPage: React.FC = () => {
         <div className="flex items-center gap-3.5">
           <NavAdmin3DIcon size={46} />
           <div>
-            <div className="text-xs font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+            <div className="text-xs font-black uppercase tracking-wider text-amber-700 dark:text-amber-400">
               Hệ thống Quản trị PyHero
             </div>
             <h1 className="text-xl sm:text-2xl font-black">{state.teacherSession.teacher.displayName}</h1>
@@ -320,7 +318,7 @@ export const AdminPage: React.FC = () => {
 
       {!overview && (
         <div className="rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-8 text-center space-y-4">
-          <p className="text-sm font-bold text-slate-500">
+          <p className="text-sm font-bold text-slate-500 dark:text-slate-400">
             {loadFailed ? 'Chưa tải được dữ liệu quản trị.' : 'Đang tải dữ liệu quản trị…'}
           </p>
           {loadFailed && (
@@ -336,44 +334,44 @@ export const AdminPage: React.FC = () => {
         <>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-3.5 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
-              <div className="text-[11px] font-black uppercase text-slate-400">Giáo viên / Admin</div>
+              <div className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400">Giáo viên / Admin</div>
               <div className="text-2xl font-black mt-1 text-purple-600 dark:text-purple-400">
                 {overview.stats.teacherCount}
               </div>
               {Boolean(overview.stats.pendingTeacherCount) && (
-                <div className="mt-1 text-[11px] font-black text-amber-600 dark:text-amber-400">
+                <div className="mt-1 text-2xs font-black text-amber-700 dark:text-amber-400">
                   {overview.stats.pendingTeacherCount} chờ duyệt
                 </div>
               )}
             </div>
             <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-3.5 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
-              <div className="text-[11px] font-black uppercase text-slate-400">Lớp học</div>
-              <div className="text-2xl font-black mt-1 text-sky-600 dark:text-sky-400">
+              <div className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400">Lớp học</div>
+              <div className="text-2xl font-black mt-1 text-sky-700 dark:text-sky-400">
                 {overview.stats.classCount}
               </div>
             </div>
             <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-3.5 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
-              <div className="text-[11px] font-black uppercase text-slate-400">Học sinh</div>
-              <div className="text-2xl font-black mt-1 text-emerald-600 dark:text-emerald-400">
+              <div className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400">Học sinh</div>
+              <div className="text-2xl font-black mt-1 text-emerald-700 dark:text-emerald-400">
                 {overview.stats.studentCount}
               </div>
             </div>
             <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-3.5 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
-              <div className="flex items-center gap-1 text-[11px] font-black uppercase text-slate-400">
+              <div className="flex items-center gap-1 text-2xs font-black uppercase text-slate-500 dark:text-slate-400">
                 <BoltGem3DIcon size={14} /> Tổng XP
               </div>
-              <div className="text-2xl font-black mt-1 text-amber-600 dark:text-amber-400">
+              <div className="text-2xl font-black mt-1 text-amber-700 dark:text-amber-400">
                 {overview.stats.totalXp}
               </div>
             </div>
             <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-3.5 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
-              <div className="flex items-center gap-1 text-[11px] font-black uppercase text-slate-400">
+              <div className="flex items-center gap-1 text-2xs font-black uppercase text-slate-500 dark:text-slate-400">
                 <NodeCrownSword3DIcon size={15} /> Bài nộp Boss
               </div>
               <div className="text-2xl font-black mt-1">{overview.stats.bossSubmissionCount}</div>
             </div>
             <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131F2E] p-3.5 shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#090F1A]">
-              <div className="text-[11px] font-black uppercase text-slate-400">Phiên hoạt động</div>
+              <div className="text-2xs font-black uppercase text-slate-500 dark:text-slate-400">Phiên hoạt động</div>
               <div className="text-2xl font-black mt-1">{overview.stats.activeSessionCount}</div>
             </div>
           </div>
@@ -391,7 +389,7 @@ export const AdminPage: React.FC = () => {
               >
                 <Users className="h-4 w-4" /> Tài khoản Giáo viên & Admin ({overview.teachers.length})
                 {Boolean(overview.stats.pendingTeacherCount) && (
-                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-white">
+                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-2xs font-black text-white">
                     {overview.stats.pendingTeacherCount} chờ duyệt
                   </span>
                 )}
@@ -442,7 +440,7 @@ export const AdminPage: React.FC = () => {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[620px] text-left text-xs sm:text-sm">
                   <thead>
-                    <tr className="border-b-2 border-slate-100 dark:border-slate-800 text-slate-500">
+                    <tr className="border-b-2 border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400">
                       <th className="py-2.5 pr-3 font-black">Tài khoản</th>
                       <th className="py-2.5 px-3 font-black">Vai trò</th>
                       <th className="py-2.5 px-3 font-black">Email</th>
@@ -457,7 +455,7 @@ export const AdminPage: React.FC = () => {
                         <tr key={t.id} className="border-b border-slate-100 dark:border-slate-800/80">
                           <td className="py-3 pr-3">
                             <div className="font-black text-slate-900 dark:text-white">{t.displayName}</div>
-                            <div className="font-mono text-xs text-slate-500">@{t.username}</div>
+                            <div className="font-mono text-xs text-slate-500 dark:text-slate-400">@{t.username}</div>
                           </td>
                           <td className="py-3 px-3">
                             {t.isAdmin ? (
@@ -470,12 +468,12 @@ export const AdminPage: React.FC = () => {
                               </span>
                             )}
                             {t.status === 'pending' && (
-                              <span className="ml-1.5 inline-flex rounded-xl bg-amber-500 px-2 py-1 text-[11px] font-black text-white">
+                              <span className="ml-1.5 inline-flex rounded-xl bg-amber-500 px-2 py-1 text-2xs font-black text-white">
                                 Chờ duyệt
                               </span>
                             )}
                             {t.status === 'suspended' && (
-                              <span className="ml-1.5 inline-flex rounded-xl bg-rose-500 px-2 py-1 text-[11px] font-black text-white">
+                              <span className="ml-1.5 inline-flex rounded-xl bg-rose-600 px-2 py-1 text-2xs font-black text-white">
                                 Đã khóa
                               </span>
                             )}
@@ -495,14 +493,14 @@ export const AdminPage: React.FC = () => {
                                     onClick={() =>
                                       handleSetStatus(t.id, 'active', `Đã duyệt @${t.username} làm giáo viên.`)
                                     }
-                                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 hover:bg-emerald-600 px-2.5 py-1 text-xs font-black text-white cursor-pointer"
+                                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-2.5 py-1 text-xs font-black text-white cursor-pointer"
                                   >
                                     <CheckCircle2 className="h-3.5 w-3.5" /> Duyệt
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setDeleteTeacherTarget(t)}
-                                    className="rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 px-2.5 py-1 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                                    className="rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 px-2.5 py-1 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                                   >
                                     Từ chối
                                   </button>
@@ -553,7 +551,7 @@ export const AdminPage: React.FC = () => {
                                 onClick={() => setDeleteTeacherTarget(t)}
                                 title="Xóa tài khoản"
                                 aria-label={`Xóa tài khoản ${t.displayName}`}
-                                className="rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 cursor-pointer"
+                                className="rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 cursor-pointer"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -571,7 +569,7 @@ export const AdminPage: React.FC = () => {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[620px] text-left text-xs sm:text-sm">
                   <thead>
-                    <tr className="border-b-2 border-slate-100 dark:border-slate-800 text-slate-500">
+                    <tr className="border-b-2 border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400">
                       <th className="py-2.5 pr-3 font-black">Lớp học</th>
                       <th className="py-2.5 px-3 font-black">Mã lớp</th>
                       <th className="py-2.5 px-3 font-black">Giáo viên</th>
@@ -592,7 +590,7 @@ export const AdminPage: React.FC = () => {
                           {c.teacherName} (<span className="font-mono">@{c.teacherUsername}</span>)
                         </td>
                         <td className="py-3 px-3 font-bold">
-                          {c.studentCount} HS • <span className="text-sky-600 dark:text-sky-400">{c.totalXp} XP</span>
+                          {c.studentCount} HS • <span className="text-sky-700 dark:text-sky-400">{c.totalXp} XP</span>
                         </td>
                         <td className="py-3 pl-3 text-right">
                           <div className="inline-flex items-center justify-end gap-2">
@@ -607,7 +605,7 @@ export const AdminPage: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => setDeleteClassTarget(c)}
-                                className="inline-flex items-center gap-1 rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-600 px-2.5 py-1 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-xl border-2 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 px-2.5 py-1 text-xs font-black hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                               >
                                 <Trash2 className="h-3.5 w-3.5" /> Xóa
                               </button>
@@ -636,7 +634,7 @@ export const AdminPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label htmlFor="setting-firebase-paste" className="block text-xs font-black uppercase text-slate-500 mb-1">
+                  <label htmlFor="setting-firebase-paste" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                     Dán nhanh JSON cấu hình Firebase (tùy chọn)
                   </label>
                   <textarea
@@ -651,7 +649,7 @@ export const AdminPage: React.FC = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label htmlFor="setting-firebase-api-key" className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-firebase-api-key" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Firebase Web API Key
                     </label>
                     <div className="flex gap-2">
@@ -675,7 +673,7 @@ export const AdminPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label htmlFor="setting-firebase-project-id" className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-firebase-project-id" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Firebase Project ID
                     </label>
                     <input
@@ -688,7 +686,7 @@ export const AdminPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label htmlFor="setting-firebase-auth-domain" className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-firebase-auth-domain" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Firebase Auth Domain
                     </label>
                     <input
@@ -701,7 +699,7 @@ export const AdminPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label htmlFor="setting-google-client-id" className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-google-client-id" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Google OAuth Client ID (tuỳ chọn cho GIS trực tiếp)
                     </label>
                     <input
@@ -714,7 +712,7 @@ export const AdminPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label htmlFor="setting-admin-emails" className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-admin-emails" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Email cấp quyền Admin (cách nhau dấu phẩy)
                     </label>
                     <input
@@ -727,7 +725,7 @@ export const AdminPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label htmlFor="setting-teacher-invite-code" className="block text-xs font-black uppercase text-slate-500 mb-1">
+                    <label htmlFor="setting-teacher-invite-code" className="block text-xs font-black uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Mã mời tùy chọn (thêm 1 lớp chặn spam; mọi tài khoản GV mới vẫn phải chờ Admin duyệt)
                     </label>
                     <input

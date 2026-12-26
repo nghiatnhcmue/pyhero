@@ -1,21 +1,53 @@
 # PyHero — Học Python từ Tân binh thành Anh hùng
 
-Ứng dụng web/PWA học lập trình Python 3 theo phong cách Duolingo, bám sát chuẩn kiến thức Python căn bản và chương trình **SGK Tin học 10 THPT (GDPT 2018)**, tích hợp trình chạy Python thật trên trình duyệt (Pyodide WebAssembly) và **Chế độ Lớp học** (Cloudflare Workers + D1 SQLite).
+Web học lập trình Python 3 bằng tiếng Việt, cài được lên điện thoại và máy tính như một ứng dụng. Code của học sinh chạy bằng Python thật ngay trong trình duyệt (Pyodide), tiến độ và lớp học lưu trên máy chủ (Cloudflare Workers + D1). Nội dung bám theo **SGK Tin học 10 THPT (GDPT 2018)**, Unit nào có trong sách thì ghi kèm số bài của Kết nối tri thức và Cánh diều.
 
-## Tính năng nổi bật
+## Dành cho học sinh
 
-- **23 Chuyên đề (Unit), 161 chặng học**: từ biến & `print()`, rẽ nhánh, vòng lặp, `list`, `str`, hàm & `try-except`, `math` & `random`, kiểm thử & gỡ lỗi, tới từ điển & tập hợp, bảng hai chiều, sắp xếp & tìm kiếm, đệ quy, đồ thị, tham lam, quy hoạch động, tổ hợp, hình học, đường đi ngắn nhất, cấu trúc dữ liệu nâng cao và đọc ghi tệp. Unit nào có trong SGK Tin học (Kết nối tri thức, Cánh diều) thì ghi kèm số bài tương ứng.
-- **Sổ tay kiến thức nhanh**: 143 thẻ kiến thức trực quan có nút **Chạy thử ví dụ** ngay tại chỗ.
-- **6 cơ chế bài tập tương tác**: Điền vào chỗ trống (`[1–4]` phím tắt), Dự đoán Output, Sắp xếp & Thụt lề code (`Parsons Problem`), Bắt lỗi Python kèm dịch Traceback tiếng Việt, Ghép câu lệnh và **Ải Boss viết & chấm code Python thật**.
-- **Kho bài tập**: 1.380 bài có sẵn (60 bài mỗi Unit, 5 mức độ), cộng thêm bài giáo viên soạn được Admin duyệt.
-- **Đội tuyển**: phòng thi tính giờ kiểu OI/ICPC với bộ đề PyHero soạn và danh mục đề thi thật. Đề thật chấm được dùng đề viết lại và bộ test của PyHero. Hết giờ thì code chưa nộp được chấm tự động. Giáo viên ghép đề, giao đề theo khung giờ cho lớp và xem bảng điểm.
-- **Sân chơi (Mini-IDE)**: nhiều tệp, nhập `input()`, bộ test riêng, chạy từng bước xem biến, đo tốc độ, chia sẻ code bằng link.
-- **Vòng lặp giữ chân & Ôn tập**: Đáp án được trộn lại ở mỗi lượt học, trả lời sai đưa về cuối bài để làm lại, Kho lỗi sai ôn cách quãng (đúng 2 lần ở 2 ngày khác nhau mới tính là đã khắc phục), Phòng luyện Hồi tim ❤️, Streak 🔥, Nhiệm vụ hằng ngày, Âm thanh Web Audio synth, Sáng/Tối.
-- **Chế độ Lớp học**:
-  - Dán danh sách từ Excel để tạo tài khoản cho cả lớp một lần, hoặc cho học sinh tự vào bằng mã lớp.
-  - Giao Unit và bài trong Kho kèm hạn nộp. Học sinh thấy việc cần làm ngay trên bản đồ học; giáo viên thấy ai đã xong, ai xong muộn, ai còn thiếu gì và đọc được code đã nộp.
-  - Mở khóa thẳng Unit đang học trên lớp, thống kê lỗi sai phổ biến, xuất bảng điểm CSV mở được bằng Excel.
-- **Tài khoản**: phải đăng nhập, tiến độ lưu trên máy chủ. Người tự học đăng nhập bằng Google hoặc tên đăng nhập và mã PIN, sau này nhập mã lớp thì mang theo tiến độ. Mọi người tự đổi mã PIN, mật khẩu ở mục **Tài khoản**; quên thì giáo viên (hoặc Admin) đặt lại. Tài khoản giáo viên mới phải chờ Admin duyệt.
+**Học theo bản đồ**
+
+- 23 Unit, 161 chặng, 7 kiểu câu hỏi, cuối mỗi Unit là Ải Boss viết code. Trả lời sai thì câu đó quay lại ở cuối bài.
+- Học xong một chặng thì xem lại từng câu đã sai, kèm thẻ lý thuyết, video và nút luyện thêm 5 câu cùng kiểu.
+- Kiểm tra đầu vào khoảng 10 câu để biết nên học từ Unit nào. Mỗi phần có một đề tổng ôn, từ 8 điểm thì in được giấy chứng nhận.
+
+**Gỡ khi bí bài code**
+
+- Lỗi của Python được giải thích bằng tiếng Việt, chỉ đúng chỗ hay nhầm: nhập `6 3` vào `int(input())` thì được nhắc dùng `map(int, input().split())`.
+- Xem code chạy từng dòng: biến đổi ra sao, danh sách và đồ thị vẽ thành hình, mỗi bước có một câu giải thích.
+- Nộp chưa đạt 2 lần thì mở phần **Xếp code**: lời giải cắt thành mảnh để xếp lại. Lời giải đầy đủ chỉ mở sau khi xếp xong, hoặc sau 5 lần chưa đạt. Ải Boss thì sau 5 lần mới được xếp code và không có lời giải.
+- Hỏi thầy cô ngay tại bài, code đang viết được gửi kèm. Làm đạt rồi thì có góp ý để viết code gọn hơn.
+- Code viết dở được giữ lại trên máy, code đã nộp mở lại được ở máy khác.
+
+**Luyện tập và ôn lại**
+
+- Kho 1.840 bài chia 5 mức độ, và Sổ lỗi sai nhắc ôn cách quãng: nhớ đúng ở 2 ngày khác nhau mới tính là đã khắc phục.
+- Thử thách mỗi ngày, Luyện tự chọn, Thẻ ghi nhớ, Thi thử, Theo dõi biến, Tự gõ kết quả, Phòng thí nghiệm thuật toán, Dự án nhỏ.
+- 8 trò chơi: Robot Bibi, Đấu trùm, Đua tốc độ, Săn bọ, Leo đỉnh, Lật thẻ, Gõ code, Đấu đôi.
+- 39 video chạy code từng bước, có câu hỏi giữa chừng, và 14 bài giảng YouTube.
+
+**Đội tuyển**
+
+- 20 đề PyHero soạn và 210 đề thi thật, trong đó 156 đề chấm được bằng đề viết lại và bộ test của PyHero.
+- Làm cả đề trong phòng thi tính giờ kiểu OI hoặc ICPC, hoặc luyện riêng từng bài trong 930 bài theo 16 chủ đề.
+
+**Công cụ**
+
+- **Sổ tay**: 143 thẻ lý thuyết chạy thử được, 148 lệnh Python, 51 lỗi hay gặp, 118 từ tiếng Anh trong lập trình, ghi chú riêng. `Ctrl K` tìm nhanh mọi thứ.
+- **Viết code**: nhiều tệp, nhập dữ liệu, tự đặt bộ test, chạy từng bước, đo tốc độ, chia sẻ code bằng đường dẫn.
+- **Tiến bộ**: lịch học, phần còn yếu, huy hiệu, kế hoạch học, code đã viết, báo cáo để in. Có đồng hồ tập trung.
+- Ba cỡ chữ, nền sáng hoặc tối. Máy có giọng tiếng Việt thì nghe đọc được lý thuyết và video.
+
+## Dành cho giáo viên
+
+- Dán danh sách từ Excel để tạo tài khoản cho cả lớp, hoặc cho học sinh tự vào bằng mã lớp.
+- Giao Unit và bài trong Kho kèm hạn nộp, xem ai đã xong, ai muộn, ai còn thiếu gì và đọc code đã nộp. Bài được giao thì không có Xếp code và lời giải.
+- Ghép đề thi, giao theo khung giờ và xem bảng điểm.
+- Xem tiến bộ của từng học sinh, trả lời câu hỏi, in báo cáo, xuất bảng điểm CSV mở được bằng Excel.
+- Mở khóa thẳng Unit đang học trên lớp, xem lỗi sai phổ biến, soạn bài mới cho Kho (Admin duyệt rồi mới dùng chung).
+
+## Tài khoản
+
+Phải đăng nhập mới học được. Người tự học đăng nhập bằng Google hoặc tên đăng nhập và mã PIN, sau này nhập mã lớp thì mang theo tiến độ. Mọi người tự đổi mã PIN, mật khẩu ở mục **Tài khoản**; quên thì giáo viên hoặc Admin đặt lại. Tài khoản giáo viên mới phải chờ Admin duyệt.
 
 ## Chạy trên máy cá nhân
 
@@ -26,22 +58,33 @@ npm install
 npm run dev
 ```
 
-Mở `http://localhost:5173`. Cả giao diện React lẫn API `/api/*` của Chế độ Lớp học đều chạy ngay trên một cổng duy nhất (dữ liệu SQLite cục bộ lưu tại `.wrangler/local-pyhero.sqlite`, đổi nơi lưu bằng biến môi trường `PYHERO_DB_PATH`).
+Mở `http://localhost:5173`. Giao diện và API `/api/*` chạy chung một cổng. Dữ liệu lưu ở `.wrangler/local-pyhero.sqlite`, đổi nơi lưu bằng biến môi trường `PYHERO_DB_PATH`.
 
-## Kiểm thử & Kiểm định
+## Kiểm tra trước khi đưa lên
 
-```powershell
-# 1. Kiểm định toàn bộ học liệu bằng Python thật trên máy
-npm run validate-data
+| Lệnh | Kiểm tra gì |
+| :--- | :--- |
+| `npm run validate-data` | Chạy toàn bộ học liệu bằng Python thật trên máy. Mất khoảng 5 phút. |
+| `npm test` | Test của ứng dụng, API và bộ chạy Python. Mất khoảng 6 phút, phần lớn ở `tests/curriculum.test.ts`. |
+| `npm run build` | Kiểm tra TypeScript và build ra `dist/`. |
 
-# 2. Chạy unit test & integration test API Lớp học
-npm test
+`validate-data` chạy mọi đáp án và cả mọi phương án nhiễu: phương án sai mà cho cùng kết quả với đáp án, cách xếp code khác cũng đúng nhưng chưa khai báo, hay thông báo lỗi không khớp Python thật đều bị báo. Trò chơi, video, thẻ ghi nhớ, Phòng thí nghiệm, Dự án nhỏ và Sổ tay cũng được chạy thử, và bước dò bài thiếu test (`npm run check-tests`) nằm sẵn trong lệnh này. Trình duyệt và lúc kiểm tra dùng chung bộ chạy `public/pyhero-runtime.py`.
 
-# 3. Kiểm tra TypeScript & build bản production (dist/)
-npm run build
-```
+## Thêm nội dung
 
-`npm run validate-data` chạy mọi đáp án và cả mọi phương án nhiễu: phương án sai mà cho cùng kết quả với đáp án, cách xếp code khác cũng đúng nhưng chưa khai báo, hay thông báo lỗi không khớp Python thật đều bị báo. Code chạy trên trình duyệt và khi kiểm định dùng chung file `public/pyhero-runtime.py`. Lệnh này cũng chạy luôn bước dò test ở dưới.
+| Muốn thêm | Sửa ở |
+| :--- | :--- |
+| Câu hỏi trong chặng, thẻ lý thuyết | `src/data/curriculum/unitN.ts` |
+| Bài trong Kho | `src/data/bank/bankN.ts`, `bankNb.ts`, `bankNc.ts` |
+| Màn Robot, trùm | `src/data/games/` |
+| Video | `src/data/videos/lessons/`, bài giảng YouTube ở `src/data/videos/youtube.ts` |
+| Bảng Theo dõi biến | `src/data/practice/traceTables.ts` |
+| Thẻ ghi nhớ | `src/data/cards/seeds.ts` |
+| Phòng thí nghiệm, Dự án nhỏ | `src/data/lab/`, `src/data/projects/` |
+| Lệnh Python, lỗi hay gặp, từ tiếng Anh | `src/data/reference/` |
+| Lời giải thích lỗi Python | `src/lib/pyodide/errorHints.ts`, kèm một ví dụ trong `tests/error-cases.ts` |
+
+Sửa code trong video hoặc bảng Theo dõi biến thì chạy `npm run build-traces` để ghi lại từng bước chạy. `npm test` báo nếu quên.
 
 ### Bộ test của bài viết code
 
@@ -77,6 +120,8 @@ python scripts/contest/build.py --thu hn2526-a
 # Tạo test, ghi vào src/data/contest/items/ và cập nhật danh mục bộ đề
 python scripts/contest/build.py hn2526
 ```
+
+Mỗi bài mới cần một dòng trong `src/data/contest/topics.json`: độ khó từ 1 đến 5, rồi 1 đến 3 chủ đề, để hiện trong mục luyện theo chủ đề.
 
 Test lớn được lưu bằng công thức dựng dữ liệu để tệp tải về nhỏ. Công thức có ở `scripts/contest/recipe.py` và `src/data/contest/recipe.ts`, sửa một bên thì phải sửa bên kia. `npm test` so dữ liệu hai bên dựng ra.
 

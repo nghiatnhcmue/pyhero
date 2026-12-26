@@ -113,16 +113,16 @@ export const AdminBankTab: React.FC<{
         <button
           type="button"
           onClick={() => void loadList()}
-          className="text-xs font-black text-sky-600 hover:underline cursor-pointer"
+          className="text-xs font-black text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
         >
           Làm mới
         </button>
       </div>
 
       {loading ? (
-        <div className="text-xs font-bold text-slate-500 py-4">Đang tải...</div>
+        <div className="text-xs font-bold text-slate-500 dark:text-slate-400 py-4">Đang tải...</div>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 p-6 text-center text-xs font-bold text-slate-500">
+        <div className="rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 p-6 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
           {loadFailed
             ? 'Chưa tải được danh sách. Bấm "Làm mới" để thử lại.'
             : filter === 'pending'
@@ -145,7 +145,7 @@ export const AdminBankTab: React.FC<{
                     <div className="text-sm font-black text-slate-900 dark:text-white whitespace-pre-line">
                       {ex.type === 'code_boss' ? ex.title : ex.prompt}
                     </div>
-                    <div className="text-xs font-bold text-slate-500">
+                    <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
                       Tác giả: {item.authorName} • {ex.type === 'code_boss' ? 'Viết code' : 'Trắc nghiệm'}
                     </div>
                   </div>

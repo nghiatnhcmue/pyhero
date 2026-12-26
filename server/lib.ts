@@ -240,6 +240,19 @@ export const SCHEMA_SQL = [
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS questions (
+    id TEXT PRIMARY KEY,
+    student_id TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    item_id TEXT,
+    code TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    seen INTEGER NOT NULL DEFAULT 1,
+    messages_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_questions_student ON questions(student_id, status)`,
 ];
 
 const MIGRATION_ALTERS = [
@@ -356,6 +369,31 @@ export async function requireRole(db: D1DatabaseLike, request: Request, role: 't
     assertTeacherActive(row.status);
   }
   return session;
+}
+
+export interface ClassroomRow {
+  id: string;
+  code: string;
+  name: string;
+  teacher_id: string;
+  allow_self_join: number;
+  unlocked_units_json: string;
+  created_at: string;
+}
+
+/** Lớp mà giáo viên này được quản lý: lớp của mình, riêng Admin thì mọi lớp */
+export async function requireTeacherClassroom(db: D1DatabaseLike, teacherId: string, classroomId: string): Promise<ClassroomRow> {
+  const cls = await db.prepare('SELECT * FROM classrooms WHERE id = ?').bind(classroomId).first<ClassroomRow>();
+  if (!cls) {
+    throw new HttpError(404, 'Không tìm thấy lớp học.');
+  }
+  if (cls.teacher_id !== teacherId) {
+    const t = await db.prepare('SELECT is_admin FROM teachers WHERE id = ?').bind(teacherId).first<{ is_admin?: number }>();
+    if (!t || Number(t.is_admin) !== 1) {
+      throw new HttpError(404, 'Không tìm thấy lớp học hoặc bạn không có quyền quản lý lớp này.');
+    }
+  }
+  return cls;
 }
 
 export interface AdminRecord {

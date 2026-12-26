@@ -33,7 +33,7 @@ export const TOKEN_CLASSES: Record<PyTokenKind, string> = {
   keyword: 'text-fuchsia-400 font-semibold',
   builtin: 'text-sky-300',
   string: 'text-emerald-300',
-  comment: 'text-slate-500 italic',
+  comment: 'text-slate-400 italic',
   number: 'text-amber-300',
   funcdef: 'text-cyan-300 font-semibold',
   operator: 'text-rose-300',

@@ -1,10 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Sparkles, X } from 'lucide-react';
 import { copyText } from '../../lib/clipboard.ts';
 import {
-  applyTextEdit,
   backspaceIndent,
   dedent,
+  editTextarea,
   indent,
   insertText,
   newLine,
@@ -12,6 +12,7 @@ import {
   type TextEdit,
 } from '../../lib/editor/editorCommands.ts';
 import { TOKEN_CLASSES, formatPythonLight, tokenizePython } from '../../lib/editor/pythonHighlight.ts';
+import { showLine } from '../../lib/editor/showLine.ts';
 
 interface CodeEditorBoxProps {
   value: string;
@@ -20,15 +21,15 @@ interface CodeEditorBoxProps {
   minHeightClass?: string;
   maxHeightClass?: string;
   placeholder?: string;
-  /** Dòng đang thực thi trong Visual Debugger (1-based) */
+  /** Dòng đang chạy khi xem từng bước, đếm từ 1 */
   highlightLine?: number | null;
-  /** Dòng gặp lỗi (1-based) */
+  /** Dòng gặp lỗi, đếm từ 1 */
   errorLine?: number | null;
   /** Phím tắt Ctrl+Enter / Cmd+Enter */
   onRunShortcut?: () => void;
-  /** Hiển thị nút Sao chép & Chuẩn hóa trên thanh tiêu đề */
+  /** Hiện nút Chỉnh dấu cách và nút Chép trên thanh tiêu đề */
   showActions?: boolean;
-  /** Truyền ref ngoài để jump/focus vào dòng cụ thể */
+  /** Để trang bên ngoài đưa con trỏ tới một dòng */
   editorRef?: React.MutableRefObject<HTMLTextAreaElement | null>;
 }
 
@@ -78,6 +79,11 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
   const tokenLines = useMemo(() => tokenizePython(value), [value]);
   const lineCount = Math.max(1, tokenLines.length);
 
+  useEffect(() => {
+    const line = highlightLine ?? errorLine;
+    if (line && internalRef.current) showLine(internalRef.current, line);
+  }, [highlightLine, errorLine]);
+
   const syncScroll = (e: React.UIEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget;
     if (preRef.current) {
@@ -89,25 +95,9 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
     }
   };
 
-  /**
-   * Sửa qua lệnh soạn thảo của trình duyệt để Ctrl+Z hoàn tác được.
-   * Gán thẳng nội dung mới sẽ xóa sạch lịch sử hoàn tác, nên chỉ dùng khi trình duyệt không hỗ trợ.
-   */
   const applyEdit = (edit: TextEdit | null) => {
     if (!edit) return;
-    const el = internalRef.current;
-    if (!el) return;
-    el.focus();
-    el.setSelectionRange(edit.from, edit.to);
-    const done = edit.insert
-      ? document.execCommand('insertText', false, edit.insert)
-      : document.execCommand('delete');
-    if (done) {
-      el.setSelectionRange(edit.selStart, edit.selEnd);
-      return;
-    }
-    onChange(applyTextEdit(el.value, edit));
-    window.requestAnimationFrame(() => el.setSelectionRange(edit.selStart, edit.selEnd));
+    if (internalRef.current) editTextarea(internalRef.current, edit, onChange);
   };
 
   const insertToken = (token: string) => {
@@ -187,16 +177,16 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
               <button
                 type="button"
                 onClick={formatAll}
-                title="Chuẩn hóa khoảng trắng"
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-1 text-[10px] font-black text-slate-200 cursor-pointer"
+                title="Thêm, bớt dấu cách cho code dễ đọc"
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-1.5 text-2xs font-black text-slate-200 cursor-pointer"
               >
-                <Sparkles className="h-3 w-3 text-amber-300" /> Format
+                <Sparkles className="h-3 w-3 text-amber-300" /> Chỉnh dấu cách
               </button>
               <button
                 type="button"
                 onClick={() => void handleCopy()}
                 title="Sao chép code"
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-1 text-[10px] font-black text-slate-200 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-1.5 text-2xs font-black text-slate-200 cursor-pointer"
               >
                 {copyState === 'copied' ? (
                   <Check className="h-3 w-3 text-emerald-400" />
@@ -205,11 +195,11 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
                 ) : (
                   <Copy className="h-3 w-3" />
                 )}
-                {copyState === 'copied' ? 'Đã chép' : copyState === 'failed' ? 'Không chép được' : 'Copy'}
+                {copyState === 'copied' ? 'Đã chép' : copyState === 'failed' ? 'Không chép được' : 'Chép'}
               </button>
             </>
           )}
-          <span className="hidden sm:inline text-[11px] font-semibold text-slate-400">
+          <span className="hidden sm:inline text-2xs font-semibold text-slate-400">
             {onRunShortcut ? 'Ctrl+Enter: Chạy • Ctrl+/: Chú thích' : 'Python 3 • Tab = 4 cách'}
           </span>
         </div>
@@ -224,7 +214,7 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
             // Giữ con trỏ trong khung code khi bấm nút
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => insertToken(tok.insert)}
-            className="shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-200 active:scale-95 cursor-pointer"
+            className="shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 min-w-8 sm:min-w-0 px-2 py-1.5 sm:py-1 font-mono text-2xs font-bold text-slate-200 active:scale-95 cursor-pointer"
           >
             {tok.label}
           </button>
@@ -236,7 +226,7 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
         <div
           ref={gutterRef}
           aria-hidden="true"
-          className="select-none overflow-hidden bg-slate-900/60 py-3 px-2 text-right font-mono text-xs leading-6 text-slate-500 border-r border-slate-800 min-w-[2.6rem]"
+          className="select-none overflow-hidden bg-slate-900/60 py-3 px-2 text-right font-mono text-xs leading-6 text-slate-400 border-r border-slate-800 min-w-[2.6rem]"
         >
           {Array.from({ length: lineCount }, (_, idx) => {
             const lineNo = idx + 1;
@@ -264,7 +254,7 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
           <pre
             ref={preRef}
             aria-hidden="true"
-            className="code-font pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre p-3 font-mono text-[13.5px] sm:text-sm leading-6"
+            className="code-font pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre p-3 font-mono text-[0.84375rem] sm:text-sm leading-6"
             style={{ tabSize: 4 }}
           >
             {tokenLines.map((tokens, idx) => {
@@ -308,7 +298,8 @@ export const CodeEditorBox: React.FC<CodeEditorBoxProps> = ({
             autoComplete="off"
             autoCorrect="off"
             placeholder={placeholder}
-            className="code-font relative z-10 h-full w-full resize-none overflow-auto whitespace-pre bg-transparent p-3 font-mono text-[13.5px] sm:text-sm leading-6 text-transparent caret-emerald-300 selection:!bg-sky-500/35 selection:!text-transparent placeholder:text-slate-500 focus:outline-none"
+            aria-label={`Khung viết code ${filename}`}
+            className="code-font relative z-10 h-full w-full resize-none overflow-auto whitespace-pre bg-transparent p-3 font-mono text-[0.84375rem] sm:text-sm leading-6 text-transparent caret-emerald-300 selection:!bg-sky-500/35 selection:!text-transparent placeholder:text-slate-400 focus:outline-none"
             style={{ tabSize: 4 }}
           />
         </div>

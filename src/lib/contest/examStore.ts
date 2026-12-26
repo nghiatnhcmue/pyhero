@@ -1,6 +1,7 @@
 // Lưu lượt thi Đội tuyển trên máy (localStorage), tách theo tài khoản vì máy phòng học dùng chung.
 // Bài làm chỉ nằm trên máy. Riêng đề giáo viên giao thì kết quả từng bài được gửi lên lớp (TeamPage).
 import type { ContestScoring, ContestSet } from '../../data/contest/types.ts';
+import { readLocalJson, writeLocal } from '../localStore.ts';
 import type { ExamTestResult } from './examGrader.ts';
 import { shareOf, type ProblemStanding, type SubmissionRecord } from './scoring.ts';
 
@@ -18,6 +19,8 @@ export interface ExamProblemState {
   dirty?: boolean;
   /** Code còn lại lúc kết thúc đã được chấm nhưng không cao điểm hơn lần nộp cuối, nên không tính */
   dropped?: { passed: number; total: number };
+  /** Bản đã đạt hết test, giữ lại khi học sinh sửa tiếp trong khung soạn */
+  passedCode?: string;
 }
 
 export interface ExamAttempt {
@@ -36,6 +39,8 @@ export interface ExamAttempt {
   set?: ContestSet;
   /** Khóa là số thứ tự bài trong bộ đề */
   problems: Record<string, ExamProblemState>;
+  /** XP nhận được từ lượt thi. Có trường này nghĩa là lượt thi đã được tính vào tiến độ học. */
+  xp?: number;
 }
 
 export interface ContestStore {
@@ -52,42 +57,15 @@ function emptyStore(): ContestStore {
   return { version: 1, active: null, history: [] };
 }
 
-function storage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
 export function loadContestStore(owner: string): ContestStore {
-  const raw = storage()?.getItem(KEY_PREFIX + owner);
-  if (!raw) return emptyStore();
-  try {
-    const parsed = JSON.parse(raw) as ContestStore;
-    if (parsed?.version !== 1 || !Array.isArray(parsed.history)) return emptyStore();
-    return parsed;
-  } catch {
-    return emptyStore();
-  }
+  const saved = readLocalJson(KEY_PREFIX + owner) as ContestStore | null;
+  return saved?.version === 1 && Array.isArray(saved.history) ? saved : emptyStore();
 }
 
 /** Trả về false nếu bộ nhớ trình duyệt đầy: khi đó bỏ bớt lịch sử cũ rồi thử lại một lần */
 export function saveContestStore(owner: string, store: ContestStore): boolean {
-  const s = storage();
-  if (!s) return false;
-  const write = (st: ContestStore) => s.setItem(KEY_PREFIX + owner, JSON.stringify(st));
-  try {
-    write(store);
-    return true;
-  } catch {
-    try {
-      write({ ...store, history: store.history.slice(0, 5) });
-      return true;
-    } catch {
-      return false;
-    }
-  }
+  const write = (st: ContestStore) => writeLocal(KEY_PREFIX + owner, JSON.stringify(st));
+  return write(store) || write({ ...store, history: store.history.slice(0, 5) });
 }
 
 export function newAttempt(
@@ -128,6 +106,16 @@ export function isExpired(a: ExamAttempt, now = Date.now()): boolean {
   return now >= deadlineOf(a);
 }
 
+/**
+ * Bài trong đề thầy cô giao đang thi dở trên máy này. Mở riêng bài đó để luyện thì sẽ thấy gợi ý và lời giải,
+ * nên phải nộp bài thi xong mới luyện được.
+ */
+export function itemsUnderExam(owner: string, now = Date.now()): ReadonlySet<string> {
+  const { active } = loadContestStore(owner);
+  const running = active && isAssignedAttempt(active) && !isExpired(active, now);
+  return new Set(running ? active.set?.problems.flatMap((p) => p.itemId ?? []) : []);
+}
+
 function withProblem(a: ExamAttempt, index: number, next: ExamProblemState): ExamAttempt {
   return { ...a, problems: { ...a.problems, [String(index)]: next } };
 }
@@ -139,8 +127,14 @@ export function addSubmission(a: ExamAttempt, index: number, code: string, sub: 
   const submitted = code.slice(0, CODE_LIMIT);
   const prev = a.problems[String(index)] ?? { code: submitted, submissions: [] };
   const older = prev.submissions.map(({ results: _drop, ...rest }) => rest);
+  const passedCode = isFullScore(sub) ? submitted : prev.passedCode;
   // Chấm mất vài giây, trong lúc đó học sinh có thể đã gõ tiếp: giữ code đang có trong khung soạn
-  return withProblem(a, index, { code: prev.code, submissions: [...older, sub], dirty: prev.code !== submitted });
+  return withProblem(a, index, {
+    code: prev.code,
+    submissions: [...older, sub],
+    dirty: prev.code !== submitted,
+    ...(passedCode === undefined ? {} : { passedCode }),
+  });
 }
 
 /**
